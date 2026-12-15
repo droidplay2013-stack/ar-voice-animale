@@ -1,0 +1,97 @@
+import { CommandAction } from '@/commands/Command';
+
+/**
+ * The Arabic vocabulary of the game — data only.
+ *
+ * `LocalCommandParser` (phase 8) reads this table; no parsing logic lives here.
+ * Adding a new phrase for an existing action is a one-line change and needs no
+ * code change at all. See docs/COMMANDS.md.
+ */
+export interface CommandDefinition {
+  readonly action: CommandAction;
+  /** Phrases as a child would say them. Matched after normalization (see docs/COMMANDS.md). */
+  readonly phrases: readonly string[];
+  /** Arabic sentence shown in the UI when the command succeeds. */
+  readonly feedback: string;
+}
+
+export const COMMAND_DEFINITIONS: readonly CommandDefinition[] = Object.freeze([
+  {
+    action: CommandAction.Come,
+    phrases: ['تعال عندي', 'تعال هنا', 'تعال', 'اجي', 'يلا تعال'],
+    feedback: 'جاي!',
+  },
+  {
+    action: CommandAction.Sit,
+    phrases: ['اجلس', 'اقعد', 'قاعد', 'اجلس هنا'],
+    feedback: 'جلس!',
+  },
+  {
+    action: CommandAction.Stand,
+    phrases: ['قوم', 'انهض', 'وقوف'],
+    feedback: 'وقف!',
+  },
+  {
+    action: CommandAction.Stop,
+    phrases: ['توقف', 'قف', 'وقف', 'بس', 'استنى'],
+    feedback: 'توقف.',
+  },
+  {
+    action: CommandAction.Walk,
+    phrases: ['امش', 'امشي', 'تمشى'],
+    feedback: 'يمشي.',
+  },
+  {
+    action: CommandAction.Run,
+    phrases: ['اركض', 'اجري', 'بسرعة'],
+    feedback: 'يجري!',
+  },
+  {
+    action: CommandAction.Jump,
+    phrases: ['اقفز', 'نط', 'اطفر'],
+    feedback: 'قفز!',
+  },
+  {
+    action: CommandAction.Bark,
+    phrases: ['انبح', 'ووف', 'هات صوتك'],
+    feedback: 'ووف ووف!',
+  },
+  {
+    action: CommandAction.Follow,
+    phrases: ['اتبعني', 'تعال ورايا', 'الحقني'],
+    feedback: 'يتبعك.',
+  },
+  {
+    action: CommandAction.Fetch,
+    phrases: ['جيب الكرة', 'هات الكرة', 'احضر الكرة'],
+    feedback: 'راح يجيب الكرة!',
+  },
+  {
+    action: CommandAction.Dance,
+    phrases: ['ارقص', 'رقص'],
+    feedback: 'يرقص!',
+  },
+  {
+    action: CommandAction.Eat,
+    phrases: ['كل', 'تناول الطعام'],
+    feedback: 'ياكل.',
+  },
+  {
+    // Also what a whistle asks for, which is the gesture a dog is actually
+    // trained with — and the one trick in the list a child will try first.
+    action: CommandAction.RollOver,
+    phrases: ['تدحرج', 'لف', 'استدر', 'دحرج'],
+    feedback: 'تدحرج!',
+  },
+]);
+
+/** Arabic number words a child would use ("اقفز مرتين"). Consumed by the parser in phase 8. */
+export const ARABIC_COUNT_WORDS: Readonly<Record<string, number>> = Object.freeze({
+  'مرة': 1,
+  'مرتين': 2,
+  'ثلاث': 3,
+  'ثلاثة': 3,
+  'اربع': 4,
+  'أربع': 4,
+  'خمس': 5,
+});

@@ -1,0 +1,169 @@
+import type { GameContext } from '@/app/GameContext';
+import { DisposableStore } from '@/core/Disposable';
+import { createClipButton } from '../clipControls';
+import { el, type Screen } from '../Screen';
+
+/**
+ * The HUD the child sees through the camera.
+ *
+ * It is the DOM overlay the XR session composites over the camera feed, so it
+ * must stay mostly transparent — every opaque pixel is a piece of the room the
+ * child cannot see. It reads facts (`ar:tracking-changed`, `assets:*`,
+ * `perf:sample`) and emits intents; it never asks anything about the session.
+ *
+ * Mounted for `Scanning` and deliberately left mounted for `Playing` and
+ * `Paused`: remounting on every tracking blip would throw the controls away and
+ * flash the screen.
+ */
+export class ARScreen implements Screen {
+  readonly id = 'ar';
+  private readonly resources = new DisposableStore();
+
+  mount(context: GameContext): HTMLElement {
+    const fps = el('span', { className: 'hud__fps', text: '— fps' });
+    this.resources.add(
+      context.bus.on('perf:sample', (sample) => {
+        // Frame period is just 1000 / fps; our own cost per frame is the
+        // number that says whether there is any headroom left.
+        fps.textContent = `${sample.fps} fps · ${sample.cpuMs.toFixed(1)} ms js`;
+      }),
+    );
+
+    const back = el('button', {
+      className: 'hud__back',
+      text: '‹ خروج',
+      attrs: { type: 'button', 'aria-label': 'إنهاء الواقع المعزّز' },
+    });
+    const onBack = (): void => context.bus.emit('ui:exit-requested', {});
+    back.addEventListener('click', onBack);
+    this.resources.addFn(() => back.removeEventListener('click', onBack));
+
+    // Shown until the device has found the room, and again whenever it loses it.
+    const hint = el('p', {
+      className: 'ar-hint ar-hint--visible',
+      text: 'حرّك الهاتف ببطء نحو الأرض 📱',
+    });
+    this.resources.add(
+      context.bus.on('ar:tracking-changed', ({ tracking }) => {
+        hint.classList.toggle('ar-hint--visible', !tracking);
+      }),
+    );
+
+    // What the guide is saying, shown as well as spoken — most devices have no
+    // Arabic voice, and the line must never be audio-only.
+    const guideLine = el('p', { className: 'guide-line' });
+    // What the dog heard, in its own words. Without it a child who says
+    // «اجلس» and sees nothing cannot tell whether the dog refused, the
+    // microphone missed it, or this animal simply has no sitting-down in it.
+    this.resources.add(
+      context.bus.on('command:heard', ({ feedback }) => {
+        if (!feedback) return;
+        guideLine.textContent = feedback;
+        guideLine.classList.add('guide-line--visible');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('guide:line', ({ text }) => {
+        guideLine.textContent = text;
+        guideLine.classList.add('guide-line--visible');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('guide:intro-finished', () => {
+        guideLine.classList.remove('guide-line--visible');
+      }),
+    );
+
+    // Whether the dog is listening, and the way back when it is not.
+    //
+    // A button here where the quiz's chip is only a readout, because the two
+    // microphones close for different reasons. The quiz's closes because the
+    // guide is about to speak and will reopen it in a second; the dog's closes
+    // because nobody has said anything for a long time, and nothing else in
+    // the mode can tell it that the child is still there.
+    const mic = el(
+      'button',
+      {
+        className: 'mic mic--button',
+        attrs: { type: 'button', 'aria-label': 'تحدّث إلى الكلب' },
+      },
+      [
+        el('span', { className: 'mic__dot' }),
+        el('span', { className: 'mic__text', text: 'اضغط ليسمعك الكلب 👆' }),
+      ],
+    );
+    const micText = mic.querySelector('.mic__text') as HTMLElement;
+    const askAgain = (): void => context.bus.emit('ui:listen-again', {});
+    mic.addEventListener('click', askAgain);
+    this.resources.addFn(() => mic.removeEventListener('click', askAgain));
+    const showListening = (listening: boolean): void => {
+      // Shown at the first word about listening, in either direction, and not
+      // hidden again. Visibility cannot hang on `voice:availability` alone:
+      // that is emitted while the session is opening, which can be before this
+      // screen exists to hear it.
+      mic.classList.add('mic--visible');
+      mic.classList.toggle('mic--asleep', !listening);
+      mic.classList.remove('mic--heard');
+      micText.textContent = listening ? 'كلّمه… أنا أسمعك 🎤' : 'اضغط ليسمعك الكلب 👆';
+    };
+    this.resources.add(
+      context.bus.on('voice:availability', ({ available }) => {
+        // Nothing at all is said about a device that cannot hear: the movement
+        // buttons were always the way to play with the dog, and speaking is a
+        // second way. A chip explaining a missing one is a problem invented
+        // for the child.
+        if (!available) mic.classList.remove('mic--visible');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:listening-changed', ({ listening }) => showListening(listening)),
+    );
+    this.resources.add(
+      context.bus.on('voice:partial', ({ transcript }) => {
+        const said = transcript.trim();
+        // Their own words, as they arrive. Without it, a child who says
+        // «اجلس» to a dog that cannot sit sees exactly what a child whose
+        // words were never heard sees, and the two need different help.
+        if (!said) return;
+        micText.textContent = said;
+        mic.classList.add('mic--heard');
+      }),
+    );
+
+    const status = el('p', { className: 'hud__caption', text: 'جاري تحميل الكلب…' });
+    const clipBar = el('nav', { className: 'hud__clips' });
+
+    this.resources.add(
+      context.bus.on('assets:progress', ({ ratio }) => {
+        status.textContent =
+          ratio >= 0 ? `جاري تحميل الكلب… ${Math.round(ratio * 100)}%` : 'جاري تحميل الكلب…';
+      }),
+    );
+    this.resources.add(
+      context.bus.on('assets:ready', ({ actions }) => {
+        status.textContent = 'جرّب الحركات:';
+        clipBar.replaceChildren(
+          ...actions.map((clip) =>
+            createClipButton(context, clip, (fn) => this.resources.addFn(fn)),
+          ),
+        );
+      }),
+    );
+    this.resources.add(
+      context.bus.on('assets:failed', () => {
+        status.textContent = 'تعذّر تحميل النموذج — يظهر شكل مؤقّت.';
+      }),
+    );
+
+    return el('section', { className: 'screen screen--overlay hud' }, [
+      el('header', { className: 'hud__bar' }, [back, fps]),
+      guideLine,
+      hint,
+      el('footer', { className: 'hud__footer' }, [mic, status, clipBar]),
+    ]);
+  }
+
+  dispose(): void {
+    this.resources.dispose();
+  }
+}

@@ -1,0 +1,187 @@
+import {
+  BoxGeometry,
+  DirectionalLight,
+  DoubleSide,
+  GridHelper,
+  Group,
+  HemisphereLight,
+  Mesh,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  Scene,
+  type Matrix4,
+  type Object3D,
+} from 'three';
+import { castShadowFrom, createContactShadow } from './contactShadow';
+import { disposeSubtree } from './disposeSubtree';
+import type { Stage } from './Stage';
+
+export interface ARStageOptions {
+  /**
+   * Draw a reference room: a floor grid and a couple of blocks.
+   *
+   * **Development only**, for the simulated device — on a phone the room is
+   * already there, and drawing another one over it destroys the illusion the
+   * rest of this class exists to protect.
+   */
+  readonly simulatedRoom?: boolean;
+}
+
+/**
+ * The world as seen through the camera: no platform, no backdrop, no sky —
+ * anything the stage draws that the child cannot see in their room breaks the
+ * illusion instantly.
+ *
+ * Phase 2 stands the animal a fixed distance in front of where the session
+ * started. `local-floor` puts y = 0 on the real floor, so only the distance is
+ * a guess; phase 3 replaces that guess with a hit test and this class keeps its
+ * shape — the anchor simply gets moved by the placement controller.
+ */
+export class ARStage implements Stage {
+  readonly scene = new Scene();
+  /** Everything that stands on the floor hangs off this, so re-placing is one move. */
+  private readonly anchor = new Group();
+  private animal: Object3D | undefined;
+  /** Kept, so the room's light can move it. */
+  private readonly shadow = createContactShadow();
+
+  constructor(distanceMeters: number, options: ARStageOptions = {}) {
+    this.scene.add(...createLights());
+    if (options.simulatedRoom) this.scene.add(createReferenceRoom());
+
+    // -Z is straight ahead of the viewer at session start, by definition of the
+    // reference space. y = 0 is the floor they are standing on.
+    this.anchor.position.set(0, 0, -distanceMeters);
+    this.anchor.add(this.shadow);
+    this.scene.add(this.anchor);
+  }
+
+  /**
+   * Puts the shadow where the room's light would cast it.
+   *
+   * `direction` points towards the light. `height` is how far above the
+   * surface the thing throwing the shadow floats — the genie hovers, so its
+   * shadow should not sit under its feet.
+   */
+  lightFrom(direction: { x: number; y: number; z: number }, height: number): void {
+    castShadowFrom(this.shadow, direction, height);
+  }
+
+  /** Where the scene stands, in reference-space metres. */
+  get position(): Group {
+    return this.anchor;
+  }
+
+  /**
+   * Puts the scene on a real surface, from a pose the device keeps corrected.
+   *
+   * Called every frame while anchored, because the pose genuinely moves: that
+   * movement is the device refining where the table really is, and following it
+   * is precisely what stops the scene sliding around the room.
+   */
+  followAnchor(pose: Matrix4): void {
+    this.anchor.matrixAutoUpdate = false;
+    this.anchor.matrix.copy(pose);
+    this.anchor.matrixWorldNeedsUpdate = true;
+  }
+
+  /**
+   * Moves the ground away from the reference space's origin.
+   *
+   * Zero for a `local-floor` session, where the origin already *is* the floor.
+   * On a plain `local` session the origin is wherever the device was held when
+   * the session opened, so the ground has to be assumed to be a person's height
+   * below it — otherwise the animal stands in mid-air at chest level.
+   */
+  setFloorOffset(metres: number): void {
+    this.anchor.position.y = -metres;
+  }
+
+  showAnimal(model: Object3D): void {
+    this.animal = model;
+    this.anchor.add(model);
+  }
+
+  get hasAnimal(): boolean {
+    return this.animal !== undefined;
+  }
+
+  update(): void {
+    // Nothing yet: in AR the camera moves, not the stage. Phase 3 anchors this
+    // to a detected surface, phase 6 gives the animal somewhere to walk.
+  }
+
+  dispose(): void {
+    disposeSubtree(this.scene);
+    this.scene.clear();
+    this.animal = undefined;
+  }
+}
+
+/**
+ * Lighting that has to agree with a room nobody has measured.
+ *
+ * A neutral hemisphere light plus one soft key from above is the safest guess
+ * for an unknown interior; `light-estimation` (already an optional feature on
+ * the session) replaces the guess with the room's real light in a later phase.
+ */
+function createLights(): Object3D[] {
+  const ambient = new HemisphereLight(0xffffff, 0x9a8f83, 2.0);
+  const key = new DirectionalLight(0xfff4e6, 1.1);
+  key.position.set(0.8, 3, 1.2);
+  return [ambient, key];
+}
+
+/**
+ * A stand-in for the room, for the simulated device only.
+ *
+ * Two jobs. The obvious one: without something fixed to move against, walking
+ * around in the simulator looks like nothing is happening, because the animal
+ * is the only thing on screen and it sits still by design.
+ *
+ * The less obvious one, and the reason for the walls: **scale**. A floor grid
+ * and a couple of low blocks give the eye nothing of known size to measure
+ * against, and a room with no measurable height reads as a doll's house seen
+ * from above — the animal looks tiny and the viewer feels far too tall. Objects
+ * at heights a person knows by heart (a table, a chair, a doorway, a ceiling)
+ * fix the scale immediately, because they can only be one size.
+ */
+function createReferenceRoom(): Object3D {
+  const room = new Group();
+  room.add(new GridHelper(8, 32, 0x4f7fa8, 0x2a4258));
+
+  const surface = new MeshStandardMaterial({ color: 0x2f4a63, roughness: 0.92 });
+  const wall = new MeshStandardMaterial({
+    color: 0x24384b,
+    roughness: 1,
+    side: DoubleSide,
+  });
+
+  // Two walls meeting in a corner, at ceiling height, far enough back not to
+  // crowd the animal.
+  const CEILING = 2.5;
+  const ROOM = 7;
+  for (const [x, z, rotation] of [
+    [0, -ROOM / 2, 0],
+    [-ROOM / 2, 0, Math.PI / 2],
+  ] as const) {
+    const panel = new Mesh(new PlaneGeometry(ROOM, CEILING), wall);
+    panel.position.set(x, CEILING / 2, z);
+    panel.rotation.y = rotation;
+    room.add(panel);
+  }
+
+  // A student's desk directly in front, which is what the studio is designed to
+  // stand on, plus a doorway for scale. The desk's numbers match the ones the
+  // simulator hit-tests against — they are two views of the same furniture.
+  for (const [x, z, width, height, depth] of [
+    [0, -0.75, 1.12, 0.75, 0.56],
+    [2.4, -3.3, 0.9, 2.05, 0.12],
+  ] as const) {
+    const box = new Mesh(new BoxGeometry(width, height, depth), surface);
+    box.position.set(x, height / 2, z);
+    room.add(box);
+  }
+
+  return room;
+}

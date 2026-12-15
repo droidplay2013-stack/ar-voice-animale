@@ -1,0 +1,14 @@
+# Text files keep LF in the repository and in the working tree, on every
+# machine. Windows checkouts otherwise arrive with CRLF, which turns the first
+# save on another computer into a diff of every line of the file.
+* text=auto eol=lf
+
+# Binary: never touched, never diffed as text.
+*.png binary
+*.jpg binary
+*.glb binary
+*.bin binary
+*.mp3 binary
+*.m4a binary
+*.wav binary
+*.ogg binary

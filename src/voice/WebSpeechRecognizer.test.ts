@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger, LogLevel, MemorySink } from '@/core/Logger';
+import { WebSpeechRecognizer } from './WebSpeechRecognizer';
+
+/**
+ * What this file is really about: **on Android every `start()` plays the
+ * system's listening tone, and the engine only lets a room be silent for so
+ * long.** Those two facts together produced the dog mode's two faults at once
+ * — "كثيرا طنطنة" and "الصوت غير فعال" — because the ears were opened at the
+ * tap that began the session. The child then spent ten seconds finding a
+ * surface and eight more being introduced to the dog, and every silent round
+ * in that time cost a tone and a round of the budget. By the first «اجلس» the
+ * budget was gone and the dog was deaf.
+ *
+ * So the counts below are not bookkeeping. `starts` is how many tones the
+ * child hears, and the give-up is why the ears must not be opened before there
+ * is anything to say.
+ */
+
+/** Chrome's recognition object, as much of it as this class touches. */
+class FakeEngine {
+  static last: FakeEngine | undefined;
+
+  lang = '';
+  continuous = false;
+  interimResults = false;
+  maxAlternatives = 0;
+
+  /** One per listening tone on a real phone. */
+  starts = 0;
+  running = false;
+
+  onresult: ((event: unknown) => void) | null = null;
+  onerror: ((event: { error: string; message?: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  onstart: (() => void) | null = null;
+
+  constructor() {
+    FakeEngine.last = this;
+  }
+
+  start(): void {
+    if (this.running) throw new Error('InvalidStateError');
+    this.running = true;
+    this.starts += 1;
+    this.onstart?.();
+  }
+
+  stop(): void {
+    this.end();
+  }
+
+  abort(): void {
+    this.end();
+  }
+
+  /** A quiet room, which Chrome reports as an error and then an end. */
+  silentRound(): void {
+    this.onerror?.({ error: 'no-speech' });
+    this.end();
+  }
+
+  private end(): void {
+    if (!this.running) return;
+    this.running = false;
+    this.onend?.();
+  }
+}
+
+const RESTART_DELAY_MS = 120;
+const EMPTY_ROUNDS_BEFORE_GIVING_UP = 20;
+
+function makeRecognizer(): WebSpeechRecognizer {
+  return new WebSpeechRecognizer(Logger.create(LogLevel.Silent, new MemorySink()), {
+    autoRestart: true,
+  });
+}
+
+/** Lets every pending restart run. */
+function settle(): void {
+  vi.advanceTimersByTime(RESTART_DELAY_MS * 2);
+}
+
+describe('WebSpeechRecognizer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeEngine.last = undefined;
+    (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
+  });
+
+  it('costs one listening tone per silent round, which is why it is opened late', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    const engine = FakeEngine.last;
+    expect(engine).toBeDefined();
+    expect(engine?.starts).toBe(1);
+
+    // Three rounds of a quiet room: three more tones on the phone. Nothing
+    // here can be made cheaper — the system plays the tone, not this code —
+    // which is the whole argument for not starting until the child has been
+    // asked to speak.
+    for (let round = 0; round < 3; round++) {
+      engine?.silentRound();
+      settle();
+    }
+    expect(engine?.starts).toBe(4);
+    expect(ears.isListening).toBe(true);
+  });
+
+  it('lets the microphone go after a long enough silence', () => {
+    const ears = makeRecognizer();
+    const stateChanges: boolean[] = [];
+    ears.onStateChange((listening) => stateChanges.push(listening));
+    ears.start();
+    const engine = FakeEngine.last;
+
+    for (let round = 0; round < EMPTY_ROUNDS_BEFORE_GIVING_UP; round++) {
+      engine?.silentRound();
+      settle();
+    }
+
+    // The last round is not restarted: a broken microphone is indistinguishable
+    // from a quiet room from in here, and restarting for ever would chime for
+    // ever and flatten the battery.
+    expect(engine?.starts).toBe(EMPTY_ROUNDS_BEFORE_GIVING_UP);
+    expect(ears.isListening).toBe(false);
+    expect(stateChanges).toEqual([true, false]);
+  });
+
+  it('can be opened again after it has given up, which is the only way back', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    const engine = FakeEngine.last;
+    for (let round = 0; round < EMPTY_ROUNDS_BEFORE_GIVING_UP; round++) {
+      engine?.silentRound();
+      settle();
+    }
+    expect(ears.isListening).toBe(false);
+
+    // `ui:listen-again` is exactly this call. Without it the dog is deaf for
+    // the rest of the session and nothing on the screen can change that.
+    ears.start();
+    expect(engine?.starts).toBe(EMPTY_ROUNDS_BEFORE_GIVING_UP + 1);
+    expect(ears.isListening).toBe(true);
+  });
+
+  it('does not take a new session while the phone is talking', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(1);
+
+    ears.setQuiet(true);
+    engine?.silentRound();
+    settle();
+    // No tone over the guide's own line — and nothing listening to hear the
+    // guide say «جرّب أن تقول: اجلس» and sit the dog down by itself.
+    expect(engine?.starts).toBe(1);
+    // Still listening as far as the rest of the game is concerned: this is a
+    // pause between sessions, not the microphone being handed back.
+    expect(ears.isListening).toBe(true);
+
+    ears.setQuiet(false);
+    settle();
+    expect(engine?.starts).toBe(2);
+  });
+
+  it('takes the deferred session the moment the room is quiet again', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    const engine = FakeEngine.last;
+
+    // Quiet asked for *while* a session is running, which is the ordinary
+    // order: the guide starts talking and the engine ends a moment later.
+    ears.setQuiet(true);
+    expect(engine?.starts).toBe(1);
+    engine?.silentRound();
+    settle();
+    expect(engine?.starts).toBe(1);
+
+    ears.setQuiet(false);
+    settle();
+    expect(engine?.starts).toBe(2);
+  });
+});

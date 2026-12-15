@@ -1,0 +1,347 @@
+import type { Disposable } from '@/core/Disposable';
+import type { Logger } from '@/core/Logger';
+import {
+  SpeechErrorCode,
+  type SpeechError,
+  type SpeechRecognizer,
+  type SpeechResult,
+} from './SpeechRecognizer';
+
+/**
+ * The browser's own speech recognition, behind the game's contract.
+ *
+ * Chrome on Android is the target and the only engine that matters here: it
+ * recognises Arabic well, it is free, and it needs no key and no asset. It also
+ * sends the audio to Google's servers, which is worth knowing and is why
+ * nothing outside this file is allowed to hold a microphone.
+ *
+ * **One session per question.** `continuous` is on, and the restart below is
+ * only for a session the browser ends on its own. Android plays its listening
+ * earcon on every `start()`, so a session per utterance chimed like a
+ * notification several times a question — over the guide's voice, while the
+ * child was still deciding what to say. Any restart that does happen is
+ * invisible upstream: `isListening` stays true across it.
+ */
+
+/** The shape of the browser object, which TypeScript's DOM lib does not carry. */
+interface BrowserRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: BrowserRecognitionEvent) => void) | null;
+  onerror: ((event: { error: string; message?: string }) => void) | null;
+  onend: (() => void) | null;
+  onstart: (() => void) | null;
+}
+
+interface BrowserRecognitionEvent {
+  readonly resultIndex: number;
+  readonly results: {
+    readonly length: number;
+    [index: number]: {
+      readonly isFinal: boolean;
+      readonly length: number;
+      [alternative: number]: { readonly transcript: string; readonly confidence: number };
+    };
+  };
+}
+
+/** How many readings of one utterance to ask the engine for. */
+const MAX_ALTERNATIVES = 5;
+
+interface RecognitionWindow {
+  SpeechRecognition?: new () => BrowserRecognition;
+  webkitSpeechRecognition?: new () => BrowserRecognition;
+}
+
+export interface WebSpeechOptions {
+  readonly locale?: string;
+  readonly interimResults?: boolean;
+  readonly autoRestart?: boolean;
+}
+
+/**
+ * How long to wait before restarting.
+ *
+ * Not zero. A restart in the same tick as the end is refused by Chrome often
+ * enough to matter, and an engine that ends immediately — no microphone, a
+ * revoked permission — would spin at the frame rate.
+ *
+ * As short as that allows, though: a child who speaks during the gap is simply
+ * not heard, and they do not know there is a gap.
+ */
+const RESTART_DELAY_MS = 120;
+
+/**
+ * How many empty rounds before it stops trying.
+ *
+ * A quiet room ends every utterance with `no-speech`, which is ordinary and
+ * must not stop the game. But a *broken* microphone looks exactly the same from
+ * here, and restarting for ever in that case costs battery and achieves
+ * nothing. Twenty rounds is well over a minute of genuine silence.
+ */
+const EMPTY_ROUNDS_BEFORE_GIVING_UP = 20;
+
+export class WebSpeechRecognizer implements SpeechRecognizer {
+  readonly locale: string;
+
+  private readonly logger: Logger;
+  private readonly autoRestart: boolean;
+  private readonly engine: BrowserRecognition | undefined;
+
+  private readonly resultHandlers = new Set<(result: SpeechResult) => void>();
+  private readonly errorHandlers = new Set<(error: SpeechError) => void>();
+  private readonly stateHandlers = new Set<(listening: boolean) => void>();
+
+  /** What the caller asked for, which is not the same as what the engine is doing. */
+  private wanted = false;
+  private running = false;
+  private emptyRounds = 0;
+  private restartTimer: ReturnType<typeof setTimeout> | undefined;
+  private disposed = false;
+  /** True while the phone is talking: no new session, and so no tone. */
+  private quiet = false;
+  private restartWanted = false;
+
+  constructor(logger: Logger, options: WebSpeechOptions = {}) {
+    this.logger = logger.child('WebSpeech');
+    this.locale = options.locale ?? 'ar-SA';
+    this.autoRestart = options.autoRestart ?? true;
+
+    const api = globalThis as unknown as RecognitionWindow;
+    const Recognition = api.SpeechRecognition ?? api.webkitSpeechRecognition;
+    if (!Recognition) {
+      this.engine = undefined;
+      this.logger.info('no speech recognition on this browser');
+      return;
+    }
+
+    const engine = new Recognition();
+    engine.lang = this.locale;
+    // **Continuous, because Android beeps on every start.**
+    //
+    // This was false, on the reasoning that Android treats a continuous
+    // session as a long dictation and grows less willing to return anything,
+    // so a short utterance followed by a fresh start is both more accurate
+    // and how the engine is meant to be used.
+    //
+    // All true, and it loses to something it did not account for: the system
+    // plays its listening earcon on every `start()`. With one start per
+    // utterance the phone chimed like a notification several times a question
+    // — over the guide's own voice, while the child was still working out
+    // what to say. A tone the child cannot explain, arriving while they are
+    // trying to speak, costs far more than any accuracy it buys back.
+    //
+    // One start per question now, so one tone, at the moment it means
+    // something: the game is listening.
+    engine.continuous = true;
+    engine.interimResults = options.interimResults ?? true;
+    // Several readings of each utterance, not one. The matcher downstream is
+    // choosing between four letters or a short list of commands, so it *can*
+    // judge the alternatives — and the right answer is often the second,
+    // beaten by an ordinary word that answers nothing.
+    engine.maxAlternatives = MAX_ALTERNATIVES;
+
+    engine.onstart = () => {
+      this.running = true;
+    };
+    engine.onresult = (event) => this.handleResult(event);
+    engine.onerror = (event) => this.handleError(event.error, event.message);
+    engine.onend = () => this.handleEnd();
+
+    this.engine = engine;
+  }
+
+  get isSupported(): boolean {
+    return this.engine !== undefined;
+  }
+
+  /**
+   * Whether the game should consider the microphone open.
+   *
+   * Deliberately what was *asked for* rather than whether the engine happens to
+   * be mid-utterance. The restart between utterances is an implementation
+   * detail, and a listening indicator that blinked through every one of them
+   * would tell the child to stop talking several times a sentence.
+   */
+  get isListening(): boolean {
+    return this.wanted;
+  }
+
+  start(): void {
+    if (this.disposed || !this.engine || this.wanted) return;
+    this.wanted = true;
+    this.emptyRounds = 0;
+    this.announceState();
+    this.begin();
+  }
+
+  /**
+   * Asks it not to begin a new session for a moment, without giving up the
+   * microphone.
+   *
+   * For the window where the phone itself is talking. Stopping outright would
+   * hand the device back and cost two tones to get it again; this simply
+   * defers the restart, and takes it the instant the room is quiet.
+   */
+  setQuiet(quiet: boolean): void {
+    if (this.quiet === quiet) return;
+    this.quiet = quiet;
+    if (!quiet && this.restartWanted && this.wanted) {
+      this.restartWanted = false;
+      this.scheduleRestart();
+    }
+  }
+
+  stop(): void {
+    if (!this.wanted) return;
+    this.wanted = false;
+    this.clearRestart();
+    this.announceState();
+    // `abort` rather than `stop`: stop asks for a final result from whatever it
+    // has, which arrives after the game has moved on and answers the question
+    // that is no longer being asked.
+    try {
+      this.engine?.abort();
+    } catch (error) {
+      this.logger.warn('could not abort recognition', error);
+    }
+  }
+
+  onResult(handler: (result: SpeechResult) => void): Disposable {
+    this.resultHandlers.add(handler);
+    return { dispose: () => this.resultHandlers.delete(handler) };
+  }
+
+  onError(handler: (error: SpeechError) => void): Disposable {
+    this.errorHandlers.add(handler);
+    return { dispose: () => this.errorHandlers.delete(handler) };
+  }
+
+  onStateChange(handler: (listening: boolean) => void): Disposable {
+    this.stateHandlers.add(handler);
+    return { dispose: () => this.stateHandlers.delete(handler) };
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stop();
+    this.resultHandlers.clear();
+    this.errorHandlers.clear();
+    this.stateHandlers.clear();
+    if (this.engine) {
+      this.engine.onresult = null;
+      this.engine.onerror = null;
+      this.engine.onend = null;
+      this.engine.onstart = null;
+    }
+  }
+
+  private begin(): void {
+    if (!this.engine || !this.wanted || this.running) return;
+    try {
+      this.engine.start();
+    } catch (error) {
+      // `InvalidStateError` means it is already running, which is harmless and
+      // happens whenever a restart races the engine's own end.
+      this.logger.debug('recognition would not start', error);
+      this.scheduleRestart();
+    }
+  }
+
+  private handleResult(event: BrowserRecognitionEvent): void {
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      const best = result?.[0];
+      if (!best) continue;
+      if (best.transcript.trim()) this.emptyRounds = 0;
+
+      const alternatives: string[] = [];
+      for (let k = 0; k < (result?.length ?? 0); k++) {
+        const said = result?.[k]?.transcript;
+        if (said && said.trim()) alternatives.push(said);
+      }
+
+      for (const handler of this.resultHandlers) {
+        handler({
+          transcript: best.transcript,
+          alternatives,
+          // Chrome reports 0 for interim results and sometimes for final ones
+          // too. Treated as "unknown" rather than "bad", because refusing a
+          // perfectly clear word over a missing number is worse than taking it.
+          confidence: best.confidence,
+          isFinal: result?.isFinal ?? false,
+        });
+      }
+    }
+  }
+
+  private handleError(code: string, message?: string): void {
+    // Ordinary, and not worth telling anyone about: a quiet room ends every
+    // utterance this way, and `aborted` is what `stop()` itself causes.
+    if (code === 'no-speech' || code === 'aborted') {
+      this.emptyRounds += 1;
+      return;
+    }
+
+    const mapped =
+      code === 'not-allowed' || code === 'service-not-allowed'
+        ? SpeechErrorCode.PermissionDenied
+        : code === 'network'
+          ? SpeechErrorCode.Network
+          : SpeechErrorCode.Unknown;
+
+    // A refused microphone will be refused again. Retrying it only produces a
+    // second refusal, and on some browsers a second prompt.
+    if (mapped === SpeechErrorCode.PermissionDenied) {
+      this.wanted = false;
+      this.announceState();
+    }
+
+    this.logger.warn(`recognition error: ${code}`);
+    const error: SpeechError = { code: mapped, message: message ?? code };
+    for (const handler of this.errorHandlers) handler(error);
+  }
+
+  private handleEnd(): void {
+    this.running = false;
+    if (!this.wanted || !this.autoRestart || this.disposed) return;
+    // Held back while the caller says the room is busy. Every restart costs
+    // the system's listening tone, and a tone over the guide's own line is a
+    // notification the child cannot explain arriving at the worst moment.
+    if (this.quiet) {
+      this.restartWanted = true;
+      return;
+    }
+
+    if (this.emptyRounds >= EMPTY_ROUNDS_BEFORE_GIVING_UP) {
+      this.logger.info('nothing heard for many rounds; letting the microphone go');
+      this.wanted = false;
+      this.announceState();
+      return;
+    }
+    this.scheduleRestart();
+  }
+
+  private scheduleRestart(): void {
+    if (this.restartTimer || !this.wanted) return;
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = undefined;
+      this.begin();
+    }, RESTART_DELAY_MS);
+  }
+
+  private clearRestart(): void {
+    if (!this.restartTimer) return;
+    clearTimeout(this.restartTimer);
+    this.restartTimer = undefined;
+  }
+
+  private announceState(): void {
+    for (const handler of this.stateHandlers) handler(this.wanted);
+  }
+}

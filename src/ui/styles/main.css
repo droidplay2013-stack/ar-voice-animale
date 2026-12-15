@@ -1,0 +1,936 @@
+/* Child-friendly, high-contrast, RTL-first. Kept small on purpose:
+   heavy CSS costs frames on the target device. */
+
+:root {
+  --bg: #0d1b2a;
+  --bg-soft: #16324f;
+  --surface: rgba(255, 255, 255, 0.08);
+  --text: #f4f7fb;
+  --text-muted: #b7c4d6;
+  --accent: #ffb703;
+  --accent-strong: #fb8500;
+  --ok: #64dd8a;
+  --bad: #ff7b7b;
+  --radius: 22px;
+  --font: 'Tajawal', 'Segoe UI', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  background: radial-gradient(circle at 50% 0%, var(--bg-soft), var(--bg) 65%);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  position: relative;
+  min-height: 100%;
+}
+
+/* Two sibling layers: the renderer's canvas below, the interface above. */
+
+.stage-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+.stage__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ui-layer {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(26px + env(safe-area-inset-top)) 22px calc(26px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+/* ---- menu ---- */
+
+/* The name as one block. Held together so the page can breathe around it,
+   rather than three lines spaced like list items. */
+.menu__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.menu__mark {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  font-size: 2rem;
+  line-height: 1;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 183, 3, 0.32), rgba(255, 183, 3, 0.06) 70%);
+  box-shadow:
+    0 0 0 1px rgba(255, 183, 3, 0.28),
+    0 12px 30px rgba(255, 133, 0, 0.18);
+}
+
+/* A wordmark, not a headline. It used to be set at up to 3rem, which ran off
+   both edges of a phone and left the app looking broken before the child had
+   touched anything. Small, spaced and quiet reads as a logo; large and clipped
+   reads as a mistake. */
+.menu__title {
+  margin: 0;
+  max-width: 23ch;
+  font-size: clamp(0.95rem, 3.6vw, 1.15rem);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-wrap: balance;
+}
+
+/* The name the child's parent actually reads, so it carries the weight the
+   English line gave up. */
+.menu__subtitle {
+  margin: 0;
+  /* Wide enough to hold the name on one line on a phone. Broken across two it
+     stopped being a name and became a sentence. */
+  max-width: 24rem;
+  font-size: clamp(1.1rem, 5vw, 1.45rem);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.menu__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, 100%);
+}
+
+/* A row, not a slab. The emoji sits in its own badge on the leading edge and
+   the label runs from it, so seven entries read as a list of things to do
+   instead of seven identical blocks — and they fit on the screen at once,
+   which the old 68px stack did not. */
+.menu__button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.12rem;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+/* Points the way on: the trailing edge, which right-to-left puts on the left. */
+.menu__button::after {
+  content: '‹';
+  margin-inline-start: auto;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--text-muted);
+  opacity: 0.38;
+}
+
+.menu__button:active {
+  transform: scale(0.98);
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.menu__button--primary {
+  min-height: 72px;
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  color: #26160a;
+  font-size: 1.3rem;
+  box-shadow: 0 12px 28px rgba(251, 133, 0, 0.3);
+}
+
+.menu__button--primary::after {
+  color: #26160a;
+  opacity: 0.7;
+}
+
+.menu__button--primary .menu__emoji {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* The way back to the flat 3D world — a fallback, not a thing to choose. */
+.menu__button--ghost {
+  min-height: 50px;
+  margin-top: 2px;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.menu__button--ghost .menu__emoji {
+  width: 30px;
+  height: 30px;
+  font-size: 1rem;
+  background: transparent;
+}
+
+.menu__button--ghost::after {
+  content: none;
+}
+
+.menu__emoji {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* ---- the microphone indicator ---- */
+
+/* Tells the child the game is listening. Hidden the rest of the time rather
+   than greyed: a permanent microphone icon invites a press, and this is not
+   something to press — it opens and closes with the question. */
+.mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s;
+}
+
+.mic--visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Once something has actually been heard the chip stops being a hint and
+   becomes a readout, so it is sized to be read across a room rather than
+   glanced at. This is the line that tells an adult helping a child whether the
+   game is deaf, mishearing, or hearing them perfectly and ignoring it. */
+.mic--heard {
+  padding: 8px 18px;
+  background: rgba(255, 183, 101, 0.16);
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* The dog's chip is pressable, so it has to look pressable and reset the
+   browser's button styling the rest of the chip never had to. */
+.mic--button {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mic--button:not(.mic--heard) {
+  color: var(--text-muted);
+}
+
+/* Not listening: the recording light goes out rather than the chip vanishing,
+   because the chip is now the way back. */
+.mic--asleep .mic__dot {
+  background: var(--text-muted);
+  animation: none;
+}
+
+.mic__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bad);
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+
+/* A recording light, which is the one symbol for "this is live" that needs no
+   explaining to anybody. */
+@keyframes mic-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic__dot {
+    animation: none;
+  }
+}
+
+/* ---- the room meter ---- */
+
+/* Shown from the moment the mode opens, not only once there is a letter to
+   shout at: its first job is to prove the microphone works at all. */
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(260px, 70%);
+  margin: 0 auto 10px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s;
+}
+
+.meter--visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.meter__icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.meter__track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.meter__fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  /* Short, so the bar is a reading rather than an animation: a child shouting
+     has to see it answer them in the same instant. */
+  transition: width 0.06s linear;
+}
+
+/* Blowing gets its own colour, so the child can tell which of the two sounds
+   the game thinks it is hearing. */
+.meter--blowing .meter__fill {
+  background: linear-gradient(90deg, #7fd4ff, #39a9e0);
+}
+
+/* ---- device status ---- */
+
+/* Three facts about the device, as chips rather than a stacked list. It was a
+   card tall enough to push itself off the bottom of a phone screen, where a
+   parent could not read the one thing it exists to tell them. */
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 8px;
+  margin-top: 6px;
+  /* Same width as the buttons, so the chips wrap inside the column instead of
+     running off both edges of the screen. */
+  width: min(360px, 100%);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.status__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Why the microphone row is a cross. A cross says something is wrong; it does
+   not say the page has to be opened over https, which is the one thing that
+   would fix it. */
+.status__why {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--bad);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.status__icon {
+  font-weight: 700;
+}
+
+.status__row--ok .status__icon {
+  color: var(--ok);
+}
+
+.status__row--bad .status__icon {
+  color: var(--bad);
+}
+
+/* ---- in-world overlay (3D preview and the AR DOM overlay) ---- */
+
+/* In a session the browser composites this element over the camera feed and
+   shows it like a fullscreen element. Every opaque pixel here is a piece of the
+   room the child cannot see, so the layer and its backdrop stay transparent. */
+.ui-layer:fullscreen,
+.ui-layer:-webkit-full-screen {
+  background: transparent;
+}
+
+.ui-layer::backdrop {
+  background: transparent;
+}
+
+.screen--overlay {
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
+  /* Taps fall through to the canvas; only real controls capture them. */
+  pointer-events: none;
+}
+
+.hud__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: calc(14px + env(safe-area-inset-top)) 18px 0;
+}
+
+.hud__back {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(12, 22, 35, 0.72);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud__fps {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(12, 22, 35, 0.72);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+
+.hud__footer {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px calc(20px + env(safe-area-inset-bottom));
+}
+
+.hud__caption {
+  margin: 0;
+  padding: 5px 11px;
+  border-radius: 12px;
+  background: rgba(12, 22, 35, 0.55);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.hud__clips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Deliberately modest. These are controls around the edge of the scene, not
+   part of it: at full size the row of them was competing with the animal for
+   the frame. 34px still clears the ~24px minimum for a child's fingertip. */
+.hud__clip {
+  pointer-events: auto;
+  min-height: 34px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  color: #26160a;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud__clip:active {
+  transform: scale(0.96);
+}
+
+.hud__clip--magic {
+  background: linear-gradient(135deg, #ffe6a8, #ff9a2e);
+  box-shadow: 0 0 22px rgba(255, 154, 46, 0.45);
+}
+
+/* ---- the guide's line, over the dust ---- */
+
+/* The guide's spoken line, as a soft caption under the top bar. */
+/* The guide's words, tucked under the top bar and kept small.
+   The animal is the subject of the frame and stands in the middle of it, so a
+   caption anywhere lower covers the very thing the child is looking at. */
+.guide-line {
+  align-self: center;
+  max-width: min(76vw, 24rem);
+  margin: 8px 0 0;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgba(12, 22, 35, 0.72);
+  border: 1px solid rgba(255, 190, 110, 0.24);
+  color: #fff3d6;
+  font-size: clamp(0.82rem, 2.9vw, 0.98rem);
+  font-weight: 700;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease;
+  /* Collapses out of the flow while silent, so it reserves no space at all. */
+  height: 0;
+  border-width: 0;
+  overflow: hidden;
+}
+
+.guide-line--visible {
+  opacity: 1;
+  transform: none;
+  height: auto;
+  padding-block: 7px;
+  border-width: 1px;
+}
+
+/* temporary timeline inspector */
+
+.hud__scrub-row {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(12, 22, 35, 0.72);
+}
+
+.hud__time {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  white-space: nowrap;
+}
+
+.hud__slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+/* ---- message screens ---- */
+
+.message__emoji {
+  font-size: 3.4rem;
+}
+
+.message__title {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.message__text {
+  margin: 0;
+  max-width: 24rem;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+
+/* ---- toasts ---- */
+
+.toast-layer {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.toast {
+  max-width: min(90vw, 26rem);
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: rgba(12, 22, 35, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 1rem;
+  line-height: 1.6;
+  animation: toast-in 0.18s ease-out;
+}
+
+.toast--warn {
+  border-color: var(--bad);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+  .menu__button {
+    transition: none;
+  }
+}
+
+/* ---- ar hud ---- */
+
+/* "Move the phone slowly": shown until the device has found the room, and
+   again whenever it loses it. Fades rather than pops, because tracking can
+   flicker for a frame or two and a blinking banner reads as a fault. */
+.ar-hint {
+  align-self: center;
+  margin: 18vh 18px 0;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: rgba(12, 22, 35, 0.78);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.ar-hint--visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- the genie's choices ---- */
+
+/* A wrapping row of small tiles rather than a grid: the offer is a handful at a
+   time, and it changes, so a fixed grid would leave holes. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 42rem;
+}
+
+.choice {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  /* Large enough for a small finger to hit without aiming. */
+  min-width: 56px;
+  min-height: 56px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 214, 150, 0.32);
+  border-radius: 16px;
+  background: rgba(18, 30, 46, 0.82);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.choice:active {
+  transform: scale(0.94);
+  background: rgba(255, 183, 101, 0.24);
+}
+
+.choice__glyph {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+/* The way on from a finished letter. Hidden until there is one, and set apart
+   from the four answers so it is never mistaken for a fifth of them. */
+.choice--next {
+  align-self: center;
+  margin-bottom: 10px;
+  border-color: rgba(255, 214, 150, 0.6);
+  background: rgba(255, 183, 101, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease,
+    visibility 0.25s;
+}
+
+.choice--next.choice--visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.choice__name {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+/* ---- development tuning panel (never in a production build) ---- */
+
+.tuning {
+  position: fixed;
+  inset-block-end: 12px;
+  inset-inline-start: 12px;
+  z-index: 10;
+  width: min(15rem, 62vw);
+  border-radius: 16px;
+  background: rgba(8, 14, 22, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.82rem;
+  overflow: hidden;
+}
+
+.tuning__toggle {
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Collapsed by default: it is a tool, not part of the game's composition. */
+.tuning__body {
+  display: none;
+  padding: 0 12px 12px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tuning--open .tuning__body {
+  display: flex;
+}
+
+.tuning__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.tuning__label {
+  color: var(--text-muted);
+}
+
+.tuning__value {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  color: var(--accent);
+}
+
+.tuning__slider {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+/* The live microphone readout. Monospaced so the digits do not jump about as
+   they change, which at four readings a second is most of the time. */
+.tuning__sound {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+/* The recogniser's own words, newest first. Left-to-right and monospaced
+   because half of what lands here is a browser error code. */
+.tuning__heard {
+  margin-top: 6px;
+  padding: 6px 8px;
+  max-height: 7.5em;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-muted);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  white-space: pre-line;
+  direction: ltr;
+  text-align: left;
+}
+
+.tuning__reset {
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------------------
+   Effects: what a child does *to* a shape that is already drawn.
+
+   Hidden rather than disabled while there is nothing to play with. A greyed
+   button still invites the press it is about to refuse, and a child who presses
+   something that does nothing stops trusting the buttons.
+   --------------------------------------------------------------------------- */
+
+.effects {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease,
+    visibility 0.25s;
+}
+
+.effects--visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.effect {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 4.2rem;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  background: rgba(18, 26, 44, 0.72);
+  color: #f4f7ff;
+  font: inherit;
+  cursor: pointer;
+  /* A child holds this one down; the browser's own long-press menu and text
+     selection would both cancel the hold and leave the shape stuck large. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 0.12s ease,
+    background 0.12s ease;
+}
+
+.effect:active {
+  transform: scale(0.94);
+  background: rgba(40, 58, 96, 0.85);
+}
+
+.effect__icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.effect__label {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+/* The shout button pulses while held, so the child can see that holding is
+   doing something even before they look back at the letter. */
+.effect--shout:active {
+  animation: effect-pulse 0.5s ease-in-out infinite;
+}
+
+@keyframes effect-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 179, 240, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(255, 179, 240, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .effects {
+    transition: none;
+  }
+  .effect--shout:active {
+    animation: none;
+  }
+}

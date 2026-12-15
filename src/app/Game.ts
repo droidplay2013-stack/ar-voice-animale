@@ -1,0 +1,1706 @@
+import { Group, MathUtils, Matrix4, Vector3, type Object3D } from 'three';
+import type { Disposable } from '@/core/Disposable';
+import { DisposableStore } from '@/core/Disposable';
+import { PerformanceMonitor, PERF_WINDOW_SECONDS } from '@/core/PerformanceMonitor';
+import type { Logger } from '@/core/Logger';
+import { windowScheduler, type FrameInfo } from '@/core/Ticker';
+import { ARStartFailure, type ARManager, type ARStartResult } from '@/ar/ARManager';
+import { HitTestManager, type SurfaceHit } from '@/ar/HitTestManager';
+import { LightSense } from '@/ar/LightSense';
+import { isFloorHit, isPlaceable } from '@/ar/placement';
+import { Reticle } from '@/world/Reticle';
+import { AssetManager } from '@/assets/AssetManager';
+import { prepareModel } from '@/assets/ModelPreparer';
+import { AnimalAnimator } from '@/animals/AnimalAnimator';
+import { JawGesture } from '@/animals/JawGesture';
+import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
+import { AudioManager, type Playback } from '@/audio/AudioManager';
+import { DEFAULT_ANIMAL_ID, getAnimalDefinition, type AnimalDefinition } from '@/config/animals';
+import { gameConfig } from '@/config/gameConfig';
+import { GUIDE_LINES } from '@/config/guideLines';
+import { IntroShow } from '@/fx/IntroShow';
+import { SpeechVoice } from '@/audio/SpeechVoice';
+import { DrawingSession } from '@/guide/DrawingSession';
+import { MusicAnalyser } from '@/audio/MusicAnalyser';
+import { PartySession } from '@/party/PartySession';
+import { LetterQuizSession } from '@/quiz/LetterQuizSession';
+import { ARABIC_LETTERS } from '@/config/arabic';
+import { ARABIC_LINES } from '@/config/arabicLines';
+import { ENGLISH_QUIZ } from '@/config/english';
+import { ENGLISH_LINES } from '@/config/englishLines';
+import { ClaudeGuideBrain } from '@/guide/ClaudeGuideBrain';
+import type { GuideBrain } from '@/guide/GuideBrain';
+import { ScriptedGuideBrain } from '@/guide/ScriptedGuideBrain';
+import { getDrawable } from '@/config/drawables';
+import { ARStage } from '@/world/ARStage';
+import { PreviewStage } from '@/world/PreviewStage';
+import type { Stage } from '@/world/Stage';
+import { WorldRenderer } from '@/world/WorldRenderer';
+import type { GameContext } from './GameContext';
+import { clearGlyphStencils } from '@/fx/ShapeSampler';
+import { VoiceAnswering } from '@/quiz/VoiceAnswering';
+import type { HearableLetter } from '@/quiz/hearLetter';
+import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
+import { MicLevel } from '@/audio/MicLevel';
+import { parseCommand } from '@/commands/LocalCommandParser';
+import { CLIP_FOR_COMMAND } from '@/commands/animalCommands';
+import { CommandAction } from '@/commands/Command';
+import { COMMAND_DEFINITIONS } from '@/config/commands';
+import { ANIMAL_LINES, ANIMAL_LINE_GAP } from '@/config/animalLines';
+
+/** Which world the session is running in. The update order is the same for both. */
+export type GameMode = 'preview' | 'ar';
+
+/**
+ * What the session is *about*, which is a separate question from where it is
+ * drawn. Both play in AR and both play in the flat preview.
+ */
+export type GameContent = 'animal' | 'studio' | 'party' | 'english' | 'arabic';
+
+/**
+ * How far above the animal, and how far toward the child, the dust show is
+ * staged in AR — in metres.
+ *
+ * High enough that a child is not craning at the floor, close enough that the
+ * animal it is about to become is in the same glance.
+ */
+const AR_INTRO_RISE = 0.62;
+/**
+ * The studio floats lower than the opening show, in metres above the anchor.
+ *
+ * The show introduces an animal standing on the floor, so it is staged high
+ * enough to sit above it. The studio *is* the whole scene — a genie and a cloud
+ * with nothing beneath them — so it belongs at about the height of a table in
+ * front of the child, where it is in frame whether the phone is held level or
+ * tipped down towards the floor.
+ */
+const AR_STUDIO_RISE = 0;
+
+/**
+ * How long the scene waits to be put on a chosen surface before it appears
+ * anyway, in seconds.
+ *
+ * Long enough that a child who is looking for the floor is not interrupted;
+ * short enough that a child who will never tap is not left in an empty room.
+ */
+const PLACEMENT_PATIENCE_SECONDS = 12;
+
+/**
+ * How long after the introduction's last line the ears open regardless, in
+ * seconds beyond the line's own slot.
+ */
+const EARS_BACKSTOP_SECONDS = 2;
+
+const AR_INTRO_APPROACH = 0.3;
+/** Half the width the show lays itself out in when there is no framed box. */
+const AR_INTRO_HALF_WIDTH = 0.46;
+
+/** Shortest honest description of a thrown thing, for a message on a phone. */
+function describeCause(error: unknown): string {
+  if (error instanceof Error) return error.name === 'Error' ? error.message : error.name;
+  return String(error);
+}
+
+/** Config allows one path or several; callers always want a list. */
+function soundPaths(definition: AnimalDefinition, sound: AnimalSound): readonly string[] {
+  const entry = definition.sounds[sound];
+  if (!entry) return [];
+  return typeof entry === 'string' ? [entry] : entry;
+}
+
+/**
+ * Owns the play session: the renderer, the stage in front of it, the animal in
+ * the stage, and the single per-frame update order.
+ *
+ * Everything it creates is registered on `this.resources`, so `stop()` releases
+ * the GPU context, the canvas and every listener in one call.
+ *
+ * It runs in one of two modes. `startPreview()` builds a lit virtual platform;
+ * `startAR()` opens an XR session, hands the `Ticker` the session's clock and
+ * builds the same world with the real room behind it. Loading, animation, audio
+ * and the per-frame order below are shared — the mode only decides which
+ * `Stage` is built and who drives the frames.
+ */
+export class Game implements Disposable {
+  private readonly logger: Logger;
+  private readonly assets: AssetManager;
+  private readonly audio: AudioManager;
+  private readonly speech: SpeechVoice;
+  private readonly music: MusicAnalyser;
+  private party: PartySession | undefined;
+  private english: LetterQuizSession | undefined;
+  /** Present only while a letter quiz is running and the device can hear. */
+  private voice: VoiceAnswering | undefined;
+  /** The room's own loudness, for the shout and the clap. */
+  private room: MicLevel | undefined;
+  /** Latched, so one long whistle is one roll rather than sixty. */
+  private wasWhistling = false;
+  /** Said once per session, when the dog actually lands somewhere. */
+  private animalIntroduced = false;
+  /** The dog's ears. Built with the session, opened only once there is a dog. */
+  private animalEars: WebSpeechRecognizer | undefined;
+  /** True while the guide's own voice is in the room. */
+  private animalTalking = false;
+  /** Set when the ears are wanted but the phone is still mid-sentence. */
+  private earsWanted = false;
+  /** Seconds the child has had the reticle and not used it. */
+  private unplacedFor = 0;
+  private resources = new DisposableStore();
+  /** Listeners that outlive a session, disposed with the Game itself. */
+  private readonly permanent = new DisposableStore();
+  /**
+   * Last sizes asked for by the development panel.
+   *
+   * Held here rather than acted on and forgotten, because the panel and the
+   * things it resizes have different lifetimes: it publishes at boot, while the
+   * animal does not exist until a session has started and finished loading, and
+   * the guide not until the show is built. Remembering means every one of them
+   * gets the current sizes whenever it does appear.
+   */
+  private tuning = {
+    scene: 1,
+    guide: 1,
+    particles: 1,
+    letters: 1,
+    animal: 1,
+    nebula: 1,
+    guideHeight: 1,
+    spread: 1,
+    gemGlass: 0.25,
+    stage: 1,
+    partyGuide: 1,
+  };
+  private renderer: WorldRenderer | undefined;
+  private stage: Stage | undefined;
+  private animator: AnimalAnimator | undefined;
+  private jaw: JawGesture | undefined;
+  private intro: IntroShow | undefined;
+  private studio: DrawingSession | undefined;
+  private surfaces: HitTestManager | undefined;
+  private light: LightSense | undefined;
+  private reticle: Reticle | undefined;
+  /** Set once the scene has been dropped onto a real surface. */
+  private placed = false;
+  /** Whether the session's origin is on the real floor, so heights mean something. */
+  private hasFloorOrigin = false;
+  /** Whether the genie has begun talking, so becoming visible twice is harmless. */
+  private studioTalking = false;
+  /**
+   * Bumped every time a session starts or stops.
+   *
+   * Anything that awaits across a session boundary compares this before
+   * touching the scene. Without it an in-flight load lands in whatever world
+   * happens to exist when it finishes, which is a different one.
+   */
+  private sessionGeneration = 0;
+  private englishAsking = false;
+  /**
+   * A tap waiting to be honoured on the next frame.
+   *
+   * `select` arrives from a DOM event, which is *outside* the XR frame
+   * callback — and outside it there is no `XRFrame`, so there is nothing to hit
+   * test against. The tap is remembered and acted on where the frame exists.
+   */
+  private placementRequested = false;
+  /** Reused each frame so following an anchor allocates nothing. */
+  private readonly anchorPose = new Matrix4();
+  private content: GameContent = 'animal';
+  private animal: Object3D | undefined;
+  /**
+   * Wraps the animal so it can be resized without leaving the ground.
+   *
+   * `prepareModel` offsets the model so its feet sit at y = 0 *in its parent*.
+   * Scaling the model itself scales that offset too and the animal sinks or
+   * floats; scaling a parent pinned to the ground cannot.
+   */
+  private animalScaler: Group | undefined;
+  private definition: AnimalDefinition | undefined;
+  /** Barks currently sounding; their loudness drives the jaw. */
+  private barks: Playback[] = [];
+  private running = false;
+  private mode: GameMode = 'preview';
+  /** Last reported tracking state, so the change is emitted once and not per frame. */
+  private tracking = false;
+  /** Aspect the camera was last framed for; reframing is only needed on change. */
+  private framedAspect = 0;
+  /**
+   * Half the visible width at the composition, in metres, from the last framing.
+   * Kept because the intro is built long after the camera is framed and still
+   * has to be laid out for the frame it will appear in.
+   */
+  private frameHalfWidth = 0;
+  private readonly compositionTarget = new Vector3();
+  private readonly viewerPosition = new Vector3();
+
+  constructor(
+    private readonly context: GameContext,
+    private readonly stageContainer: HTMLElement,
+    private readonly ar: ARManager,
+  ) {
+    this.logger = context.logger.child('Game');
+    // Permanent, not per-session: a size chosen in the menu has to still be
+    // there when the world is eventually built.
+    this.permanent.add(
+      context.bus.on('dev:tuning-changed', (tuning) => {
+        this.tuning = tuning;
+        this.applyTuning();
+      }),
+    );
+    this.assets = new AssetManager(context.logger);
+    this.audio = new AudioManager(context.logger);
+    this.speech = new SpeechVoice(
+      context.logger,
+      context.config.voice.locale,
+      context.config.guide.speech,
+    );
+    this.music = this.resources.add(new MusicAnalyser(context.logger));
+  }
+
+  get isRunning(): boolean {
+    return this.running;
+  }
+
+  /** True while an XR session is live, as opposed to the flat 3D preview. */
+  get isAR(): boolean {
+    return this.mode === 'ar' && this.ar.isActive;
+  }
+
+  /**
+   * The 3D preview: a virtual platform, no camera feed.
+   *
+   * Throws if the device cannot provide a WebGL context; `App` turns that into
+   * the error screen.
+   */
+  startPreview(content: GameContent = 'animal'): void {
+    if (this.running) return;
+    this.mode = 'preview';
+    this.content = content;
+    // Only the animal's modes are waiting for a model, so only they want the
+    // placeholder standing in for one.
+    this.buildWorld(() => new PreviewStage({ expectsAnimal: content === 'animal' }));
+    this.updateFraming(true);
+    this.beginSession();
+    this.logger.info('preview session started');
+  }
+
+  /**
+   * The AR session: the same animal, standing on the real floor.
+   *
+   * Must be called straight out of the tap that asked for it — a session is
+   * only granted while the user gesture is still warm, so the request is the
+   * first thing that happens here and every `await` comes after it.
+   *
+   * Returns the failure rather than throwing it: a refused camera is an
+   * ordinary outcome that ends in the preview, not an error screen.
+   */
+  async startAR(content: GameContent = 'animal'): Promise<ARStartResult> {
+    if (this.running) this.stop();
+    this.content = content;
+    // Still inside the gesture, which is the only moment the browser lets us
+    // wake the audio context — and the recorded voice, which is a separate
+    // permission on a separate element. The genie greets the child on a state
+    // change rather than on this tap, so without this the browser refuses its
+    // very first line and the whole recorded voice goes silent.
+    this.audio.unlock();
+    this.speech.unlock();
+    this.openMicrophone(content);
+
+    const result = await this.ar.start();
+    if (!result.ok) return result;
+
+    try {
+      this.mode = 'ar';
+      const { ar } = this.context.config;
+      // The simulated device marks its own sessions; a real one never will, so
+      // the reference room cannot leak onto a phone.
+      const simulated = Reflect.get(result.session as object, 'isSimulated') === true;
+      this.buildWorld(
+        () => new ARStage(ar.fallbackPlacementDistance, { simulatedRoom: simulated }),
+      );
+      const referenceSpace = await this.renderer!.attachSession(result.session);
+
+      // Hit testing has to start on the session, not the renderer: it is the
+      // session that knows about the room.
+      this.surfaces = this.resources.add(
+        new HitTestManager(this.context.bus, this.context.logger),
+      );
+      this.surfaces.start(result.session);
+      this.light = this.resources.add(new LightSense(this.context.bus, this.context.logger));
+      this.light.start(result.session);
+      this.placed = false;
+      this.resources.addFn(() => {
+        this.surfaces = undefined;
+        this.light = undefined;
+        this.reticle = undefined;
+      });
+
+      // Tapping the screen moves the scene to wherever the phone is pointing.
+      const onSelect = (): void => this.moveToSurface();
+      result.session.addEventListener('select', onSelect);
+      this.resources.addFn(() => result.session.removeEventListener('select', onSelect));
+      if (this.stage instanceof ARStage) {
+        this.reticle = this.resources.add(new Reticle());
+        this.stage.scene.add(this.reticle.object3D);
+      }
+      // Remembered because the party's floor-only rule depends on it: without a
+      // floor-relative origin, heights mean nothing and the rule must be skipped
+      // rather than trusted.
+      this.hasFloorOrigin = referenceSpace === 'local-floor';
+      if (!this.hasFloorOrigin && this.stage instanceof ARStage) {
+        // No floor from the device: assume one under the child's hand.
+        this.logger.warn('no floor-relative space; assuming an eye height');
+        this.stage.setFloorOffset(ar.assumedEyeHeight);
+      }
+      // The clock is already three's; attaching the session is what moves it
+      // from the page's rhythm to the compositor's, inside three.
+      this.beginSession();
+      this.logger.info('AR session started');
+      return result;
+    } catch (error) {
+      this.logger.error('could not bind the AR session to the renderer', error);
+      this.teardown();
+      await this.ar.end();
+      // The reason is carried into the message on purpose: this failure happens
+      // on a phone, where nobody can open a console, and a bare "it did not
+      // work" costs a whole round trip to diagnose.
+      return {
+        ok: false,
+        failure: ARStartFailure.Failed,
+        message: `تعذّر تشغيل الواقع المعزّز (${describeCause(error)}).`,
+      };
+    }
+  }
+
+  /**
+   * Asks the browser to close the session and returns.
+   *
+   * The world keeps rendering until the `ar:session-ended` fact comes back and
+   * `App` calls `stop()`; tearing the renderer down first would pull the
+   * framebuffer out from under a session that is still alive.
+   */
+  async endAR(): Promise<void> {
+    await this.ar.end();
+  }
+
+  stop(): void {
+    if (!this.running) return;
+    this.running = false;
+    this.context.ticker.stop();
+    // Off the renderer's loop before the renderer is destroyed.
+    this.context.ticker.setScheduler(windowScheduler);
+    if (this.mode === 'ar') void this.ar.end();
+    this.teardown();
+    this.speech.cancel();
+    this.barks = [];
+    this.mode = 'preview';
+    this.logger.info('session stopped');
+  }
+
+  dispose(): void {
+    this.stop();
+    this.permanent.dispose();
+    this.assets.dispose();
+    this.audio.dispose();
+    this.speech.dispose();
+  }
+
+  /**
+   * Renderer plus stage, built together: neither is useful alone, and a
+   * half-built world must never be left behind for the next start.
+   */
+  private buildWorld(createStage: () => Stage): void {
+    this.resources = new DisposableStore();
+    try {
+      this.renderer = this.resources.add(new WorldRenderer(this.stageContainer, this.context));
+      this.stage = this.resources.add(createStage());
+      // three.js's own loop drives both modes. It is installed by the renderer
+      // before any session exists, which is what lets three swap the clock from
+      // the page's to the session's when AR starts — see RendererFrameScheduler.
+      this.context.ticker.setScheduler(this.renderer.frameScheduler);
+    } catch (error) {
+      this.teardown();
+      this.logger.error('failed to start the 3D world', error);
+      throw error;
+    }
+  }
+
+  /** Everything both modes do once their world exists. */
+  private beginSession(): void {
+    const monitor = new PerformanceMonitor((sample) => {
+      this.context.bus.emit('perf:sample', sample);
+      // The same numbers the HUD shows, put to work: a phone that cannot hold
+      // the frame rate is drawing more pixels than it can afford.
+      this.renderer?.reportFrameRate(sample.fps, PERF_WINDOW_SECONDS);
+    });
+    this.resources.add(this.context.ticker.add((frame) => this.update(frame, monitor)));
+    this.resources.add(
+      this.context.bus.on('ui:clip-requested', ({ clip }) => this.playClip(clip as AnimalClip)),
+    );
+    this.resources.add(
+      this.context.bus.on('ui:scrub-requested', ({ seconds }) => this.animator?.scrub(seconds)),
+    );
+    this.resources.add(this.context.bus.on('ui:intro-requested', () => this.playIntro()));
+    this.resources.add(
+      this.context.bus.on('ui:studio-ready', () => {
+        this.studio?.republish();
+        this.english?.republish();
+      }),
+    );
+    this.resources.add(
+      this.context.bus.on('ar:light-changed', ({ intensity, direction }) => {
+        this.studio?.setRoomLight(intensity);
+        this.party?.setRoomLight(intensity);
+        this.english?.setRoomLight(intensity);
+        // And the shadow moves to where that light would actually throw it.
+        // Directly underneath is the one arrangement a real light almost never
+        // produces, and it is what the eye uses to decide a thing has been
+        // pasted onto the picture rather than put in the room.
+        if (this.stage instanceof ARStage) this.stage.lightFrom(direction, AR_STUDIO_RISE);
+      }),
+    );
+    this.resources.add(
+      this.context.bus.on('ui:choice-made', ({ id }) => {
+        const drawable = getDrawable(id);
+        if (drawable) this.studio?.choose(drawable);
+      }),
+    );
+
+    this.running = true;
+    this.sessionGeneration++;
+    this.context.ticker.start();
+    this.audio.unlock();
+    this.speech.unlock();
+    this.openMicrophone(this.content);
+
+    if (this.content === 'party') {
+      this.openParty();
+      return;
+    }
+    if (this.content === 'english' || this.content === 'arabic') {
+      this.openQuiz();
+      return;
+    }
+    if (this.content === 'animal') this.startAnimalCommands();
+    if (this.content === 'studio') {
+      this.openStudio();
+      return;
+    }
+    // Rendering starts immediately; the animal arrives when it arrives.
+    void this.loadAnimal(DEFAULT_ANIMAL_ID);
+  }
+
+  private teardown(): void {
+    this.sessionGeneration++;
+    // The letters this mode was drawing are of no use to the next one.
+    clearGlyphStencils();
+    this.music.pause();
+    this.party = undefined;
+    this.english = undefined;
+    this.room?.dispose();
+    this.room = undefined;
+    this.resources.dispose();
+    this.renderer = undefined;
+    this.stage = undefined;
+    this.animator = undefined;
+    this.jaw = undefined;
+    this.intro = undefined;
+    this.studio = undefined;
+    this.animal = undefined;
+    this.animalScaler = undefined;
+    this.tracking = false;
+    this.framedAspect = 0;
+    this.frameHalfWidth = 0;
+
+    // Placement and "has it spoken yet" belong to a session, not to the game.
+    // Left standing, a second visit to any mode believes it is already placed
+    // and already talking: the scene never moves to the surface the child taps
+    // and the guide never says its first line.
+    this.placed = false;
+    this.placementRequested = false;
+    this.hasFloorOrigin = false;
+    this.studioTalking = false;
+    this.englishAsking = false;
+    this.animalIntroduced = false;
+    this.animalEars = undefined;
+    this.animalTalking = false;
+    this.earsWanted = false;
+    this.unplacedFor = 0;
+  }
+
+  /**
+   * Loading is deliberately non-blocking and failure-tolerant: the stage shows
+   * its placeholder until the model is ready, and keeps showing it if the model
+   * never arrives.
+   */
+  private async loadAnimal(animalId: string): Promise<void> {
+    // Which session asked for this. Compared again after the download, because
+    // "is a session running?" is not the question — a child who leaves the dog
+    // for the English quiz while its model is still downloading starts a new
+    // session, and the old guard passed happily and dropped a dog into the
+    // middle of the lesson.
+    const session = this.sessionGeneration;
+    const definition = getAnimalDefinition(animalId);
+    if (!definition?.available) {
+      this.logger.warn(`animal "${animalId}" has no assets yet`);
+      return;
+    }
+
+    this.definition = definition;
+    const { bus } = this.context;
+    void this.audio.preload(soundPaths(definition, AnimalSound.Bark));
+
+    try {
+      const model = await this.assets.loadModel(definition.modelPath, ({ ratio }) =>
+        bus.emit('assets:progress', { animalId, ratio }),
+      );
+
+      // The session may have been stopped — or replaced by a different one —
+      // while the model was downloading.
+      if (!this.running || !this.stage || this.sessionGeneration !== session) return;
+
+      const prepared = prepareModel(model.scene, {
+        heightMeters: definition.heightMeters,
+        ...(definition.yawOffsetDegrees !== undefined
+          ? { yawOffsetDegrees: definition.yawOffsetDegrees }
+          : {}),
+      });
+      this.logger.info('model prepared', prepared);
+
+      this.animal = model.scene;
+      this.animalScaler = new Group();
+      this.animalScaler.add(model.scene);
+      // Hidden in AR until the child puts it somewhere, exactly as the studio
+      // and the quizzes are. It was not, and `revealStudio` has been setting
+      // `visible = true` on something already visible ever since: the dog
+      // simply appeared, hanging wherever the session's origin happened to
+      // be, before anyone had chosen a surface. A thing that arrives *on* the
+      // table is magic; one that is already floating there and then jumps to
+      // the table when tapped is a bug.
+      this.animalScaler.visible = this.mode !== 'ar';
+      this.stage.showAnimal(this.animalScaler);
+      // Whatever the panel asked for before this existed.
+      this.applyTuning();
+      this.animator = this.resources.add(
+        new AnimalAnimator(model.scene, model.animations, definition.clips, this.context.logger),
+      );
+      this.animator.play(AnimalClip.Idle);
+
+      if (definition.jaw) {
+        this.jaw = new JawGesture(model.scene, definition.jaw, this.context.logger);
+      }
+
+      bus.emit('assets:ready', {
+        animalId,
+        actions: [...this.animator.available, ...(this.canBark() ? [AnimalClip.Bark] : [])],
+        timelineDuration: this.animator.timelineDuration,
+      });
+
+      // The dust show can only condense into the animal once it exists — and
+      // in AR, not until there is a floor to condense it onto. Greeting an
+      // empty room means the child arrives after the welcome is over, which
+      // is the same rule the genie's own greeting already follows.
+      if (this.mode !== 'ar') {
+        this.playIntro();
+        // On a desktop there is no surface to choose and so no `revealStudio`
+        // to say this: the dog simply appeared and nothing ever told the child
+        // it listens, which is the whole mode.
+        if (this.content === 'animal' && !this.animalIntroduced) {
+          this.animalIntroduced = true;
+          this.introduceAnimal();
+        }
+      } else if (this.placed) {
+        // **The dog is late to its own scene.**
+        //
+        // This is the fault behind «المشهد لا يظهر», and it is the cost of
+        // hiding the dog until a surface is chosen: on a phone the tap almost
+        // always beats the download. `revealStudio` ran at that tap, found no
+        // dog to show and showed nothing — then this load finished and set
+        // `visible = false` on it, because the mode is AR. A blank room, with
+        // no dust, no greeting, and nothing anywhere to say why.
+        //
+        // So a dog that arrives after its floor reveals itself. `revealStudio`
+        // is written to be safe to call twice.
+        this.revealStudio();
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`could not load "${animalId}"`, error);
+      bus.emit('assets:failed', { animalId, message });
+      bus.emit('app:notice', { message: 'تعذّر تحميل الكلب — سيظهر شكل مؤقّت.', tone: 'warn' });
+    }
+  }
+
+  private playClip(clip: AnimalClip): void {
+    // Barking is not a timeline clip on this model: it is a sound plus a
+    // generated jaw movement, performed on top of whatever pose is held.
+    if (clip === AnimalClip.Bark) {
+      this.bark();
+      return;
+    }
+    // Tricks play once and hold their final pose (the dog stays sitting).
+    // Automatically settling back into Idle afterwards is phase 5's job.
+    this.animator?.play(clip, { loop: isLoopingClip(clip) });
+  }
+
+  /**
+   * "Woof woof" — a real dog almost never barks once, and a single bark reads as
+   * a sound effect rather than an animal. The burst is scheduled on the audio
+   * clock, and the jaw follows each bark by itself because it tracks loudness.
+   */
+  private bark(): void {
+    if (!this.definition) return;
+    const paths = soundPaths(this.definition, AnimalSound.Bark);
+    if (paths.length === 0) return;
+
+    const pattern = this.definition.barkPattern ?? { count: 2, gapSeconds: 0.26 };
+    this.audio.unlock();
+
+    let played = 0;
+    let delay = 0;
+    for (let i = 0; i < pattern.count; i++) {
+      const path = paths[Math.floor(Math.random() * paths.length)] as string;
+      const playback = this.audio.play(path, {
+        // Pitch scatter plus a slightly softer second bark: the same sample
+        // twice at the same pitch sounds like a machine, not an animal.
+        pitchVariation: 0.08,
+        volume: i === 0 ? 1 : 0.88,
+        delaySeconds: delay,
+        analyse: true,
+      });
+      if (playback) {
+        this.barks.push(playback);
+        played += 1;
+      }
+      delay += pattern.gapSeconds + (Math.random() * 0.08 - 0.04);
+    }
+
+    // Silent device or blocked audio: fall back to the timed mouth movement so
+    // the dog still visibly barks.
+    if (played === 0) this.jaw?.trigger(pattern.count);
+  }
+
+  /**
+   * The opening show: dust gathers, draws the animal's first letter, spells its
+   * name, then pours itself into the animal's silhouette and hands over.
+   *
+   * The model is hidden while the dust holds its shape, so the swap happens
+   * behind a cloud that already looks like a dog.
+   */
+  private playIntro(): void {
+    if (!this.stage || !this.animal || !this.definition) return;
+
+    if (!this.intro) {
+      this.intro = this.resources.add(
+        new IntroShow(this.context.logger, {
+          // Speech is off by default — synthetic Arabic voices sound poor on
+          // most devices. The lines are read on screen instead.
+          ...(this.context.config.guide.speech
+            ? { speak: (text: string, callbacks: { onStart(): void; onEnd(): void }) => this.speech.speak(text, callbacks) }
+            : {}),
+          onLine: (line) => this.context.bus.emit('guide:line', line),
+        }),
+      );
+      this.intro.setPixelRatio(
+        Math.min(window.devicePixelRatio, this.context.config.rendering.maxPixelRatio),
+      );
+      this.stage.scene.add(this.intro.object3D);
+      this.applyTuning();
+    }
+
+    this.stageIntro();
+
+    const letter = this.definition.introLetter ?? this.definition.displayName.slice(-1);
+    const word = this.definition.displayName.replace(/^ال/, '');
+    const animal = this.animal;
+
+    animal.visible = false;
+    this.context.bus.emit('guide:intro-started', { letter, word });
+    this.intro.play({
+      letter,
+      word,
+      target: animal,
+      onReveal: () => {
+        animal.visible = true;
+      },
+      onFinished: () => this.context.bus.emit('guide:intro-finished', {}),
+    });
+  }
+
+  /**
+   * Applies the development tuning panel's sizes.
+   *
+   * Everything here is a multiple of the configured value, so a panel that is
+   * never mounted changes nothing, and the numbers it produces can be copied
+   * straight back into `config/animals.ts` and the effect classes.
+   */
+  private applyTuning(): void {
+    this.animalScaler?.scale.setScalar(this.tuning.animal);
+    this.intro?.setTuning(this.tuning);
+    // The scene keeps a real size rather than one derived from viewing
+    // distance, so this slider is how that size is matched to a real desk.
+    this.studio?.object3D.scale.setScalar(this.tuning.scene);
+    this.studio?.setTuning(this.tuning);
+    // The party has its own two dials, and no share of the studio's: a dance
+    // floor on a carpet and a genie on a desk are not one composition.
+    this.party?.setScale(this.tuning.stage, this.tuning.partyGuide);
+  }
+
+  /**
+   * Opens the music party: the floor, the genie on it, and the notes.
+   *
+   * Like the studio it needs no assets and no network, and like the studio it
+   * waits in AR until the child has put it somewhere — a dance floor hovering
+   * in an unplaced void is not a dance floor.
+   */
+  private openParty(): void {
+    if (!this.stage) return;
+
+    const party = new PartySession(this.context.logger, {
+      // The genie's own words, through the same event the studio uses — so the
+      // HUD, the recorded voice and the mouth animation all work unchanged.
+      onLine: (text) => {
+        this.context.bus.emit('guide:line', { text, expression: 'happy' });
+        this.speech.speak(text);
+      },
+    });
+    this.party = this.resources.add(party);
+    party.setPixelRatio();
+    this.stage.scene.add(party.object3D);
+    party.object3D.visible = this.mode !== 'ar';
+    this.stageShow(party.object3D, () => undefined);
+    party.setScale(this.tuning.stage, this.tuning.partyGuide);
+    if (this.mode !== 'ar') party.start();
+  }
+
+  /**
+   * Opens the English quiz.
+   *
+   * Built on the studio's parts — the same genie, the same dust, the same
+   * stone — because it is the same lesson approached from the other side, and
+   * a child who has learned what the dust means in one mode should not have to
+   * learn it again in the other.
+   */
+  private openQuiz(): void {
+    if (!this.stage) return;
+
+    // Which alphabet, and nothing else about the mode, is what differs.
+    const alphabet =
+      this.content === 'arabic'
+        ? { letters: ARABIC_LETTERS, lines: ARABIC_LINES }
+        : { letters: ENGLISH_QUIZ.letters, lines: ENGLISH_LINES };
+
+    const quiz = new LetterQuizSession(this.context.logger, alphabet, {
+      onLine: (text) => this.context.bus.emit('guide:line', { text, expression: 'happy' }),
+      // Given rather than spoken directly, so the mouth is driven by the sound
+      // itself: `SpeechVoice` decides per line whether it has a recording, may
+      // fall back to the device, or should stay silent and let the text carry
+      // it — and calls back either way.
+      // Wrapped so the microphone knows. The guide's recorded voice comes out
+      // of the same phone the microphone is on, and it says the answer aloud —
+      // «أحسنت! هذا حرف جيم». A microphone left open hears the game answer its
+      // own question, and the child never gets a turn.
+      speak: (text, callbacks) =>
+        this.speech.speak(text, {
+          onStart: () => {
+            this.voice?.setTalking(true);
+            callbacks.onStart();
+          },
+          onEnd: () => {
+            this.voice?.setTalking(false);
+            callbacks.onEnd();
+          },
+        }),
+      onChoices: (letters) => {
+        this.context.bus.emit('quiz:choices', { letters });
+        this.voice?.setChoices(letters);
+      },
+      // The HUD shows the shout and clap buttons only once there is something
+      // to shout at, and the phase is how it knows.
+      onPhase: (phase) => {
+        // **The recogniser lets go first.** Reversed, the effects ask the
+        // browser for a microphone that speech recognition is still holding,
+        // and on Android that call does not fail loudly — it hands back a
+        // stream that reads silence. Every effect was dead for that reason,
+        // and nothing anywhere said so.
+        this.voice?.setPhase(phase);
+        this.context.bus.emit('guide:phase', { phase });
+      },
+    });
+    this.english = this.resources.add(quiz);
+    quiz.setPixelRatio(
+      Math.min(window.devicePixelRatio, this.context.config.rendering.maxPixelRatio),
+    );
+    this.stage.scene.add(quiz.object3D);
+    quiz.object3D.visible = this.mode !== 'ar';
+    this.stageShow(quiz.object3D, (halfWidth) => quiz.layout(halfWidth));
+    quiz.object3D.scale.setScalar(this.tuning.scene);
+
+    // **Listened to in the language of the letters, not of the lesson.**
+    // The guide teaches in Arabic either way, but the child saying a letter's
+    // name is saying an English word — "jay", "bee" — and an Arabic engine
+    // transliterating foreign phonemes is guessing. It guessed wrong often
+    // enough that J and B were simply unanswerable out loud.
+    this.startVoiceAnswering(
+      alphabet.letters,
+      this.content === 'arabic' ? this.context.config.voice.locale : 'en-US',
+    );
+
+    this.resources.add(
+      this.context.bus.on('quiz:answered', ({ letter }) => this.english?.answer(letter)),
+    );
+    this.resources.add(
+      this.context.bus.on('quiz:next-requested', () => this.english?.next()),
+    );
+    // The same two events the studio listens to, and the same two the
+    // microphone will emit when voice lands.
+    this.resources.add(
+      this.context.bus.on('audio:level', ({ volume }) => this.english?.setExcitement(volume)),
+    );
+    this.resources.add(
+      this.context.bus.on('audio:beat', ({ intensity }) => this.english?.celebrate(intensity)),
+    );
+    this.resources.add(
+      this.context.bus.on('audio:blow', ({ strength }) => this.english?.setBreath(strength)),
+    );
+    this.resources.add(this.context.bus.on('audio:snap', () => this.english?.twirl()));
+    this.resources.add(
+      this.context.bus.on('audio:whistle', ({ strength }) => this.english?.setWhistle(strength)),
+    );
+    if (this.mode !== 'ar') quiz.start();
+  }
+
+  /**
+   * Lets the child answer the letter quiz by saying it.
+   *
+   * Built here rather than inside the session because the session is about
+   * running a lesson and knows nothing about microphones — the same reason it
+   * is handed a `speak` callback rather than owning a voice.
+   *
+   * Degrades to nothing at all. A browser with no recognition, or a refused
+   * microphone, leaves the four buttons exactly as they were: speaking is a
+   * second way to answer, never the only one.
+   */
+  private startVoiceAnswering(letters: readonly HearableLetter[], locale: string): void {
+    const recognizer = new WebSpeechRecognizer(this.context.logger, {
+      locale,
+      interimResults: this.context.config.voice.interimResults,
+      autoRestart: this.context.config.voice.autoRestart,
+    });
+    if (!recognizer.isSupported) {
+      recognizer.dispose();
+      this.context.bus.emit('voice:availability', { available: false });
+      return;
+    }
+
+    const voice = new VoiceAnswering(this.context.logger, recognizer, {
+      alphabet: letters,
+      onAnswer: (letter) => this.context.bus.emit('quiz:answered', { letter }),
+      onNotUnderstood: () => this.context.bus.emit('voice:not-understood', {}),
+      // Shown on screen as it arrives. Without it a child who speaks and gets
+      // nothing cannot tell whether the game is deaf, mishearing, or simply
+      // not listening yet — and neither can the adult trying to help them.
+      onHeard: (transcript, isFinal) =>
+        this.context.bus.emit('voice:partial', { transcript, isFinal }),
+      onListeningChanged: (listening) =>
+        this.context.bus.emit('voice:listening-changed', { listening }),
+      onError: (code) => {
+        this.context.bus.emit('voice:error', { code, message: code });
+        if (!voice.isAvailable) this.context.bus.emit('voice:availability', { available: false });
+      },
+    });
+    this.voice = voice;
+    this.resources.addFn(() => {
+      voice.dispose();
+      recognizer.dispose();
+      this.voice = undefined;
+    });
+    this.context.bus.emit('voice:availability', { available: true });
+  }
+
+  /**
+   * Opens the microphone for the shout and the clap, and only then.
+   *
+   * The two users of the microphone are kept strictly apart in **time**, which
+   * is what makes having both possible at all: recognition listens while the
+   * question stands, these effects listen once it is answered, and the quiz is
+   * never in both phases at once. Two things capturing one microphone
+   * simultaneously is undefined on Android and sounds exactly like a bug.
+   *
+   * Nothing here can fail in a way the child notices. A refused microphone
+   * leaves the two buttons doing what they already did.
+   */
+  /**
+   * Turns what the microphone hears into events, and touches nothing else.
+   *
+   * A method of its own rather than a block inside the frame loop, because it
+   * briefly was one and an early `return` in it skipped the rest of the frame
+   * — the animation mixer, the jaw, and the render. For as long as a question
+   * stood with the microphone open, the picture simply froze. Out here the
+   * same mistake costs a frame of sound and nothing else.
+   */
+  private publishRoomSound(): void {
+    const room = this.room;
+    if (!room?.isOpen) return;
+    // Whichever of the two modes is running. They are different sessions with
+    // different phase names, but the question asked of them is the same one:
+    // is there a shape on the table to play with yet?
+    const playable = this.english
+      ? ['correct', 'word', 'ready'].includes(this.english.currentPhase)
+      : this.studio
+        ? ['drawing', 'admiring'].includes(this.studio.currentPhase)
+        : undefined;
+    if (playable === undefined) return;
+
+    const sound = room.read();
+    // Always published, whatever the phase: the HUD shows this as a live
+    // meter, and a meter that only moves after an answer cannot tell a parent
+    // whether the microphone works at all.
+    // The meter shows whichever of the breath-shaped sounds is loudest, so a
+    // whistle moves it too — otherwise a child whistling at a silent bar
+    // concludes the microphone is dead.
+    this.context.bus.emit('audio:room', {
+      level: sound.level,
+      blow: Math.max(sound.blow, sound.whistle),
+    });
+    // Blowing is allowed at any time — it hides the letter rather than
+    // revealing it, so there is nothing to protect during the question.
+    this.context.bus.emit('audio:blow', { strength: sound.blow });
+
+    if (!playable) return;
+    // Through the bus rather than straight into the session, so the microphone
+    // and the two buttons arrive by the same road and nothing downstream can
+    // tell which of them a child used.
+    this.context.bus.emit('audio:level', { volume: sound.level, bass: sound.level });
+    if (sound.clap) {
+      this.context.bus.emit('audio:beat', { intensity: 1, timeMs: performance.now() });
+    }
+    if (sound.snap) this.context.bus.emit('audio:snap', {});
+    this.context.bus.emit('audio:whistle', { strength: sound.whistle });
+    // A whistle is how a dog is actually called to a trick, so it asks for the
+    // one every child tries first. Edge-latched: a whistle is held for a
+    // second or more and the roll must happen once, at the start of it.
+    const whistling = sound.whistle > 0.6;
+    if (whistling && !this.wasWhistling) this.rollOver();
+    this.wasWhistling = sound.whistle > 0.35;
+  }
+
+  private openMicrophone(content: GameContent): void {
+    // Only the modes whose effects are *noises*. The animal is not one of
+    // them, and that was a mistake: Android gives the microphone to one user
+    // at a time, so opening it here stole the device from the dog's own
+    // recogniser and the whole point of the mode — «يا كلب اجلس» — stopped
+    // working. The other three can take turns because their phases say when
+    // each half is wanted; the dog has no such phase, and nothing it does
+    // matters more than being spoken to.
+    //
+    // The whistle therefore does not roll the dog over on a phone. Saying
+    // «تدحرج» does, and always did.
+    if (content !== 'english' && content !== 'arabic' && content !== 'studio') return;
+    const room = (this.room ??= new MicLevel(this.context.logger));
+
+    // **They take turns, and the turn is the phase.**
+    //
+    // This was built, removed, and rebuilt, and the removal was a mistake made
+    // on contaminated evidence. The belief that the two cannot share a
+    // microphone came first from a session where recognition failed while this
+    // was held — but the page was on plain http then, where
+    // `SpeechRecognition` is refused outright, so the sharing was never what
+    // broke it. Removing the handover looked right and produced the decisive
+    // test: with https working, the effects hear every clap and snap — which
+    // proves `getUserMedia` has the device — and not one spoken answer gets
+    // through. On Android the two really cannot share it.
+    //
+    // What the detour was worth is everything else on this path, because the
+    // handover broke the effects three times before and each break is now
+    // closed: a request landing mid-acquisition waits rather than being
+    // dropped, the recogniser is told to let go *before* this asks, the ask
+    // waits a quarter second for the device to actually come free, and the
+    // audio context is never torn down — only the stream.
+    //
+    // Opened here first, inside the tap, for the permission and the context,
+    // then handed straight back so the first question can be answered aloud.
+    void room.start().then((open) => {
+      this.context.bus.emit('voice:room-open', {
+        open,
+        ...(room.refusedBecause ? { reason: room.refusedBecause } : {}),
+      });
+      if (open) room.release();
+    });
+
+    this.resources.add(
+      this.context.bus.on('guide:phase', ({ phase }) => {
+        // The effects only matter once there is a shape to play with, and
+        // recognition only matters while a question stands. The two needs are
+        // disjoint in time, which is the only reason one device can serve
+        // both.
+        const mine = phase === 'correct' || phase === 'word' || phase === 'ready';
+        if (mine) void room.start();
+        else room.release();
+      }),
+    );
+  }
+
+  /**
+   * Lets the child talk to the animal.
+   *
+   * The dog's half of the microphone, and the oldest promise in the project:
+   * «يا كلب اجلس» and the dog sits. Simpler than the quiz's half, because
+   * there is no turn-taking to get right — nothing else in this mode needs the
+   * recogniser, and the dog has no phase in which being spoken to is wrong.
+   *
+   * Degrades to nothing. The clip buttons were the way to do this and still
+   * are; speaking is a second way.
+   */
+  /**
+   * Introduces the dog, and says that it can be talked to.
+   *
+   * Three short lines, one after another. The mode had none at all: a dog
+   * appeared and the child was left to discover on their own that it listens,
+   * which nobody does. The third is an example rather than a rule, because a
+   * child handed a rule does nothing with it and a child handed a sentence
+   * repeats it.
+   *
+   * Timed rather than chained on the voice's `onEnd`, so the lines still
+   * arrive in order on a device with no recording for them — the text is what
+   * carries this, and the speech is a bonus.
+   */
+  private introduceAnimal(): void {
+    const lines = [ANIMAL_LINES.greeting, ANIMAL_LINES.invite, ANIMAL_LINES.example];
+    lines.forEach((text, index) => {
+      const last = index === lines.length - 1;
+      const timer = setTimeout(
+        () => {
+          this.context.bus.emit('guide:line', { text, expression: 'happy' });
+          this.speech.speak(text, {
+            onStart: () => {
+              this.animalTalking = true;
+            },
+            onEnd: () => {
+              this.animalTalking = false;
+              // The invitation has been given, so now it is the child's turn.
+              // This is the moment the ears open, and the earcon the system
+              // plays when they do finally means what it sounds like.
+              if (last) this.listenToChild();
+              else if (this.earsWanted) this.listenToChild();
+            },
+          });
+        },
+        index * ANIMAL_LINE_GAP * 1000,
+      );
+      this.resources.addFn(() => clearTimeout(timer));
+    });
+
+    // A backstop, because `onEnd` is a promise the voice cannot always keep:
+    // `cancel` does not fire it, and a device with no recording and no Arabic
+    // voice is relying on a timer of its own. The child must end up with a dog
+    // that listens whatever the speech did, and `listenToChild` is idempotent.
+    const backstop = setTimeout(
+      () => this.listenToChild(),
+      (lines.length * ANIMAL_LINE_GAP + EARS_BACKSTOP_SECONDS) * 1000,
+    );
+    this.resources.addFn(() => clearTimeout(backstop));
+  }
+
+  /**
+   * Opens the dog's ears, or remembers that they are wanted.
+   *
+   * Never over the guide's own voice. Every `start()` costs the system's
+   * listening tone, and a tone landing on the line that is inviting the child
+   * to speak reads as a fault; worse, the engine would hear «اجلس» out of the
+   * phone's own speaker and the dog would sit without the child saying a word.
+   */
+  private listenToChild(): void {
+    if (!this.animalEars) return;
+    this.earsWanted = true;
+    if (this.animalTalking) return;
+    this.animalEars.start();
+  }
+
+  private startAnimalCommands(): void {
+    const recognizer = new WebSpeechRecognizer(this.context.logger, {
+      locale: this.context.config.voice.locale,
+      interimResults: this.context.config.voice.interimResults,
+      autoRestart: this.context.config.voice.autoRestart,
+    });
+    if (!recognizer.isSupported) {
+      recognizer.dispose();
+      this.context.bus.emit('voice:availability', { available: false });
+      return;
+    }
+
+    this.resources.add(
+      recognizer.onResult((result) => {
+        this.context.bus.emit('voice:partial', {
+          transcript: result.transcript,
+          isFinal: result.isFinal,
+        });
+        // Only a settled phrase. An interim is the engine halfway through a
+        // word, and half of «اجلس» is «اج» — which is nothing, until the
+        // moment it briefly looks like something else.
+        if (!result.isFinal) return;
+        this.obey(result.alternatives);
+      }),
+    );
+    this.resources.add(
+      recognizer.onStateChange((listening) =>
+        this.context.bus.emit('voice:listening-changed', { listening }),
+      ),
+    );
+    this.animalEars = recognizer;
+    // **Not started here.** It was, and that is what made the mode both noisy
+    // and deaf: the ears opened at the tap that began the session, which is
+    // several seconds of hunting for a surface and eight more of introduction
+    // before the child can possibly say anything. Every silent round in that
+    // time chimed, and the engine gives itself up after twenty of them — so
+    // the budget was spent before the first «اجلس» and the dog never heard it.
+    //
+    // They open when the introduction finishes, and `ui:listen-again` opens
+    // them again afterwards, which is the only way back from a silence long
+    // enough for the engine to let go.
+    this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenToChild()));
+    this.resources.add(
+      recognizer.onStateChange((listening) => {
+        // Forgotten when the engine lets go, so the next tap on the chip is a
+        // fresh ask rather than a no-op against a stale wish.
+        if (!listening) this.earsWanted = false;
+      }),
+    );
+    this.context.bus.emit('voice:availability', { available: true });
+    this.resources.addFn(() => recognizer.dispose());
+  }
+
+  /**
+   * The trick a whistle asks for.
+   *
+   * Separate from `obey` because nothing was *said* — there is no transcript
+   * to parse and no feedback line that quotes one.
+   */
+  private rollOver(): void {
+    if (this.content !== 'animal' || !this.animator?.supports(AnimalClip.RollOver)) return;
+    this.playClip(AnimalClip.RollOver);
+    const definition = COMMAND_DEFINITIONS.find(
+      (entry) => entry.action === CommandAction.RollOver,
+    );
+    this.context.bus.emit('command:heard', {
+      action: CommandAction.RollOver,
+      feedback: definition?.feedback ?? '',
+    });
+  }
+
+  /** Does what the child just asked, if it was a thing the animal can do. */
+  private obey(readings: readonly string[]): void {
+    // Anything heard while the phone is talking is the phone. The example line
+    // ends «جرّب أن تقول: اجلس», and a dog that sits at its own invitation
+    // takes the one trick the child was about to perform.
+    if (this.animalTalking) return;
+    // Down the list, as the quiz does: the command list is short and closed,
+    // so a reading past the first costs nothing to try and is often the one
+    // the child actually said.
+    let action: CommandAction | undefined;
+    let transcript = readings[0] ?? '';
+    for (const reading of readings) {
+      action = parseCommand(reading);
+      if (action) {
+        transcript = reading;
+        break;
+      }
+    }
+    if (!action) return;
+
+    const clip = CLIP_FOR_COMMAND[action];
+    if (!clip || !(clip === AnimalClip.Bark || this.animator?.supports(clip))) {
+      this.logger.info(`"${transcript}" asks for ${action}, which this animal cannot do`);
+      return;
+    }
+
+    const definition = COMMAND_DEFINITIONS.find((entry) => entry.action === action);
+    this.logger.info(`heard "${transcript}" as ${action}`);
+    this.playClip(clip);
+    this.context.bus.emit('command:heard', {
+      action,
+      feedback: definition?.feedback ?? '',
+    });
+  }
+
+  /** Starts a track, from inside the gesture that asked for it. */
+  async playMusic(url: string): Promise<boolean> {
+    return this.music.play(url);
+  }
+
+  pauseMusic(): void {
+    this.music.pause();
+  }
+
+  get musicPlaying(): boolean {
+    return this.music.isPlaying;
+  }
+
+  /**
+   * Chooses the genie's mind.
+   *
+   * The scripted brain is built either way and never thrown away — when AI is
+   * enabled it becomes the fallback the model layer stands on, so a missing
+   * proxy, a dropped request or a nonsense answer costs the child nothing but a
+   * simpler sentence. There is no configuration in which the genie has no mind.
+   */
+  private makeGuideBrain(): GuideBrain {
+    const scripted = new ScriptedGuideBrain();
+    if (!gameConfig.ai.enabled) return scripted;
+
+    return new ClaudeGuideBrain({
+      proxyUrl: gameConfig.ai.proxyUrl,
+      timeoutMs: gameConfig.ai.timeoutMs,
+      fallback: scripted,
+      logger: this.context.logger,
+    });
+  }
+
+  /**
+   * Opens the genie's studio: the guide, its dust, and the loop between them.
+   *
+   * Needs no assets, and no network it cannot do without: the guide's mind may
+   * reach for a model, but it opens and plays whether or not one answers.
+   */
+  private openStudio(): void {
+    if (!this.stage) return;
+
+    const studio = new DrawingSession(this.context.logger, this.makeGuideBrain(), {
+      onLine: (text) => this.context.bus.emit('guide:line', { text, expression: 'happy' }),
+      // Always given, unlike the intro's: the studio's lines are the recorded
+      // ones, and `SpeechVoice` decides per line whether it has a recording,
+      // may fall back to the device, or should stay silent and let the text
+      // carry it. That judgement does not belong here.
+      speak: (text, callbacks) => this.speech.speak(text, callbacks),
+      onOffer: (offer) =>
+        this.context.bus.emit('guide:offer', {
+          offer: offer.map((drawable) => ({
+            id: drawable.id,
+            glyph: drawable.glyph,
+            name: drawable.name,
+          })),
+        }),
+      onPhase: (phase) => this.context.bus.emit('guide:phase', { phase }),
+    });
+    // The greeting is said the instant the studio opens — the one line with no
+    // earlier turn to hide its download behind. Which of the three is used is
+    // random, so all three are fetched; they are ~40 kB each.
+    for (const greeting of GUIDE_LINES.greetings) this.speech.preload(greeting);
+
+    this.studio = this.resources.add(studio);
+    this.studioTalking = false;
+
+    // The child's cheering and clapping, whatever produced them. Today two
+    // buttons in the HUD; when the microphone lands it emits the same two
+    // events and none of this changes.
+    this.resources.add(
+      this.context.bus.on('audio:level', ({ volume }) => this.studio?.setExcitement(volume)),
+    );
+    this.resources.add(
+      this.context.bus.on('audio:beat', ({ intensity }) => this.studio?.celebrate(intensity)),
+    );
+    this.resources.add(this.context.bus.on('audio:snap', () => this.studio?.twirl()));
+    this.resources.add(
+      this.context.bus.on('audio:whistle', ({ strength }) => this.studio?.setWhistle(strength)),
+    );
+    this.resources.add(
+      this.context.bus.on('audio:blow', ({ strength }) => this.studio?.setBreath(strength)),
+    );
+    studio.setPixelRatio(
+      Math.min(window.devicePixelRatio, this.context.config.rendering.maxPixelRatio),
+    );
+    this.stage.scene.add(studio.object3D);
+    // In AR the scene waits, unseen, until the child taps a surface for it.
+    studio.object3D.visible = this.mode !== 'ar';
+    this.stageShow(studio.object3D, (halfWidth) => studio.layout(halfWidth));
+    this.applyTuning();
+
+    // In the preview the genie is on screen already, so it may speak at once.
+    // In AR it is invisible until the child taps a surface, and greeting an
+    // empty room means the child arrives after the welcome is over — the line
+    // gone from the screen and the voice finished. The conversation waits for
+    // the genie to actually be there.
+    if (this.mode !== 'ar') this.startStudioTalking();
+  }
+
+  /**
+   * Whether this mode will stand on the surface the child just tapped.
+   *
+   * Only the party is fussy, and only about one thing: it wants the **ground**.
+   * A two-metre dance floor draped over a dining table is not a dance floor, it
+   * is a tablecloth, and the child cannot stand in it. The studio is the
+   * opposite — a genie 7 cm tall belongs on a desk — so it takes any surface.
+   *
+   * Skipped entirely without a floor-relative origin, because then a height is
+   * measured from wherever the phone happened to start and the rule would
+   * reject the actual floor.
+   */
+  private acceptsSurface(hit: SurfaceHit): boolean {
+    if (this.content !== 'party' || !this.hasFloorOrigin) return true;
+    // A WebXR pose matrix is column-major, so the translation is the last
+    // column and its Y component is element 13.
+    const height = hit.matrix[13] ?? 0;
+    if (isFloorHit(height)) return true;
+    this.logger.info(`not the floor: the surface tapped is ${height.toFixed(2)} m up`);
+    this.context.bus.emit('app:notice', {
+      message: 'الحفلة تحتاج مساحة على الأرض 🕺',
+      tone: 'info',
+    });
+    return false;
+  }
+
+  /** Opens the conversation, once, whenever the genie becomes visible. */
+  private startStudioTalking(): void {
+    if (!this.studio || this.studioTalking) return;
+    this.studioTalking = true;
+    this.studio.start();
+  }
+
+  /** The same rule for the quiz: no question until there is something to see. */
+  private startEnglishAsking(): void {
+    if (!this.english || this.englishAsking) return;
+    this.englishAsking = true;
+    this.english.start();
+  }
+
+  /**
+   * Puts the show where the child is looking.
+   *
+   * In the preview that is the origin, framed by the camera. In AR there is no
+   * framing to speak of — the camera is the child's hand — so the show is
+   * staged in the room instead: just above the animal it is about to introduce,
+   * a little toward the viewer, turned to face them.
+   */
+  private stageIntro(): void {
+    const intro = this.intro;
+    if (!intro) return;
+    this.stageShow(intro.object3D, (halfWidth) => intro.layout(halfWidth));
+  }
+
+  /**
+   * Puts a show — the opening one or the studio — where the child is looking.
+   *
+   * Shared because the two face exactly the same problem: in the preview there
+   * is a framed composition to fit into, and in AR there is no framing at all,
+   * only a room and a person holding a phone somewhere in it.
+   */
+  private stageShow(group: Object3D, layout: (halfWidth: number) => void): void {
+    if (this.mode === 'ar' && this.stage instanceof ARStage) {
+      const anchor = this.stage.position.position;
+      if (this.content !== 'animal') {
+        // Relative to the anchor, which is either a real surface or the
+        // fallback spot in front of the child. The heights inside the studio are
+        // measured from whatever it is standing on.
+        group.position.set(0, AR_STUDIO_RISE, 0);
+        this.stage.position.add(group);
+      } else {
+        group.position.set(anchor.x, anchor.y + AR_INTRO_RISE, anchor.z + AR_INTRO_APPROACH);
+      }
+      layout(AR_INTRO_HALF_WIDTH);
+      this.faceShowToViewer(group);
+      return;
+    }
+
+    group.position.set(0, 0, 0);
+    group.rotation.set(0, 0, 0);
+    // The camera was framed before the show existed, and `updateFraming` only
+    // runs again when the window changes shape — so without this the guide and
+    // its stage would keep their constructor defaults forever.
+    layout(this.frameHalfWidth);
+  }
+
+  /**
+   * Turns the show to face the child, about the vertical axis only.
+   *
+   * Tipping it to look straight at a phone held low would leave the letter
+   * lying at an angle the child has to read around; a letter stays upright.
+   */
+  private faceShowToViewer(group: Object3D): void {
+    if (!this.renderer) return;
+    this.renderer.viewCamera.getWorldPosition(this.viewerPosition);
+    group.rotation.y = Math.atan2(
+      this.viewerPosition.x - group.position.x,
+      this.viewerPosition.z - group.position.z,
+    );
+  }
+
+  /**
+   * Ties the mouth to the sound: the jaw opens as loud as the bark currently is.
+   * Measuring the waveform is what keeps the two in sync — a hand-tuned curve
+   * can only approximate the attack of a recording.
+   */
+  private driveJawFromBarks(): void {
+    if (this.barks.length === 0) return;
+
+    let loudest = 0;
+    this.barks = this.barks.filter((playback) => !playback.finished);
+    for (const playback of this.barks) {
+      loudest = Math.max(loudest, playback.level);
+    }
+    this.jaw?.drive(loudest);
+  }
+
+  private canBark(): boolean {
+    return this.definition !== undefined && soundPaths(this.definition, AnimalSound.Bark).length > 0;
+  }
+
+  /**
+   * The single per-frame entry point. Subsystems that need time are updated from
+   * here in a fixed order — nothing subscribes to the ticker on its own.
+   */
+  private update(frame: FrameInfo, monitor: PerformanceMonitor): void {
+    if (!this.renderer || !this.stage) return;
+    const startedAt = performance.now();
+
+    // 0. reframe if the window changed shape (in AR the pose comes from the
+    //    device, so there is nothing to frame — only tracking to report)
+    if (this.mode === 'ar') {
+      this.reportTracking();
+      this.updatePlacement(frame.delta);
+      const xrFrame = this.renderer.currentFrame;
+      if (xrFrame) this.light?.read(xrFrame);
+      // The opening show turns to keep up with a child who is still finding
+      // where to stand. The studio does not, and neither does the quiz: both
+      // are placed on a surface, and a thing on a table does not swivel to
+      // follow you round it. Turning it every frame took away the one thing
+      // augmented reality offers over a video — that you can walk round the
+      // letter and see its other side. Each is still turned to face the child
+      // once, by `stageShow`, at the moment it is put down.
+      if (this.intro?.isPlaying) this.faceShowToViewer(this.intro.object3D);
+    } else {
+      this.updateFraming();
+    }
+
+    // 1. simulate
+    this.stage.update(frame.delta);
+    // The guide billboards itself, so it needs the camera that is actually
+    // looking — in a session that is the device's, not ours.
+    this.intro?.update(frame.delta, this.renderer.viewCamera);
+    this.studio?.update(frame.delta, this.renderer.viewCamera);
+    this.english?.update(frame.delta, this.renderer.viewCamera);
+    this.publishRoomSound();
+    this.animator?.update(frame.delta);
+    // 1b. layer generated motion on top — the mixer has just overwritten every
+    //     bone, so the jaw must be bent after it, never before.
+    this.driveJawFromBarks();
+    this.jaw?.update(frame.delta);
+    // 2. draw
+    this.renderer.render(this.stage.scene);
+    // 3. measure — the raw interval, not the clamped one the simulation uses,
+    //    and how much of it was actually ours.
+    monitor.frame(frame.raw, (performance.now() - startedAt) / 1000);
+  }
+
+  /**
+   * Finds a surface, drops the scene on it, and then keeps it there.
+   *
+   * The keeping is the part that matters. Everything positioned relative to the
+   * session's origin slides as the device corrects its map of the room; an
+   * anchor is re-localised against real features every frame, so following its
+   * pose is what makes the scene stay on the table rather than drift off it.
+   */
+  private updatePlacement(delta: number): void {
+    const stage = this.stage;
+    const frame = this.renderer?.currentFrame;
+    const referenceSpace = this.renderer?.currentReferenceSpace;
+    if (!this.surfaces || !frame || !referenceSpace || !(stage instanceof ARStage)) return;
+
+    // A browser that cannot hit test can never be tapped usefully, so waiting
+    // for a tap would wait for ever. Put the scene down and let it be played.
+    if (!this.placed && this.surfaces.cannotHitTest) {
+      this.revealStudio();
+      this.placed = true;
+      return;
+    }
+
+    // **The scene appears whatever happens.** Hiding everything until a tap is
+    // right, and it turned a cosmetic fault into a blocking one: before, the
+    // dog hung in the air until it was placed, so a session that never found a
+    // surface still had a dog in it. Hidden, the same session is a blank room
+    // with a child waiting, and nothing anywhere says why.
+    //
+    // A hit test can fail to find anything for a long time — a plain wall, a
+    // dark room, a glass table — and a child may simply never understand that
+    // they are meant to tap. After this long, the scene is put at the fallback
+    // distance in front of them and can still be moved by tapping later.
+    if (!this.placed) {
+      this.unplacedFor += delta;
+      if (this.unplacedFor > PLACEMENT_PATIENCE_SECONDS) {
+        this.logger.info('no surface was chosen; showing the scene anyway');
+        this.revealStudio();
+        this.placed = true;
+        this.context.bus.emit('app:notice', {
+          message: 'انقر على الأرض لتحريك المشهد 👆',
+          tone: 'info',
+        });
+        return;
+      }
+    }
+
+    const { ar } = this.context.config;
+    const limits = { min: ar.minPlacementDistance, max: ar.maxPlacementDistance };
+
+    // A tap is answered before anything else, so it can move a scene that is
+    // already anchored. A tap at a wall, or at nothing, is simply forgotten.
+    if (this.placementRequested) {
+      this.placementRequested = false;
+      const requested = this.surfaces.read(frame, referenceSpace);
+      if (requested && isPlaceable(requested.distance, limits) && this.acceptsSurface(requested)) {
+        void this.placeOn(requested);
+        return;
+      }
+    }
+
+    // Once anchored this is the only thing that runs: follow the surface.
+    const anchored = this.surfaces.anchorPose(frame, referenceSpace);
+    if (anchored) {
+      stage.followAnchor(this.anchorPose.fromArray(anchored));
+      this.reticle?.hide();
+      return;
+    }
+
+    const hit = this.surfaces.read(frame, referenceSpace);
+    const usable = hit !== undefined && isPlaceable(hit.distance, limits);
+
+    // The reticle only ever promises where the scene *will* go, so it has no
+    // business being on screen once the scene is there. Anchoring is async, and
+    // the frames between placing and the anchor arriving would otherwise put it
+    // back — leaving a cursor sitting under a genie for the rest of the session.
+    if (!usable || this.placed) {
+      this.reticle?.hide();
+      return;
+    }
+
+    // Nothing is placed until the child asks for it. Choosing the spot is the
+    // one decision here that is genuinely theirs — it is their table.
+    this.reticle?.showAt(this.anchorPose.fromArray(hit.matrix));
+  }
+
+  /**
+   * Puts the scene where the phone is pointing, on a tap.
+   *
+   * This is the **only** way the scene is ever placed. Placing it automatically
+   * meant guessing, and the guess was wrong in the most ordinary case there is:
+   * a phone tilted slightly down meets the floor metres away, so the scene
+   * landed across the room where nobody had pointed.
+   */
+  private moveToSurface(): void {
+    // Only remembered here. `select` is a DOM event and fires outside the XR
+    // frame callback, where `getFrame()` returns nothing at all — so the actual
+    // hit test happens on the next frame, where a frame exists.
+    this.placementRequested = true;
+  }
+
+  /**
+   * Drops the scene onto a surface.
+   *
+   * The scene keeps its **real size** — about half a metre across, built to sit
+   * on a desk — however near or far it is placed. Sizing it by viewing distance
+   * keeps it filling the screen, which is the opposite of what makes it look
+   * real: a genie that is the same size on screen from every distance is a
+   * sticker, not an object on a table. `dev:tuning-changed` is where the size
+   * gets calibrated, once, for all placements.
+   */
+  private async placeOn(hit: SurfaceHit): Promise<void> {
+    const stage = this.stage;
+    if (!this.surfaces || !(stage instanceof ARStage)) return;
+
+    this.placed = true;
+    this.reticle?.hide();
+    this.revealStudio();
+    stage.followAnchor(this.anchorPose.fromArray(hit.matrix));
+
+    const anchored = await this.surfaces.anchorTo(hit);
+    this.logger.info('scene placed', { distance: hit.distance.toFixed(2), anchored });
+    this.context.bus.emit('ar:animal-placed', { animalId: this.content });
+  }
+
+  /**
+   * Shows the scene, which stays hidden until it has somewhere real to stand.
+   *
+   * A genie hovering in mid-air that teleports onto the table when tapped looks
+   * like a bug. Arriving *on* the table looks like magic, and it is the same
+   * code either way — only the waiting differs.
+   */
+  private revealStudio(): void {
+    if (this.studio) this.studio.object3D.visible = true;
+    if (this.animalScaler) {
+      this.animalScaler.visible = true;
+      // And the show that introduces it, now that there is somewhere to put
+      // both. Guarded like the rest: placing twice must not replay it.
+      if (!this.intro) this.playIntro();
+    }
+    // The greeting belongs to this moment, not to the scanning that preceded it.
+    this.startStudioTalking();
+    if (this.party) {
+      this.party.object3D.visible = true;
+      this.party.start();
+    }
+    if (this.english) {
+      this.english.object3D.visible = true;
+      this.startEnglishAsking();
+    }
+    // The dog is on the table now, which is the moment to say so — and to say
+    // the one thing a child cannot discover unaided: that it listens.
+    if (this.content === 'animal' && !this.animalIntroduced) {
+      this.animalIntroduced = true;
+      this.introduceAnimal();
+    }
+  }
+
+  /**
+   * Publishes "the device knows where it is" as a fact, exactly on change.
+   *
+   * A lost pose is the difference between an animal glued to the floor and one
+   * sliding around the room, and the child needs to be told to move the phone
+   * rather than left wondering why the dog is drifting.
+   */
+  private reportTracking(): void {
+    const tracking = this.renderer?.readTracking();
+    // `undefined` is "no information", not "lost" — see `readTracking`.
+    if (tracking === undefined || tracking === this.tracking) return;
+    this.tracking = tracking;
+    this.context.bus.emit('ar:tracking-changed', { tracking });
+  }
+
+  /**
+   * Pulls the camera back until the whole composition fits, and tells the intro
+   * how wide the frame actually is.
+   *
+   * A fixed camera position cannot serve both a narrow phone and a wide desktop
+   * window: the same world coordinates that sit near the edge of one land in the
+   * middle of the other. Framing a *box* instead, and placing the guide relative
+   * to the visible width, makes the layout read the same everywhere.
+   */
+  private updateFraming(force = false): void {
+    if (!this.renderer) return;
+    const camera = this.renderer.camera;
+    if (!force && Math.abs(camera.aspect - this.framedAspect) < 0.001) return;
+    this.framedAspect = camera.aspect;
+
+    const { camera: cameraConfig } = this.context.config.rendering;
+    // The studio is a taller scene than an animal: dust on the ground, genie
+    // floating well above it.
+    // The genie's modes are taller scenes than an animal: dust on the ground
+    // and a guide floating well above it. The English quiz is the studio's
+    // layout exactly, and framing it as though it were a dog put the guide off
+    // the top of the frame.
+    const guided = this.content === 'studio' || this.content === 'english' || this.content === 'arabic';
+    const composition = guided ? cameraConfig.studioComposition : cameraConfig.composition;
+    const halfFov = MathUtils.degToRad(camera.fov) / 2;
+    const distance = Math.max(
+      composition.height / 2 / Math.tan(halfFov),
+      composition.width / 2 / (Math.tan(halfFov) * camera.aspect),
+    );
+
+    const [x, y, z] = composition.target;
+    camera.position.set(x, y + composition.rise, z + distance);
+    camera.lookAt(this.compositionTarget.set(x, y, z));
+
+    this.frameHalfWidth = distance * Math.tan(halfFov) * camera.aspect;
+    this.intro?.layout(this.frameHalfWidth);
+    this.studio?.layout(this.frameHalfWidth);
+    // The quiz lays out exactly as the studio does, and was missed here — so a
+    // resize reframed one and left the other where it was.
+    this.english?.layout(this.frameHalfWidth);
+  }
+}

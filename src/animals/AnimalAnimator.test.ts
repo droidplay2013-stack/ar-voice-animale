@@ -1,0 +1,324 @@
+import { describe, expect, it } from 'vitest';
+import { AnimationClip, Object3D, VectorKeyframeTrack } from 'three';
+import { AnimalAnimator } from './AnimalAnimator';
+import { AnimalClip } from './Animal';
+import { Logger, LogLevel, MemorySink } from '@/core/Logger';
+
+/** A 12-second timeline, mimicking a Sketchfab export with several actions in one clip. */
+function createTimeline(name: string): AnimationClip {
+  const times = Array.from({ length: 13 }, (_, i) => i);
+  const values = times.flatMap((t) => [0, t, 0]);
+  return new AnimationClip(name, 12, [new VectorKeyframeTrack('.position', times, values)]);
+}
+
+/**
+ * A clip where one track is keyed only at t=0 — exactly the shape that makes
+ * `AnimationUtils.subclip` drop bones and splay the skeleton.
+ */
+function createSparseTimeline(name: string): AnimationClip {
+  return new AnimationClip(name, 12, [
+    new VectorKeyframeTrack('.position', [0, 6, 12], [0, 0, 0, 0, 1, 0, 0, 2, 0]),
+    new VectorKeyframeTrack('.scale', [0], [1, 1, 1]),
+  ]);
+}
+
+const silentLogger = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
+
+describe('AnimalAnimator', () => {
+  it('slices a long timeline into the clips the game asks for', () => {
+    const root = new Object3D();
+    const timeline = createTimeline('Doggo|Action');
+
+    const animator = new AnimalAnimator(
+      root,
+      [timeline],
+      {
+        [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 },
+        [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 6, to: 8 },
+      },
+      silentLogger(),
+    );
+
+    expect(animator.available).toEqual([AnimalClip.Idle, AnimalClip.Sit]);
+    expect(animator.supports(AnimalClip.Sit)).toBe(true);
+    animator.dispose();
+  });
+
+  it('accepts models that ship separately named clips', () => {
+    const root = new Object3D();
+
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Walk')],
+      { [AnimalClip.Walk]: 'Walk' },
+      silentLogger(),
+    );
+
+    expect(animator.supports(AnimalClip.Walk)).toBe(true);
+    animator.dispose();
+  });
+
+  it('matches a clip name that the exporter prefixed with the armature', () => {
+    const root = new Object3D();
+
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('AnimalArmature|Walk')],
+      { [AnimalClip.Walk]: 'Walk' },
+      silentLogger(),
+    );
+
+    expect(animator.supports(AnimalClip.Walk)).toBe(true);
+    animator.dispose();
+  });
+
+  it('reports an unmapped clip as unsupported instead of throwing', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(root, [createTimeline('Idle')], {}, silentLogger());
+
+    expect(animator.supports(AnimalClip.Jump)).toBe(false);
+    expect(animator.play(AnimalClip.Jump)).toBe(false);
+    animator.dispose();
+  });
+
+  it('skips a clip whose source is missing from the model', () => {
+    const root = new Object3D();
+
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Idle')],
+      { [AnimalClip.Run]: 'ThisClipDoesNotExist' },
+      silentLogger(),
+    );
+
+    expect(animator.available).toEqual([]);
+    animator.dispose();
+  });
+
+  it('keeps the full timeline instead of cutting it, so no bone loses its track', () => {
+    const root = new Object3D();
+    const timeline = createSparseTimeline('Doggo|Action');
+
+    const animator = new AnimalAnimator(
+      root,
+      [timeline],
+      { [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 7, to: 9 } },
+      silentLogger(),
+    );
+    animator.play(AnimalClip.Sit);
+
+    // Playback is windowed, not sliced: the source clip is untouched, so the
+    // `.scale` track keyed only at t=0 still drives the model inside 7-9s.
+    expect(animator.timelineDuration).toBeCloseTo(12, 5);
+    expect(timeline.tracks).toHaveLength(2);
+    expect(animator.timelinePosition).toBeCloseTo(7, 5);
+    animator.dispose();
+  });
+
+  it('restarts at the window start when a looping clip reaches its end', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Doggo|Action')],
+      { [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 2, to: 4 } },
+      silentLogger(),
+    );
+
+    animator.play(AnimalClip.Idle, { loop: true });
+    animator.update(2.5); // past the window end
+
+    expect(animator.timelinePosition).toBeCloseTo(2, 1);
+    animator.dispose();
+  });
+
+  it('holds the final pose when a one-shot clip reaches its end', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Doggo|Action')],
+      { [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 2, to: 4 } },
+      silentLogger(),
+    );
+
+    animator.play(AnimalClip.Sit, { loop: false });
+    animator.update(3);
+    animator.update(3);
+
+    // Stays parked at the end of the window: the dog remains seated.
+    expect(animator.timelinePosition).toBeCloseTo(4, 1);
+    animator.dispose();
+  });
+
+  describe('leaving a held pose', () => {
+    /** Sit holds 2-4s and has an animated stand-up running 4 -> 5s. */
+    const clipMap = {
+      [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 8, to: 11 },
+      [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 2, to: 4, exitTo: 5 },
+      [AnimalClip.RollOver]: { clip: 'Doggo|Action', from: 6, to: 7 },
+    };
+
+    function seatedAnimator(): AnimalAnimator {
+      const animator = new AnimalAnimator(
+        new Object3D(),
+        [createTimeline('Doggo|Action')],
+        clipMap,
+        silentLogger(),
+      );
+      animator.play(AnimalClip.Sit, { loop: false });
+      animator.update(2.5); // reaches the end of the sit and parks there
+      return animator;
+    }
+
+    it('plays the animated stand-up before the next clip instead of cutting', () => {
+      const animator = seatedAnimator();
+
+      animator.play(AnimalClip.Idle);
+
+      // Still inside the stand-up, not teleported to the idle window.
+      expect(animator.transitioning).toBe(true);
+      expect(animator.timelinePosition).toBeGreaterThanOrEqual(4);
+      expect(animator.timelinePosition).toBeLessThanOrEqual(5);
+      animator.dispose();
+    });
+
+    it('arrives at the requested clip once the transition finishes', () => {
+      const animator = seatedAnimator();
+
+      animator.play(AnimalClip.Idle);
+      animator.update(1.5); // completes the 4 -> 5s stand-up
+
+      expect(animator.transitioning).toBe(false);
+      expect(animator.playing).toBe(AnimalClip.Idle);
+      expect(animator.timelinePosition).toBeGreaterThanOrEqual(8);
+      animator.dispose();
+    });
+
+    it('reports the destination clip immediately, while still transitioning', () => {
+      const animator = seatedAnimator();
+
+      animator.play(AnimalClip.RollOver, { loop: false });
+
+      expect(animator.playing).toBe(AnimalClip.RollOver);
+      animator.dispose();
+    });
+
+    it('rewinds the pose when the model has no animated exit', () => {
+      const animator = new AnimalAnimator(
+        new Object3D(),
+        [createTimeline('Doggo|Action')],
+        clipMap,
+        silentLogger(),
+      );
+      animator.play(AnimalClip.RollOver, { loop: false }); // window 6-7, no exitTo
+      animator.update(1.5);
+      expect(animator.timelinePosition).toBeCloseTo(7, 1);
+
+      animator.play(AnimalClip.Idle);
+      animator.update(0.4);
+
+      // Running backwards through the roll rather than jumping out of it.
+      expect(animator.timelinePosition).toBeLessThan(7);
+      expect(animator.timelinePosition).toBeGreaterThanOrEqual(6);
+      animator.dispose();
+    });
+
+    it('needs no exit transition when leaving a looping state', () => {
+      const animator = new AnimalAnimator(
+        new Object3D(),
+        [createTimeline('Doggo|Action')],
+        clipMap,
+        silentLogger(),
+      );
+      animator.play(AnimalClip.Idle, { loop: true });
+
+      animator.play(AnimalClip.Sit, { loop: false });
+
+      expect(animator.transitioning).toBe(false);
+      expect(animator.timelinePosition).toBeCloseTo(2, 5);
+      animator.dispose();
+    });
+  });
+
+  it('exposes the untrimmed timeline so it can be inspected', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Doggo|Action')],
+      { [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 } },
+      silentLogger(),
+    );
+
+    expect(animator.timelineDuration).toBeCloseTo(12, 5);
+    animator.dispose();
+  });
+
+  it('reports no timeline for models that ship named clips', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Walk')],
+      { [AnimalClip.Walk]: 'Walk' },
+      silentLogger(),
+    );
+
+    expect(animator.timelineDuration).toBe(0);
+    animator.dispose();
+  });
+
+  it('clears the current clip when scrubbing, and resumes on the next play', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Doggo|Action')],
+      {
+        [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 },
+        [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 6, to: 8 },
+      },
+      silentLogger(),
+    );
+
+    animator.play(AnimalClip.Idle);
+    animator.scrub(9.5);
+    expect(animator.playing).toBeUndefined();
+
+    animator.play(AnimalClip.Sit);
+    expect(animator.playing).toBe(AnimalClip.Sit);
+    animator.dispose();
+  });
+
+  it('clamps a scrub past the end of the timeline', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Doggo|Action')],
+      { [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 } },
+      silentLogger(),
+    );
+
+    expect(() => animator.scrub(9999)).not.toThrow();
+    expect(() => animator.scrub(-5)).not.toThrow();
+    animator.dispose();
+  });
+
+  it('tracks which clip is currently playing', () => {
+    const root = new Object3D();
+    const animator = new AnimalAnimator(
+      root,
+      [createTimeline('Doggo|Action')],
+      {
+        [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 },
+        [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 6, to: 8 },
+      },
+      silentLogger(),
+    );
+
+    animator.play(AnimalClip.Idle);
+    expect(animator.playing).toBe(AnimalClip.Idle);
+
+    animator.play(AnimalClip.Sit);
+    animator.update(0.5);
+    expect(animator.playing).toBe(AnimalClip.Sit);
+
+    animator.dispose();
+  });
+});

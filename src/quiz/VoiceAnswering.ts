@@ -1,0 +1,235 @@
+import { type Disposable, DisposableStore } from '@/core/Disposable';
+import type { Logger } from '@/core/Logger';
+import { SpeechErrorCode, type SpeechRecognizer } from '@/voice/SpeechRecognizer';
+import { normalizeSpoken } from '@/voice/spokenText';
+import { hearLetter, type HearableLetter } from './hearLetter';
+import type { QuizPhase } from './LetterQuizSession';
+
+/**
+ * Lets the child answer the quiz out loud.
+ *
+ * All of the judgement about *when* to have a microphone open lives here, and
+ * none of it lives in the recogniser or the session. Both of those are about
+ * one thing each — turning sound into words, and running a lesson — and the
+ * rule connecting them is neither.
+ *
+ * **It listens only while the question stands.** Three things have to be true:
+ * the quiz is waiting for an answer, the guide has stopped talking, and the
+ * child has not already answered. Each one is there for a reason found the hard
+ * way round:
+ *
+ *  - *Waiting only.* A microphone open during the celebration hears the child
+ *    cheering and answers the next question with it.
+ *  - *Not while the guide talks.* The guide's recorded voice comes out of the
+ *    same phone the microphone is on. It says the letter's name out loud —
+ *    «أحسنت! هذا حرف جيم» — so a microphone left open hears the answer from the
+ *    game itself and the child never gets a turn.
+ */
+export interface VoiceAnsweringOptions {
+  /** The letters the quiz could be asking about. */
+  readonly alphabet: readonly HearableLetter[];
+  /** Answers the question, exactly as pressing a button would. */
+  readonly onAnswer: (letter: string) => void;
+  /** Heard something, understood nothing. Used to nudge, never to scold. */
+  readonly onNotUnderstood?: () => void;
+  /** Everything heard, final or not — so the child can see it is listening. */
+  readonly onHeard?: (transcript: string, isFinal: boolean) => void;
+  readonly onListeningChanged?: (listening: boolean) => void;
+  readonly onError?: (code: SpeechErrorCode) => void;
+}
+
+/**
+ * How long a new question is deaf for.
+ *
+ * Long enough to swallow the tail of whatever was being said about the letter
+ * before it, short enough that a child who answers the instant they see the
+ * dust is still heard — they have to look at it first, and nobody is quicker
+ * than that.
+ */
+const SETTLE_MS = 700;
+
+export class VoiceAnswering implements Disposable {
+  private readonly logger: Logger;
+  private readonly resources = new DisposableStore();
+
+  private phase: QuizPhase = 'idle';
+  private talking = false;
+  private choices: readonly string[] = [];
+  /** Cleared on every new question, so one utterance answers once. */
+  private answered = false;
+  private blocked = false;
+  /** Whether the phrase being judged is the engine's settled answer. */
+  private lastWasFinal = true;
+  /** When the standing question went up, for the deaf moment after it. */
+  private askedAt = 0;
+
+  constructor(
+    logger: Logger,
+    private readonly recognizer: SpeechRecognizer,
+    private readonly options: VoiceAnsweringOptions,
+    /** Injected so the deaf moment can be exercised without waiting for it. */
+    private readonly now: () => number = () => Date.now(),
+  ) {
+    this.logger = logger.child('VoiceAnswering');
+
+    this.resources.add(
+      this.recognizer.onResult((result) => {
+        this.options.onHeard?.(result.transcript, result.isFinal);
+        // **Interim results count.** They used to be thrown away, on the
+        // reasoning that the engine is still thinking and may revise itself.
+        // That reasoning was right and the decision was wrong: Android decides
+        // an utterance has ended only after a second or two of silence, so a
+        // child said «جيم», waited, and the letter sat there — which reads as
+        // the microphone not working at all, and they stop speaking to it.
+        //
+        // Acting on an interim is safe here in a way it would not be for
+        // dictation, because nothing is transcribed. The only question asked of
+        // the text is whether one of four letters is named in it, and a
+        // revision that turns one named letter into a different named letter is
+        // not something an engine does — it refines a word it was unsure of,
+        // and an unsure word matched nothing to begin with.
+        this.consider(result.alternatives, result.isFinal);
+      }),
+    );
+
+    this.resources.add(
+      this.recognizer.onError((error) => {
+        // A refused microphone is final. The buttons are still there, the game
+        // is unaffected, and asking again only produces a second refusal.
+        if (error.code === SpeechErrorCode.PermissionDenied) {
+          this.blocked = true;
+          this.logger.info('no microphone; the buttons carry the mode');
+        }
+        this.options.onError?.(error.code);
+      }),
+    );
+
+    this.resources.add(
+      this.recognizer.onStateChange((listening) => this.options.onListeningChanged?.(listening)),
+    );
+  }
+
+  /** True when the device can hear at all, so the UI knows whether to offer it. */
+  get isAvailable(): boolean {
+    return this.recognizer.isSupported && !this.blocked;
+  }
+
+  setPhase(phase: QuizPhase): void {
+    this.phase = phase;
+    if (phase === 'waiting') {
+      this.answered = false;
+      this.askedAt = this.now();
+    }
+    this.sync();
+  }
+
+  setChoices(choices: readonly string[]): void {
+    this.choices = choices;
+    this.sync();
+  }
+
+  /**
+   * The guide's mouth, which is also the phone's loudspeaker.
+   *
+   * It no longer closes the microphone — see `shouldListen` — only silences
+   * what comes out of it.
+   */
+  setTalking(talking: boolean): void {
+    this.talking = talking;
+    // The microphone stays, but the engine is asked not to begin a new
+    // session while the phone is speaking — Android sounds its listening tone
+    // on every start, and one of those over the guide's own line is a chime
+    // the child cannot explain, arriving exactly as they try to answer.
+    this.recognizer.setQuiet?.(talking);
+  }
+
+  dispose(): void {
+    this.recognizer.stop();
+    this.resources.dispose();
+  }
+
+  /**
+   * Whether the microphone should be **held**, which is not the same as
+   * whether what it hears should be acted on.
+   *
+   * Talking is deliberately not part of this. It used to be, and it was the
+   * reason answering felt intermittent: the guide speaks the question itself,
+   * so the recogniser was stopped and restarted in the second before the child
+   * answered — and anything said across that gap was simply lost. Starting a
+   * recognition session takes long enough on a phone to swallow a whole word.
+   *
+   * Holding it through the line is safe because of what the guide says in this
+   * phase: «ما هذا الحرف؟», and «لا، ليس هذا الحرف» after a wrong answer.
+   * Neither contains a letter's *name*, so the game cannot answer itself. The
+   * lines that do name the letter — the praise and the word — belong to phases
+   * where this is false anyway.
+   */
+  private get shouldListen(): boolean {
+    return (
+      this.isAvailable &&
+      this.phase === 'waiting' &&
+      !this.answered &&
+      this.choices.length > 0
+    );
+  }
+
+  private sync(): void {
+    if (this.shouldListen) this.recognizer.start();
+    else this.recognizer.stop();
+  }
+
+  private consider(readings: readonly string[], isFinal = true): void {
+    const transcript = readings[0] ?? '';
+    if (!this.shouldListen) return;
+    // Held open through the guide's line, but not *acted on* during it: what
+    // the microphone picks up while the phone is talking is the phone.
+    if (this.talking) return;
+
+    // And deaf for a moment after a new question appears.
+    //
+    // The recogniser settles an utterance a second or two after the speaking
+    // stops, so a word said while the *previous* letter was still on the table
+    // — a child naming it to themselves, or reading it out — arrives after the
+    // next question has been asked and answers it instantly. From outside that
+    // looks like the quiz racing ahead on its own, which is exactly what it
+    // was reported as.
+    if (this.now() - this.askedAt < SETTLE_MS) return;
+    this.lastWasFinal = isFinal;
+
+    // A single character mid-utterance is almost always the start of a longer
+    // word. Acting on it answers «سين» the moment the child says «س», which is
+    // right — and answers «س» the moment they begin «سمكة», which is not. One
+    // letter has to be the whole of what they said.
+    if (!isFinal && normalizeSpoken(transcript).replace(/ /g, '').length <= 1) return;
+
+    // Every reading the engine offered, best first, and the first that names
+    // one of the four wins. The question is closed, so there is no risk in
+    // looking past the top guess — and the top guess is often an ordinary
+    // word that answers nothing while the second is the letter.
+    let letter: string | undefined;
+    for (const reading of readings) {
+      letter = hearLetter(reading, this.choices, this.options.alphabet);
+      if (letter) break;
+    }
+    if (!letter) {
+      // Only a *settled* phrase counts as a failure to understand. An interim
+      // with no letter in it is the engine halfway through the word.
+      if (!this.lastWasFinal) return;
+      // Nothing recognisable. The guide nudges and the microphone stays open;
+      // being told "I did not catch that" and getting another go is what a
+      // patient adult does, and it is the only response that keeps a child
+      // talking.
+      this.logger.debug(`heard "${transcript}" and found no letter in it`);
+      this.options.onNotUnderstood?.();
+      return;
+    }
+
+    // Latched before the answer, not after. Answering changes the phase, which
+    // calls back into here, and a second utterance arriving in that window
+    // would answer the next question with the previous one's sound.
+    this.answered = true;
+    this.recognizer.stop();
+    this.logger.info(`heard "${transcript}" as ${letter}`);
+    this.options.onAnswer(letter);
+  }
+}

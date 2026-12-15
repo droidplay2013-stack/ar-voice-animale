@@ -1,0 +1,164 @@
+# Audio & music mode
+
+Two unrelated concerns, deliberately kept apart:
+
+1. **Game audio** — barks, praise, UI feedback (`AudioManager`). ✅ implemented
+2. **Music analysis** — making the animal dance to music (`MusicAnalyzer`,
+   `BeatDetector`). Planned, phases 12–13.
+
+One *plays* audio, the other only *listens*. Neither lives inside an animal class.
+
+## Game audio (`src/audio/AudioManager.ts`)
+
+Web Audio, one `AudioContext`, a master gain node, and a cache of decoded
+buffers. `play()` is fire-and-forget and returns `false` rather than throwing.
+
+### The two browser realities it hides
+
+**Autoplay policy.** An `AudioContext` starts suspended; only a user gesture may
+resume it. `unlock()` is therefore called from `Game.start()`, which runs inside
+the click handler that opened the session. Any sound played before that is
+dropped silently instead of failing.
+
+**Audio that isn't there.** No Web Audio support, a 404, or an undecodable file
+all end in silence plus a log line. A failed path is remembered so it is not
+requested again on every bark.
+
+### Barking: the mouth follows the sound
+
+The dog model has **no bark animation**, so a bark is composed at runtime — and
+the mouth is driven by the *actual waveform* of the sound that is playing:
+
+```
+bark()  -> AudioManager.play(random of bark-1..3, analyse: true)
+                    │
+Game.update()  ─────┤ playback.level   (RMS of the live signal)
+                    ▼
+             JawGesture.drive(level)  -> jaw bone rotation
+```
+
+**Why not a fixed curve?** That was the first attempt and it never looked right.
+A recorded bark has a very sharp attack and an uneven tail; any hand-tuned
+envelope is an approximation of it, so the mouth was always slightly ahead of or
+behind the sound. Measuring the signal removes the problem by construction —
+there is nothing left to tune, and it works for any sound file dropped in later.
+
+Shaping rules, all in `config/animals.ts`:
+
+```ts
+jaw: {
+  bone: 'jaw_jnt.41_39',   // rig-specific
+  axis: 'x',
+  angleDegrees: 12,        // opening at full loudness
+  limitDegrees: 15,        // hard cap — see below
+  sensitivity: 4,          // RMS -> opening multiplier
+  release: 0.25,           // how fast it eases shut
+  durationSeconds: 0.18,   // only used by the silent fallback
+},
+barkPattern: { count: 2, gapSeconds: 0.26 },
+```
+
+### Never rotate a bone further than its animator did
+
+Pushing the jaw to 22° produced a dark patch around the hinge: a rig is only
+skinned for the range it was animated in, and beyond that the mesh tears open
+and the unlit inside of the head shows through.
+
+The right value is not a guess — it is in the model. Reading the jaw's own
+rotation track across its 885 keyframes gives the artist's real range:
+
+| Axis | Range in the source animation |
+| --- | --- |
+| **x** | −7.5° … +15.1° (**22.6° total — the hinge axis**) |
+| y | −4.2° … +4.0° |
+| z | −8.3° … +5.5° |
+
+and the largest deviation from the rest pose is **11.9°**. Hence
+`angleDegrees: 12` with a hard `limitDegrees: 15`. The cap limits what the
+gesture *adds*; it never pulls the bone below the pose the clip set, because the
+clip is allowed to exceed it.
+
+The same measurement identifies the correct axis: the one with the widest range
+is the hinge.
+
+### "Woof woof"
+
+A single bark reads as a sound effect; a real dog barks in bursts. `barkPattern`
+fires two barks 0.26 s apart, the second slightly quieter, both pitch-scattered,
+with ±40 ms of jitter on the gap.
+
+The burst is scheduled on the **audio clock** (`source.start(currentTime + delay)`),
+not with `setTimeout`, so the rhythm is sample-accurate and unaffected by frame
+rate. The jaw needs no extra logic for this: it follows loudness, so it opens
+twice on its own.
+
+Opening is **instant** and closing is **smoothed**: a mouth snaps open and eases
+shut, and an instant attack is what makes the sync read as tight.
+
+**Fallback.** If audio is blocked, muted or unsupported, `JawGesture.trigger()`
+runs a timed envelope instead (fast open, slower close) so a silent dog still
+visibly barks.
+
+**Bone names are not what the file says.** `GLTFLoader` strips the characters
+reserved by the animation binding syntax — `[ ] . : /` — from every node name, so
+`jaw_jnt.41_39` in the glTF becomes `jaw_jnt41_39` in the scene graph and a
+literal `getObjectByName()` finds nothing. `findBone()`
+(`src/animals/BoneLookup.ts`) therefore tries the exact name, then the sanitised
+name, then the stem as a prefix; config can quote the name as the modelling tool
+shows it. When it still fails, the warning lists the matching bones in the rig.
+
+**Ordering.** `JawGesture` **must run after the animation mixer** in
+`Game.update()`: the mixer rewrites every bone from the clip each frame, so the
+gesture layers on top of the result — which also means the rotation cannot
+accumulate.
+
+### Variation
+
+`sounds` accepts one path or several. With several, one is chosen at random per
+play and the pitch is scattered ±8 %, which is what stops a repeated bark from
+sounding like a button click.
+
+### Not yet spatial
+
+Playback is currently non-positional. In AR the bark should come from where the
+dog actually is — that means a `PannerNode` (or three's `PositionalAudio`) fed by
+the animal's world position, and it is what makes the hide-and-seek mode
+possible. The interface does not change when that lands.
+
+## Music pipeline
+
+```
+<audio> / mic
+    │
+    ▼
+AnalyserNode (Web Audio)
+    │
+    ├── volume, bass energy ──► `audio:level` event
+    └── onset detection      ──► `audio:beat` event
+                                     │
+                                     ▼
+                            MusicReactionController
+                                     │
+                                     ▼
+                            CommandExecutor / animator
+```
+
+**Rule: no audio code inside `Dog.ts`.** The analyser knows nothing about
+animals; the animal knows nothing about FFTs. A `MusicReactionController` listens
+to `audio:*` and turns beats into commands (beat → `JUMP` or `DANCE`, bass →
+movement intensity). Music mode can be deleted entirely and the game still runs.
+
+## Analysis approach
+
+- `AnalyserNode` with `fftSize` from `gameConfig.audio.fftSize` (1024 — enough
+  resolution, cheap on a mid-range phone).
+- Bass = mean magnitude of the lowest bins (~20–150 Hz).
+- Beat = energy rising sharply above a rolling average, with a refractory period
+  of `gameConfig.audio.beatMinIntervalMs` so one kick drum is not counted twice.
+- Analysis runs on the existing `Ticker`, not on its own timer.
+
+## Performance
+
+The analyser reads into a preallocated `Uint8Array` — no per-frame allocation.
+If the frame budget is exceeded, analysis drops to every other frame before any
+visual quality is sacrificed.

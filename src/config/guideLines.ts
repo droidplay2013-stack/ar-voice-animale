@@ -1,0 +1,87 @@
+/**
+ * Everything the genie can say without a network.
+ *
+ * Two tiers, and the difference is the whole point:
+ *
+ *  - `replies` holds lines written *for one particular letter or shape*. A
+ *    sentence about ص that mentions its shape, or about a fish that mentions
+ *    the sea, cannot be produced by a template. This is where harvested model
+ *    lines land once a human has read them and kept the good ones.
+ *  - `letterReplies` / `shapeReplies` are the templates that cover everything
+ *    with no line of its own, so the bank is never required to be complete.
+ *
+ * `{name}` is substituted with what the child chose. Specific lines usually
+ * name the thing themselves and need no placeholder.
+ *
+ * Generated in part by `tools/bake-lines.mjs` from a reviewed harvest — but it
+ * is ordinary data and hand-editing it is expected. See `docs/AI.md`.
+ */
+
+import type { DrawableKind } from './drawables';
+
+export interface GuideLineBank {
+  readonly greetings: readonly string[];
+  /** Lines for one specific drawable, keyed by its id. */
+  readonly replies: Readonly<Record<string, readonly string[]>>;
+  readonly letterReplies: readonly string[];
+  /** For shapes with a feminine name — نجمة, وردة, سيارة. */
+  readonly shapeReplies: readonly string[];
+  /**
+   * The same three lines for shapes with a masculine name.
+   *
+   * Arabic makes the demonstrative and the adjective agree with the noun, so
+   * one set cannot serve both. The single set that used to be here was the
+   * feminine one, and it was being said about every shape — «هذه كلب», «كلب
+   * قادمة» — which is wrong Arabic spoken aloud to a child who is learning the
+   * language from it.
+   */
+  readonly masculineShapeReplies: readonly string[];
+}
+
+/**
+ * The three templates that fit one drawable, agreeing with its name.
+ *
+ * One function rather than a conditional at each of the four call sites — the
+ * brain, the recorder, and two tests — because a call site that picks the wrong
+ * set produces grammatical Arabic about the wrong thing, which no type can
+ * catch and nothing reports.
+ */
+export function templatesFor(
+  drawable: { readonly kind: DrawableKind; readonly gender?: 'masculine' | 'feminine' },
+  lines: GuideLineBank = GUIDE_LINES,
+): readonly string[] {
+  if (drawable.kind === 'letter') return lines.letterReplies;
+  return drawable.gender === 'masculine' ? lines.masculineShapeReplies : lines.shapeReplies;
+}
+
+export const GUIDE_LINES: GuideLineBank = Object.freeze({
+  greetings: [
+    'مرحباً! أنا، فوفو، ماذا تريدني أن أرسم لك؟',
+    'أهلاً بك! عندي غبار سحري… اختر شيئاً وسأرسمه!',
+    'مرحباً يا صديقي! ما الذي نرسمه اليوم؟',
+  ],
+
+  // Empty until a harvest fills it. The genie is complete without it; every
+  // line here is an improvement on a template, not a missing piece.
+  replies: Object.freeze({}),
+
+  // A letter is always spoken of as «حرف», which is masculine whichever letter
+  // it is, so these need no second set.
+  letterReplies: [
+    'أحسنت! هذا {name}… شاهد!',
+    '{name}! اختيار جميل. انظر إلى الغبار!',
+    'حاضر! سأرسم لك {name} الآن.',
+  ],
+
+  shapeReplies: [
+    'يا له من اختيار! هذه {name}.',
+    '{name}؟ أحبها! شاهد الغبار.',
+    'حسناً… {name} قادمة!',
+  ],
+
+  masculineShapeReplies: [
+    'يا له من اختيار! هذا {name}.',
+    '{name}؟ أحبه! شاهد الغبار.',
+    'حسناً… {name} قادم!',
+  ],
+});

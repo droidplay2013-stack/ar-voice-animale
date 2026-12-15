@@ -1,0 +1,640 @@
+import {
+  CanvasTexture,
+  Color,
+  DoubleSide,
+  Group,
+  LinearFilter,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  PlaneGeometry,
+  ShaderMaterial,
+  type Object3D,
+} from 'three';
+import type { Disposable } from '@/core/Disposable';
+import { rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
+
+/**
+ * The letter the dust leaves behind: a solid of coloured glass.
+ *
+ * ### Why the dust alone could never look real
+ *
+ * Additive particles *add* light and nothing else. They have no continuous
+ * edge, no dark side and they hide nothing behind them — and solidity, to an
+ * eye, is precisely the act of **blocking** light rather than adding it. No
+ * amount of tuning grain size or density fixes that, because the missing thing
+ * is not detail, it is opacity.
+ *
+ * So the shape the child asked for becomes an actual object, and the dust goes
+ * back to being what dust should be: the *act* of making it.
+ *
+ * ### How it is built
+ *
+ * One quad, carrying the same rasterised glyph the dust is sampled from — so
+ * the two line up exactly — plus a **distance field** computed from it. That
+ * field is the trick: distance-from-edge stands in for thickness, which gives
+ * the shader everything a gem needs and a flat cut-out cannot have:
+ *
+ *  - a **bevel normal**, from the gradient of the field, so the surface turns
+ *  - **depth of colour**, deepening where the stone is thick
+ *  - a **fresnel rim**, brightest where the stone thins to its edge
+ *  - a **specular glint** that moves as the child moves
+ *
+ * A true extrusion would be more honest, but it needs contour tracing and a
+ * mesh per glyph; this is one texture and one quad, and on a desk — where the
+ * letter is seen nearly face on — the difference is not visible.
+ */
+
+export interface GlyphGemOptions {
+  /** Height of the drawn glyph in metres. */
+  readonly height?: number;
+  /** Width it is fitted into, so a wide shape cannot sprawl. */
+  readonly maxWidth?: number;
+  /** Deep core colour and bright edge colour. */
+  readonly core?: number;
+  readonly edge?: number;
+  readonly resolution?: number;
+}
+
+/**
+ * Stones to cut from, deep core first and bright rim second.
+ *
+ * A different one per shape, so a child who asks for six letters gets six
+ * jewels rather than the same violet six times. Chosen as real gemstones read —
+ * a saturated dark heart with a much lighter, slightly shifted rim — because a
+ * single flat colour lit from one side looks like plastic however bright it is.
+ */
+/** How many copies are stacked to give the stone a side. */
+const GEM_LAYERS = 14;
+
+/** How deep the stack goes, as a fraction of the glyph height. */
+const GEM_DEPTH = 0.14;
+
+export const JEWELS: readonly { readonly core: number; readonly edge: number }[] = [
+  { core: 0x8b3ad6, edge: 0xffb3f0 }, // amethyst
+  { core: 0x1d8fc9, edge: 0x9ff5ff }, // aquamarine
+  { core: 0x18a86f, edge: 0xa5ffd2 }, // emerald
+  { core: 0xd63a63, edge: 0xffc2b8 }, // ruby
+  { core: 0xd99a1a, edge: 0xffefc0 }, // topaz
+  { core: 0x4257d6, edge: 0xc9d3ff }, // sapphire
+];
+
+/**
+ * How much bigger the stone gets at full cheer.
+ *
+ * Was half again, which a child could not see happening. Raised until the
+ * growth was unmistakable and then backed off: at double, a tall letter's dots
+ * ran off the top of the frame and it collided with the picture beside it. This
+ * is the most it can grow and still be a letter on a table.
+ */
+const EXCITEMENT_GROWTH = 0.8;
+/** How fast the stone chases the cheer, per second. */
+const EXCITEMENT_CHASE = 6;
+/**
+ * Upward metres per second at a full clap.
+ *
+ * Was 0.5, which at this gravity is a four-centimetre hop — real, and too small
+ * to notice on a phone held at arm's length. This peaks at ten centimetres,
+ * about half the letter's own height: plainly a jump, and still inside the
+ * frame, which a full letter-height hop was not.
+ */
+const JUMP_SPEED = 0.8;
+/** Stronger than the real thing, so the hop is quick enough to read as one. */
+const GRAVITY = 3.2;
+/**
+ * How long one turn takes, for a finger snap.
+ *
+ * Short. A snap is an instant, and the answer to it should be over before the
+ * child wonders whether it worked — but not so fast that the letter's depth
+ * goes by unseen, which is the whole reason for turning it at all.
+ */
+const SPIN_SECONDS = 0.7;
+/**
+ * How high a full whistle carries the letter, in metres.
+ *
+ * Lower than the clap's peak, and deliberately: the hop is over in a moment
+ * and a frame can afford it, while this is *held* — at thirteen centimetres
+ * the letter sat with its top cut off for as long as the child kept whistling.
+ */
+const HOVER_HEIGHT = 0.075;
+/** How fast it rises and falls, per second. */
+const HOVER_CHASE = 5;
+
+export class GlyphGem implements Disposable {
+  readonly object3D = new Group();
+
+  private readonly mesh: InstancedMesh;
+  private readonly geometry: PlaneGeometry;
+  private readonly material: ShaderMaterial;
+  private texture: CanvasTexture | undefined;
+  private readonly height: number;
+  private readonly maxWidth: number;
+  private readonly resolution: number;
+  private visibility = 0;
+  /** The mesh's size and rest offset, before excitement and hopping. */
+  private quad = 1;
+  private restX = 0;
+  private restY = 0;
+  private excitement = 0;
+  private shownExcitement = 0;
+  /**
+   * How bright the child's actual room is, 1 being an ordinary lit one.
+   *
+   * The letter is the brightest thing on the screen and it was ignoring the
+   * room entirely — which is the exact failure `LightSense` exists to prevent
+   * and documents in its own first paragraph. A brilliant stone floating in a
+   * dim bedroom is rejected by the eye however well it is anchored, because
+   * nothing else in the room is that bright.
+   */
+  private roomLight = 1;
+
+  /** Seconds left of the snap's turn. */
+  private spinLeft = 0;
+  /** Where the whistle wants the letter, and where it currently is. */
+  private hoverWanted = 0;
+  private hovering = 0;
+  private lift = 0;
+  private liftSpeed = 0;
+  private target = 0;
+  private fadeSeconds = 0.6;
+  private clock = 0;
+
+  constructor(options: GlyphGemOptions = {}) {
+    this.height = options.height ?? 0.19;
+    this.maxWidth = options.maxWidth ?? 0.26;
+    this.resolution = options.resolution ?? 256;
+
+    this.material = new ShaderMaterial({
+      uniforms: {
+        uMap: { value: null },
+        uCore: { value: new Color(options.core ?? JEWELS[0]!.core) },
+        uEdge: { value: new Color(options.edge ?? JEWELS[0]!.edge) },
+        uOpacity: { value: 0 },
+        uGlass: { value: 0.25 },
+        uThickness: { value: GEM_DEPTH },
+        uTime: { value: 0 },
+      },
+      vertexShader: GEM_VERTEX_SHADER,
+      fragmentShader: GEM_FRAGMENT_SHADER,
+      transparent: true,
+      // Seen from both sides: a child walking round the desk must not find the
+      // letter has vanished because they crossed its plane.
+      side: DoubleSide,
+      depthWrite: false,
+    });
+
+    // A stack of copies rather than one quad. The bevel below recovers a *lit*
+    // edge from a flat picture, which is most of what says "carved" — but not
+    // depth: moving the phone left the stone unchanged, and in AR that is the
+    // tell. Parallax is how an eye decides something is really there.
+    this.geometry = new PlaneGeometry(1, 1);
+    // **Back to front.** The stone is transparent and writes no depth — it has
+    // to be, for the glass — so the layers blend in the order they are drawn and
+    // nothing sorts them. Filled front-first, thirteen darker copies painted
+    // over the bright face turned the whole letter to soot. Filled back-first,
+    // the face lands last and on top, which is where a face belongs.
+    const layer = new Float32Array(GEM_LAYERS);
+    for (let i = 0; i < GEM_LAYERS; i++) layer[i] = 1 - i / (GEM_LAYERS - 1);
+    this.geometry.setAttribute('aLayer', new InstancedBufferAttribute(layer, 1));
+
+    this.mesh = new InstancedMesh(this.geometry, this.material, GEM_LAYERS);
+    this.mesh.name = 'glyph-gem';
+    // The instances are offset inside the shader, so three cannot see how far
+    // the stack reaches and culls it the moment the front face leaves the view.
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.object3D.add(this.mesh);
+  }
+
+  get isShowing(): boolean {
+    return this.target > 0;
+  }
+
+  /** The raster behind the current glyph, for whatever else needs its shape. */
+  get raster(): GlyphRaster | undefined {
+    return this.currentRaster;
+  }
+
+  private currentRaster: GlyphRaster | undefined;
+
+  /**
+   * Cuts a new stone in the shape of this glyph.
+   *
+   * Returns false when the platform cannot rasterise — the caller keeps
+   * whatever it had rather than showing an empty frame.
+   */
+  cut(glyph: string): boolean {
+    const raster = rasteriseGlyph(glyph, this.resolution);
+    if (!raster) return false;
+
+    this.currentRaster = raster;
+    this.texture?.dispose();
+    this.texture = new CanvasTexture(buildGemTexture(raster));
+    this.texture.minFilter = LinearFilter;
+    this.texture.magFilter = LinearFilter;
+    this.material.uniforms['uMap']!.value = this.texture;
+
+    // The quad carries the whole canvas, but the glyph fills only part of it.
+    // Sizing the quad to the requested height therefore makes the *letter* far
+    // smaller than asked — and, worse, a different size from the dust, which is
+    // fitted to the glyph's own bounding box. Scale the quad up by how much of
+    // it the glyph actually occupies, then shift it so the glyph's centre lands
+    // where the mesh is.
+    const aspect = raster.width / raster.height;
+    const height = Math.min(this.height, this.maxWidth / Math.max(aspect, 0.001));
+    const quad = (height * raster.size) / raster.height;
+    this.quad = quad;
+
+    const midX = (raster.minX + raster.maxX) / 2;
+    const midY = (raster.minY + raster.maxY) / 2;
+    this.restX = -((midX - raster.size / 2) / raster.size) * quad;
+    // Canvas Y grows downward; world Y grows up.
+    this.restY = ((midY - raster.size / 2) / raster.size) * quad;
+    this.applyPose();
+    this.mesh.visible = true;
+    return true;
+  }
+
+  /** Cuts the next stone from a different mineral. */
+  setJewel(index: number): void {
+    const jewel = JEWELS[((index % JEWELS.length) + JEWELS.length) % JEWELS.length]!;
+    (this.material.uniforms['uCore']!.value as Color).setHex(jewel.core);
+    (this.material.uniforms['uEdge']!.value as Color).setHex(jewel.edge);
+  }
+
+  /**
+   * How much can be seen through the stone: 0 is solid, 1 is barely there.
+   *
+   * Worth a dial rather than a constant, because it trades two things that
+   * cannot both be maximised — a transparent stone looks like glass, and an
+   * opaque one holds its shape against a busy camera image.
+   */
+  setTransparency(amount: number): void {
+    this.material.uniforms['uGlass']!.value = Math.min(Math.max(amount, 0), 1);
+  }
+
+  show(seconds = 0.6): void {
+    this.target = 1;
+    this.fadeSeconds = seconds;
+  }
+
+  hide(seconds = 0.4): void {
+    this.target = 0;
+    this.fadeSeconds = seconds;
+  }
+
+  /**
+   * How loudly the child is cheering, 0 to 1.
+   *
+   * The stone swells with it. This is the whole reason the effect works on a
+   * child: a shout is not a command the game obeys once, it is a *dial* the
+   * child holds — louder is bigger, quieter is smaller, immediately and
+   * continuously. A button that toggles a size would teach nothing.
+   */
+  setExcitement(level: number): void {
+    this.excitement = Math.min(Math.max(level, 0), 1);
+  }
+
+  /**
+   * Sends the stone hopping, once.
+   *
+   * A clap is an instant, not a level, so it gets an impulse rather than a
+   * target: the hop is thrown upward and falls back under its own weight. The
+   * two inputs therefore feel different in the hand, which is the point of
+   * having both.
+   */
+  /**
+   * One turn about the upright, for a finger snap.
+   *
+   * The letter is **not** a billboard — it is fourteen quads stacked along its
+   * own depth, and it keeps whatever heading the scene was placed at. Turning
+   * it edge-on and round therefore shows the thickness it actually has. This
+   * is the only moment in the game where a child sees the letter is a solid
+   * thing rather than a picture standing up, and a snap — crisp, deliberate,
+   * over in an instant — is the right gesture to ask for it with.
+   *
+   * Ignored while one is already running: a child snapping repeatedly should
+   * see the turn finish, not a letter juddering between restarts.
+   */
+  /**
+   * Lifts the letter and holds it there, for as long as the whistle lasts.
+   *
+   * A whistle is the one sound here that is both sustained *and* deliberate —
+   * nobody whistles by accident — so it earns the one effect that persists
+   * while you do it. Rising is the obvious reading of a rising tone, and it
+   * leaves the hop and the turn alone to mean the two instants.
+   *
+   * It rides on top of the hop rather than replacing it, so a clap during a
+   * whistle still reads as a clap.
+   */
+  hover(strength: number): void {
+    this.hoverWanted = Math.min(1, Math.max(0, strength));
+  }
+
+  twirl(): void {
+    if (this.spinLeft > 0) return;
+    this.spinLeft = SPIN_SECONDS;
+  }
+
+  /** How far through a turn it is, 0 to 1. For tests and the tuning panel. */
+  get spinProgress(): number {
+    return this.spinLeft > 0 ? 1 - this.spinLeft / SPIN_SECONDS : 0;
+  }
+
+  /** How bright the room is. Clamped: the letter still has to be readable. */
+  setRoomLight(intensity: number): void {
+    const next = Math.min(Math.max(intensity, 0.5), 1.25);
+    if (next === this.roomLight) return;
+    this.roomLight = next;
+    // Applied at once rather than on the next fade, or a letter already up
+    // keeps the old room's light until it is replaced.
+    this.material.uniforms['uOpacity']!.value = this.visibility * next;
+  }
+
+  jump(strength = 1): void {
+    // Taken rather than added, so hammering the button cannot fling the letter
+    // off the desk — an excited child will hammer it.
+    this.lift = Math.max(this.lift, 0);
+    this.liftSpeed = Math.max(this.liftSpeed, JUMP_SPEED * Math.min(Math.max(strength, 0.2), 1.6));
+  }
+
+  /** How high the stone is hopping right now, for its shadow to follow. */
+  /** How far a whistle is holding it up, for tests and the tuning panel. */
+  get hoverHeight(): number {
+    return this.hovering * HOVER_HEIGHT;
+  }
+
+  get liftHeight(): number {
+    return this.lift;
+  }
+
+  /**
+   * How swollen the stone **is**, not how swollen it was asked to be.
+   *
+   * The distinction matters: the shadow follows this number, and reporting the
+   * target would make the shadow snap to full size while the stone above it was
+   * still easing there — the one thing a shadow must never do.
+   */
+  get swell(): number {
+    return 1 + this.shownExcitement * EXCITEMENT_GROWTH;
+  }
+
+  update(delta: number): void {
+    this.clock += delta;
+    this.material.uniforms['uTime']!.value = this.clock;
+
+    // The hop: thrown up, pulled down, and stopped dead at the ground rather
+    // than bouncing — a letter that bounces reads as rubber, not stone.
+    if (this.lift > 0 || this.liftSpeed > 0) {
+      this.liftSpeed -= GRAVITY * delta;
+      this.lift += this.liftSpeed * delta;
+      if (this.lift <= 0) {
+        this.lift = 0;
+        this.liftSpeed = 0;
+      }
+    }
+
+    if (this.spinLeft > 0) {
+      this.spinLeft = Math.max(0, this.spinLeft - delta);
+      const through = 1 - this.spinLeft / SPIN_SECONDS;
+      // Eased at both ends. A turn at a constant rate reads as a mechanism;
+      // one that starts fast and settles reads as something that was flicked.
+      const eased = through * through * (3 - 2 * through);
+      this.mesh.rotation.y = eased * Math.PI * 2;
+      if (this.spinLeft === 0) this.mesh.rotation.y = 0;
+    }
+
+    // Chased, not snapped to, for the same reason the swell is: a whistle
+    // that wavers must not make the letter stutter.
+    const hoverChase = 1 - Math.exp(-HOVER_CHASE * delta);
+    this.hovering += (this.hoverWanted - this.hovering) * hoverChase;
+
+    // Excitement is chased rather than snapped to, so a voice that flutters
+    // does not make the letter flicker.
+    const chase = Math.min(delta * EXCITEMENT_CHASE, 1);
+    this.shownExcitement += (this.excitement - this.shownExcitement) * chase;
+    this.applyPose();
+
+    if (this.visibility !== this.target) {
+      const step = delta / Math.max(this.fadeSeconds, 0.01);
+      const difference = this.target - this.visibility;
+      this.visibility =
+        Math.abs(difference) <= step ? this.target : this.visibility + Math.sign(difference) * step;
+      this.material.uniforms['uOpacity']!.value = this.visibility * this.roomLight;
+      this.mesh.visible = this.visibility > 0.002;
+    }
+  }
+
+  /** Puts the mesh where its size and its hop say it should be. */
+  private applyPose(): void {
+    const grown = this.quad * (1 + this.shownExcitement * EXCITEMENT_GROWTH);
+    this.mesh.scale.set(grown, grown, 1);
+    // The rest offset centres the glyph on the mesh, and it scales with it or
+    // the letter drifts sideways as it grows.
+    const ratio = this.quad > 0 ? grown / this.quad : 1;
+    // The hop and the whistle **add**. A clap during a whistle should still
+    // read as a clap, not be swallowed by whichever effect wrote the position
+    // last.
+    const raised = this.lift + this.hovering * HOVER_HEIGHT;
+    this.mesh.position.set(this.restX * ratio, this.restY * ratio + raised, 0);
+    // The shader offsets in the mesh's own space, which the scale above then
+    // multiplies. Divided out so the depth stays the metres it claims to be
+    // however swollen the stone is.
+    this.material.uniforms['uThickness']!.value = grown > 0 ? (this.height * GEM_DEPTH) / grown : 0;
+  }
+
+  dispose(): void {
+    this.mesh.dispose();
+    this.geometry.dispose();
+    this.material.dispose();
+    this.texture?.dispose();
+    this.object3D.removeFromParent();
+  }
+}
+
+/** Where the gem's mesh lives, for anything that needs to sit beside it. */
+export function gemObject(gem: GlyphGem): Object3D {
+  return gem.object3D;
+}
+
+/**
+ * Packs the glyph and its distance field into one texture.
+ *
+ * Red carries coverage — the silhouette — and green carries distance from the
+ * edge, normalised. Two channels, one lookup, and the shader can shade a solid
+ * from a picture of one.
+ */
+function buildGemTexture(raster: GlyphRaster): HTMLCanvasElement {
+  const { canvas, alpha, size } = raster;
+  const distance = distanceField(alpha, size);
+
+  let deepest = 1;
+  for (const value of distance) deepest = Math.max(deepest, value);
+
+  const context = canvas.getContext('2d');
+  if (!context) return canvas;
+  const image = context.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) {
+    // **Coverage, not a yes-or-no.** The browser already anti-aliased this
+    // glyph when it drew it; rounding that to 0 or 255 throws the only edge
+    // information there is away, and the shader is then left choosing between a
+    // jagged cut and a mushy fade. Keeping the fractional coverage gives it a
+    // crisp edge and a smooth one at the same time.
+    const coverage = Math.round(Math.min(alpha[i] as number, 1) * 255);
+    image.data[i * 4] = coverage;
+    image.data[i * 4 + 1] = Math.round(((distance[i] as number) / deepest) * 255);
+    image.data[i * 4 + 2] = 0;
+    image.data[i * 4 + 3] = coverage;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+/**
+ * Distance from the nearest edge, for every pixel inside the glyph.
+ *
+ * Two sweeps of a chamfer transform — forward then backward — which is a good
+ * enough approximation of a true euclidean distance and costs two passes rather
+ * than a search per pixel. The result is the thickness the shader pretends the
+ * stone has.
+ */
+function distanceField(alpha: Float32Array, size: number): Float32Array {
+  const far = size * 2;
+  const distance = new Float32Array(size * size);
+  for (let i = 0; i < distance.length; i++) {
+    distance[i] = (alpha[i] as number) > 0.5 ? far : 0;
+  }
+
+  const at = (x: number, y: number): number =>
+    x < 0 || y < 0 || x >= size || y >= size ? 0 : (distance[y * size + x] as number);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const index = y * size + x;
+      if ((distance[index] as number) === 0) continue;
+      distance[index] = Math.min(
+        distance[index] as number,
+        at(x - 1, y) + 1,
+        at(x, y - 1) + 1,
+        at(x - 1, y - 1) + 1.414,
+        at(x + 1, y - 1) + 1.414,
+      );
+    }
+  }
+  for (let y = size - 1; y >= 0; y--) {
+    for (let x = size - 1; x >= 0; x--) {
+      const index = y * size + x;
+      if ((distance[index] as number) === 0) continue;
+      distance[index] = Math.min(
+        distance[index] as number,
+        at(x + 1, y) + 1,
+        at(x, y + 1) + 1,
+        at(x + 1, y + 1) + 1.414,
+        at(x - 1, y + 1) + 1.414,
+      );
+    }
+  }
+  return distance;
+}
+
+const GEM_VERTEX_SHADER = /* glsl */ `
+  attribute float aLayer;
+  uniform float uThickness;
+
+  varying vec2 vUv;
+  varying float vLayer;
+
+  void main() {
+    vUv = uv;
+    vLayer = aLayer;
+    // Pushed backwards along the quad's own normal, which is local -Z. The
+    // stack of these is what gives the stone a side to catch light on.
+    vec3 placed = position - vec3(0.0, 0.0, aLayer * uThickness);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(placed, 1.0);
+  }
+`;
+
+const GEM_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uThickness;
+  uniform vec3 uCore;
+  uniform vec3 uEdge;
+  uniform float uOpacity;
+  uniform float uGlass;
+  uniform float uTime;
+
+  varying vec2 vUv;
+  varying float vLayer;
+
+  void main() {
+    vec4 packed = texture2D(uMap, vUv);
+    float coverage = packed.r;
+
+    // The silhouette, anti-aliased against however many screen pixels this
+    // texel happens to cover. Screen-space derivatives are what keep the edge
+    // clean when the child leans in close, where a fixed threshold turns to
+    // stair steps.
+    float softness = fwidth(coverage) * 0.8 + 0.002;
+    float edgeMask = smoothstep(0.5 - softness, 0.5 + softness, coverage);
+    if (edgeMask < 0.01) discard;
+
+    float thickness = packed.g;
+
+    // ---- the extruded side --------------------------------------------------
+    // Everything behind the front face is the *inside* of the stone: no bevel,
+    // no glint, no rim, just the core colour going dark with depth. Running the
+    // front face's shading on every layer lit the inside of the shape like an
+    // outside, and the stone read as a stack of cards rather than as one solid.
+    if (vLayer > 0.001) {
+      vec3 wall = uCore * (0.62 - vLayer * 0.4);
+      gl_FragColor = vec4(wall, edgeMask * uOpacity);
+      return;
+    }
+
+    // The gradient of the thickness field is the direction the surface turns —
+    // a bevel recovered from a flat picture. Sampled a texel or so away, which
+    // is wide enough to be stable and tight enough to stay on the bevel.
+    // Named texel, not step: GLSL has a builtin called step() and a local of
+    // that name shadows it.
+    float texel = 0.006;
+    float dx = texture2D(uMap, vUv + vec2(texel, 0.0)).g - texture2D(uMap, vUv - vec2(texel, 0.0)).g;
+    float dy = texture2D(uMap, vUv + vec2(0.0, texel)).g - texture2D(uMap, vUv - vec2(0.0, texel)).g;
+    vec3 normal = normalize(vec3(-dx * 6.0, -dy * 6.0, 0.55));
+
+    vec3 light = normalize(vec3(-0.35, 0.6, 0.72));
+    float facing = max(dot(normal, light), 0.0);
+
+    // Deep in the middle where the stone is thick, bright at the edges where it
+    // thins — which is how coloured glass actually reads.
+    vec3 colour = mix(uEdge, uCore, smoothstep(0.0, 0.55, thickness));
+
+    // A rim that catches the light all round the silhouette.
+    float rim = pow(1.0 - smoothstep(0.0, 0.32, thickness), 2.0);
+    colour += uEdge * rim * 0.85;
+
+    // A polished bevel: a bright band a little way inside the outline, the way
+    // a cut edge catches light. This is what separates a stone from a sticker —
+    // the outline stops being where the colour ends and becomes a surface that
+    // turns.
+    float bevel = smoothstep(0.0, 0.09, thickness) * (1.0 - smoothstep(0.09, 0.26, thickness));
+    colour += mix(uEdge, vec3(1.0), 0.3) * bevel * 0.8;
+
+    // One travelling glint, so the stone is never flat while the child moves.
+    float sweep = sin((vUv.x + vUv.y) * 6.0 - uTime * 1.1);
+    float glint = pow(max(sweep, 0.0), 18.0) * (0.35 + thickness);
+    colour += vec3(1.0) * glint * 0.5;
+
+    colour += vec3(1.0) * pow(facing, 24.0) * 0.6;
+
+    // A stone is lit from inside as well as outside: light enters it, bounces
+    // around and comes back out of the thick parts. Without this the core goes
+    // to near-black against a dark room and the letter reads as an outline
+    // rather than a solid — which is exactly what it was supposed to stop being.
+    colour += uCore * (0.45 + thickness * 0.5);
+    colour *= 0.82 + facing * 0.55;
+
+    // Glass thins in the middle, not at the rim: the edges of a real stone are
+    // where it is least see-through, because you are looking through more of it.
+    float body = mix(1.0, 0.35 + rim * 0.5 + bevel * 0.4, uGlass);
+    gl_FragColor = vec4(colour, edgeMask * body * uOpacity);
+  }
+`;

@@ -1,0 +1,29 @@
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.vite/
+*.local
+
+# secrets — the browser bundle must never contain an API key (see docs/AI.md)
+.env
+.env.*
+!.env.example
+
+# editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# harvested model lines, before a human has reviewed them (see docs/AI.md)
+assets-source/harvested-lines.json
+
+# unshaped recordings, kept so re-shaping the voice costs no API quota
+# (see docs/VOICE.md); large, regenerable, and never served
+assets-source/voice-raw/
+
+# full-length source tracks, kept only so the loops can be recut (see docs/PARTY.md)
+assets-source/music-source/

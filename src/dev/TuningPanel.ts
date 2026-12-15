@@ -1,0 +1,260 @@
+import type { GameEventBus } from '@/app/GameContext';
+import { DisposableStore, type Disposable } from '@/core/Disposable';
+
+/**
+ * Sliders for the sizes that can only be judged by looking at them.
+ *
+ * How big the guide should be, how fine the dust, how tall a letter, how large
+ * the animal — none of these have a right answer that can be derived. They are
+ * decisions about how the thing reads on screen, and the only honest way to
+ * make one is to move a slider while watching.
+ *
+ * Development builds only. It emits `dev:tuning-changed` and nothing else: the
+ * panel never touches the scene, so a session that never mounts it behaves
+ * exactly as if the panel did not exist. The numbers it produces are meant to
+ * be copied back into `config/animals.ts` and the effect classes once settled.
+ *
+ * It mounts into `document.body`, outside the UI layer, because `UIManager`
+ * replaces that layer's children on every screen change and would take the
+ * panel with it.
+ */
+
+const STORAGE_KEY = 'ar-voice-animals:tuning';
+
+interface Control {
+  readonly key: keyof Tuning;
+  readonly label: string;
+  readonly min: number;
+  readonly max: number;
+}
+
+export interface Tuning {
+  /** The whole scene, so it can be matched to a real desk. */
+  scene: number;
+  guide: number;
+  particles: number;
+  letters: number;
+  animal: number;
+  nebula: number;
+  guideHeight: number;
+  spread: number;
+  /** How much can be seen through the drawn stone: 0 solid, 1 barely there. */
+  gemGlass: number;
+  /** The party's dance floor, independent of everything else. */
+  stage: number;
+  /** The genie at the party, which is a different creature from the desk one. */
+  partyGuide: number;
+}
+
+const DEFAULTS: Tuning = {
+  scene: 1,
+  guide: 1,
+  particles: 1,
+  letters: 1,
+  animal: 1,
+  nebula: 1,
+  guideHeight: 1,
+  spread: 1,
+  gemGlass: 0.25,
+  stage: 1,
+  partyGuide: 1,
+};
+
+/**
+ * Everything that decides whether the scene looks like it belongs on the desk.
+ *
+ * Sizes *and* positions, because on a surface barely half a metre across the
+ * two questions are the same one: a genie that is slightly too high or slightly
+ * too far to the left stops looking like it is standing on the table.
+ */
+const CONTROLS: readonly Control[] = [
+  { key: 'scene', label: 'حجم المشهد كله', min: 0.3, max: 3 },
+  { key: 'guide', label: 'حجم المساعد', min: 0.3, max: 3 },
+  { key: 'guideHeight', label: 'ارتفاع المساعد', min: 0.2, max: 3 },
+  { key: 'spread', label: 'المسافة بينهما', min: 0.3, max: 2.5 },
+  { key: 'nebula', label: 'اتساع السديم', min: 0.3, max: 2.5 },
+  { key: 'letters', label: 'حجم الحروف', min: 0.3, max: 3 },
+  { key: 'gemGlass', label: 'شفافية الحجر', min: 0, max: 1 },
+  { key: 'stage', label: 'حجم المسرح', min: 0.3, max: 3 },
+  { key: 'partyGuide', label: 'حجم المساعد في الحفلة', min: 0.3, max: 3 },
+  { key: 'particles', label: 'حجم الجزيئات', min: 0.3, max: 4 },
+  { key: 'animal', label: 'حجم الكلب', min: 0.3, max: 3 },
+];
+
+/** Mounts the panel and starts publishing. Dispose to remove it entirely. */
+export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document.body): Disposable {
+  const resources = new DisposableStore();
+  const tuning = load();
+
+  const panel = document.createElement('aside');
+  panel.className = 'tuning';
+  panel.dir = 'rtl';
+
+  const header = document.createElement('button');
+  header.type = 'button';
+  header.className = 'tuning__toggle';
+  header.textContent = 'الأحجام ⚙';
+
+  const body = document.createElement('div');
+  body.className = 'tuning__body';
+
+  const publish = (): void => {
+    bus.emit('dev:tuning-changed', { ...tuning });
+    save(tuning);
+  };
+
+  for (const control of CONTROLS) {
+    const row = document.createElement('label');
+    row.className = 'tuning__row';
+
+    const name = document.createElement('span');
+    name.className = 'tuning__label';
+    name.textContent = control.label;
+
+    const value = document.createElement('span');
+    value.className = 'tuning__value';
+    value.textContent = tuning[control.key].toFixed(2);
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'tuning__slider';
+    slider.min = String(control.min);
+    slider.max = String(control.max);
+    slider.step = '0.05';
+    slider.value = String(tuning[control.key]);
+
+    const onInput = (): void => {
+      tuning[control.key] = Number(slider.value);
+      value.textContent = tuning[control.key].toFixed(2);
+      publish();
+    };
+    slider.addEventListener('input', onInput);
+    resources.addFn(() => slider.removeEventListener('input', onInput));
+
+    row.append(name, value, slider);
+    body.appendChild(row);
+  }
+
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'tuning__reset';
+  reset.textContent = 'إرجاع';
+  const onReset = (): void => {
+    Object.assign(tuning, DEFAULTS);
+    for (const [index, control] of CONTROLS.entries()) {
+      const row = body.children[index] as HTMLElement | undefined;
+      const slider = row?.querySelector('input');
+      const value = row?.querySelector('.tuning__value');
+      if (slider) slider.value = String(tuning[control.key]);
+      if (value) value.textContent = tuning[control.key].toFixed(2);
+    }
+    publish();
+  };
+  reset.addEventListener('click', onReset);
+  resources.addFn(() => reset.removeEventListener('click', onReset));
+  body.appendChild(reset);
+
+  // A live readout of the microphone, under the sliders.
+  //
+  // The sizes above can be judged by looking at the screen. What the room
+  // sounds like cannot: when a child says blowing does not work, the three
+  // explanations — nothing reaching the page, reaching it too quietly, or
+  // reaching it and being judged a voice — look identical from outside. These
+  // three numbers tell them apart in a second, and they are the numbers the
+  // thresholds in `MicLevel` and `blowDetector` are set from.
+  const sound = document.createElement('div');
+  sound.className = 'tuning__sound';
+  sound.textContent = 'الصوت: —';
+  body.appendChild(sound);
+  let lastShown = 0;
+  resources.add(
+    bus.on('audio:room', ({ level, blow }) => {
+      // Four times a second. Sixty would be unreadable and would also make the
+      // panel the most expensive thing on screen.
+      const now = performance.now();
+      if (now - lastShown < 250) return;
+      lastShown = now;
+      sound.textContent = `صوت ${level.toFixed(2)} · نفخ ${blow.toFixed(2)}`;
+    }),
+  );
+  resources.add(
+    bus.on('voice:room-open', ({ open }) => {
+      sound.textContent = open ? 'الميكروفون مفتوح' : 'الميكروفون مرفوض';
+    }),
+  );
+
+  // A log of what the recogniser actually produced.
+  //
+  // Five rounds of this were spent guessing at a device nobody here can hold,
+  // and each guess fixed something real and left the symptom in place. The
+  // three remaining explanations need three different answers and look
+  // identical from outside: the engine returns nothing, it returns the wrong
+  // words, or it returns the right ones and the matcher refuses them. Written
+  // down, the next round is a fix rather than a sixth guess.
+  const heard = document.createElement('div');
+  heard.className = 'tuning__heard';
+  heard.textContent = 'لم يُسمع شيء بعد';
+  body.appendChild(heard);
+
+  const lines: string[] = [];
+  const note = (text: string): void => {
+    lines.unshift(text);
+    if (lines.length > 6) lines.pop();
+    heard.textContent = lines.join(String.fromCharCode(10));
+  };
+
+  resources.add(
+    bus.on('voice:partial', ({ transcript, isFinal }) => {
+      const said = transcript.trim();
+      if (said) note(`${isFinal ? '✓' : '…'} ${said}`);
+    }),
+  );
+  resources.add(bus.on('voice:error', ({ code }) => note(`✕ ${code}`)));
+  resources.add(
+    bus.on('voice:listening-changed', ({ listening }) =>
+      note(listening ? '— يسمع' : '— توقّف'),
+    ),
+  );
+  resources.add(bus.on('voice:not-understood', () => note('؟ لم يُفهم')));
+
+  const onToggle = (): void => {
+    panel.classList.toggle('tuning--open');
+  };
+  header.addEventListener('click', onToggle);
+  resources.addFn(() => header.removeEventListener('click', onToggle));
+
+  panel.append(header, body);
+  root.appendChild(panel);
+  resources.addFn(() => panel.remove());
+
+  // Publish once so a stored tuning is applied to the world that just started,
+  // not only after the first slider is touched.
+  publish();
+
+  return resources;
+}
+
+function load(): Tuning {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return { ...DEFAULTS };
+    const parsed = JSON.parse(stored) as Partial<Tuning>;
+    const tuning = { ...DEFAULTS };
+    for (const control of CONTROLS) {
+      const value = parsed[control.key];
+      if (typeof value === 'number' && Number.isFinite(value)) tuning[control.key] = value;
+    }
+    return tuning;
+  } catch {
+    // A corrupt or unavailable store is not worth a broken panel.
+    return { ...DEFAULTS };
+  }
+}
+
+function save(tuning: Tuning): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(tuning));
+  } catch {
+    // Private mode, quota, or no storage at all: tuning simply will not persist.
+  }
+}

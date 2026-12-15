@@ -1,0 +1,241 @@
+/**
+ * Turns a line the child *reads* into the text the voice is *given*.
+ *
+ * Arabic is written without short vowels, so a text-to-speech engine has to
+ * guess the case ending of every word — and it guesses from statistics, not
+ * from grammar. In «هذا حرف A» it heard a noun before a foreign word and put a
+ * kasra on it, saying *harfi* where the sentence calls for *harfu*. The same
+ * guess is wrong somewhere in nearly every line the genie says.
+ *
+ * There is no rule that recovers the vowels: the ending depends on the word's
+ * job in the sentence, which is exactly what the writing leaves out. So the
+ * vowels are written down here instead. The bank of sentences is closed and
+ * small, which is what makes that affordable — the same property that makes the
+ * voice recordable in the first place.
+ *
+ * **Only the audio changes.** The screen still shows the plain line, because
+ * that is what a child reads in a book; the diacritics exist to tell the engine
+ * what to say, not to be looked at. `guide:line` is untouched.
+ *
+ * Two tiers, applied in order:
+ *
+ *  1. `PHRASES` — fragments long enough to fix a word's grammatical job, which
+ *     is the only thing that can decide its ending. «حرف» is *ḥarfu* after
+ *     «هذا», *ḥarfa* after «سأرسم لك», and *ḥarfin* before «في». One word,
+ *     three endings, and only the phrase around it knows which.
+ *  2. `WORDS` — the closed vocabulary: letter names, the words they begin, and
+ *     the things the genie can draw. These carry no case ending because they
+ *     are said in pausal form, which is how a child is taught to say them.
+ *
+ * A word in neither list is passed through untouched. That is the honest
+ * behaviour for the lines the model invents at runtime, which no build step
+ * could have anticipated: they are spoken exactly as well as they were before.
+ */
+
+/**
+ * Emoji, flags, and the joiners that build them.
+ *
+ * A 🎉 at the end of a line is punctuation for the eye. Handed to the engine it
+ * is either read out ("party popper") or swallowed with a stumble, and 🇬🇧 is a
+ * pair of letters that some voices simply spell.
+ */
+const DECORATION =
+  /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F1E6}-\u{1F1FF}\u{200D}\u{20E3}]/gu;
+
+/**
+ * Fragments whose grammar has to be written down, longest first.
+ *
+ * Order is load-bearing where one fragment contains another: «أحسنت! هذا حرف»
+ * must be tried before «أحسنت! هذا», or the shorter rule vowels the opening and
+ * leaves «حرف» to be guessed all over again.
+ */
+const PHRASES: readonly (readonly [string, string])[] = [
+  // The greetings.
+  // The commas stay. They are not punctuation here — they are what stops the
+  // engine swallowing one of the two long vowels in «فوفو», chosen by ear
+  // against five other spellings (see `docs/VOICE.md`). The vowels are added
+  // around that finding rather than in place of it.
+  [
+    'مرحباً! أنا، فوفو، ماذا تريدني أن أرسم لك؟',
+    'مَرْحَبًا! أَنا، فُوفُو، ماذا تُريدُني أَنْ أَرْسُمَ لَك؟',
+  ],
+  ['أهلاً بك! عندي غبار سحري', 'أَهْلًا بِك! عِنْدي غُبارٌ سِحْرِيّ'],
+  ['اختر شيئاً وسأرسمه!', 'اِخْتَرْ شَيْئًا وَسَأَرْسُمُهُ!'],
+  [
+    'مرحباً يا صديقي! ما الذي نرسمه اليوم؟',
+    'مَرْحَبًا يا صَديقي! مَا الَّذي نَرْسُمُهُ الْيَوْم؟',
+  ],
+
+  // The party.
+  ['شغّل الموسيقى لنرقص معاً!', 'شَغِّلِ الْمُوسيقى لِنَرْقُصَ مَعًا!'],
+  ['هيا نرقص معاً!', 'هَيّا نَرْقُصُ مَعًا!'],
+  ['انتهت الأغنية', 'اِنْتَهَتِ الأُغْنِيَة'],
+  ['شغّل واحدة أخرى!', 'شَغِّلْ واحِدَةً أُخْرى!'],
+
+  // The two quizzes.
+  ['هيا نتعرّف على الحروف العربية!', 'هَيّا نَتَعَرَّفُ عَلَى الْحُروفِ الْعَرَبِيَّة!'],
+  ['هيا نتعلّم الحروف الإنجليزية!', 'هَيّا نَتَعَلَّمُ الْحُروفَ الإِنْجِليزِيَّة!'],
+  ['ما هذا الحرف؟', 'ما هٰذَا الْحَرْف؟'],
+  // The line the fault was reported on. «حرف» is the first half of a
+  // possessive pair here, so it takes a damma: *hadha harfu A*.
+  ['أحسنت! هذا حرف', 'أَحْسَنْتْ! هٰذا حَرْفُ'],
+  // …and a kasra here, governed by «في» further along: *awwalu harfin fi*.
+  ['أوّل حرف في', 'أَوَّلُ حَرْفٍ في'],
+  ['قريب! انظر مرة أخرى', 'قَريب! اُنْظُرْ مَرَّةً أُخْرى'],
+
+  // The studio, where `{name}` is already a whole phrase like «حرف جيم».
+  ['أحسنت! هذا', 'أَحْسَنْتْ! هٰذا'],
+  ['اختيار جميل. انظر إلى الغبار!', 'اِخْتِيارٌ جَميل. اُنْظُرْ إِلَى الْغُبار!'],
+  // A third ending for the same word: the object of «سأرسم» takes a fatha.
+  ['حاضر! سأرسم لك حرف', 'حاضِرْ! سَأَرْسُمُ لَكَ حَرْفَ'],
+  ['حاضر! سأرسم لك', 'حاضِرْ! سَأَرْسُمُ لَكَ'],
+  ['يا له من اختيار! سأرسم', 'يا لَهُ مِنِ اخْتِيارْ! سَأَرْسُمُ'],
+  ['رائع! شاهد الغبار.', 'رائِعْ! شاهِدِ الْغُبار.'],
+  ['حسناً… هيا نرسم', 'حَسَنًا… هَيّا نَرْسُمُ'],
+  ['شاهد!', 'شاهِدْ!'],
+  ['الآن.', 'الآنْ.'],
+
+  // Whatever «حرف» is left is the head of a possessive pair, as in the studio's
+  // «حرف جيم! اختيار جميل».
+  ['حرف', 'حَرْفُ'],
+];
+
+/**
+ * The closed vocabulary, in pausal form.
+ *
+ * No case endings on purpose. A child is taught to say «جِيمْ» and «كَلْبْ» with
+ * the ending stopped, and a genie that decorates every noun with a case vowel
+ * sounds like a newsreader rather than a friend.
+ */
+const WORDS: Readonly<Record<string, string>> = {
+  // Letter names.
+  ألف: 'أَلِفْ',
+  باء: 'باءْ',
+  تاء: 'تاءْ',
+  ثاء: 'ثاءْ',
+  جيم: 'جيمْ',
+  حاء: 'حاءْ',
+  خاء: 'خاءْ',
+  دال: 'دالْ',
+  ذال: 'ذالْ',
+  راء: 'راءْ',
+  زاي: 'زايْ',
+  سين: 'سينْ',
+  شين: 'شينْ',
+  صاد: 'صادْ',
+  ضاد: 'ضادْ',
+  طاء: 'طاءْ',
+  ظاء: 'ظاءْ',
+  عين: 'عَيْنْ',
+  غين: 'غَيْنْ',
+  فاء: 'فاءْ',
+  قاف: 'قافْ',
+  كاف: 'كافْ',
+  لام: 'لامْ',
+  ميم: 'ميمْ',
+  نون: 'نونْ',
+  هاء: 'هاءْ',
+  واو: 'واوْ',
+  ياء: 'ياءْ',
+
+  // The words the letters begin, and the things the genie draws.
+  أرنب: 'أَرْنَبْ',
+  بيت: 'بَيْتْ',
+  تفاحة: 'تُفّاحَة',
+  جمل: 'جَمَلْ',
+  'دبّ': 'دُبّْ',
+  'رمّان': 'رُمّانْ',
+  سمكة: 'سَمَكَة',
+  شمس: 'شَمْسْ',
+  قمر: 'قَمَرْ',
+  كلب: 'كَلْبْ',
+  ليمون: 'لَيْمونْ',
+  موز: 'مَوْزْ',
+  نجمة: 'نَجْمَة',
+  وردة: 'وَرْدَة',
+  يد: 'يَدْ',
+  قلب: 'قَلْبْ',
+  شجرة: 'شَجَرَة',
+  قطة: 'قِطَّة',
+  عصفور: 'عُصْفورْ',
+  سيارة: 'سَيّارَة',
+
+  // The Arabic halves of the English mode's words.
+  كرة: 'كُرَة',
+  بيضة: 'بَيْضَة',
+  عنب: 'عِنَبْ',
+  ثلج: 'ثَلْجْ',
+  عصير: 'عَصيرْ',
+  مفتاح: 'مِفْتاحْ',
+  أسد: 'أَسَدْ',
+  أنف: 'أَنْفْ',
+  برتقالة: 'بُرْتُقالَة',
+  قلم: 'قَلَمْ',
+  ملكة: 'مَلِكَة',
+  مطر: 'مَطَرْ',
+  مظلة: 'مِظَلَّة',
+  شاحنة: 'شاحِنَة',
+  ماء: 'ماءْ',
+  ثعلب: 'ثَعْلَبْ',
+  أصفر: 'أَصْفَرْ',
+  حمار: 'حِمارْ',
+  وحشي: 'وَحْشِيّ',
+};
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * What may not sit against a word rule on either side.
+ *
+ * Arabic letters, so that «قمر» does not rewrite the middle of «أقمار» — and
+ * combining marks, which is the guard that is easy to miss: a sukun is
+ * `Script=Inherited`, not `Script=Arabic`, so a letters-only boundary let «باء»
+ * match again inside the «باءْ» it had just produced and stack a second sukun
+ * on it. That drift stays invisible until a manifest key and a lookup key
+ * disagree, at which point every clip silently misses.
+ */
+const JOINED = '[\\p{Script=Arabic}\\p{M}]';
+
+/** A word rule may only fire on a whole, still-unvowelled word. */
+const wordRules: readonly (readonly [RegExp, string])[] = Object.entries(WORDS).map(
+  ([from, to]) =>
+    [new RegExp(`(?<!${JOINED})${escape(from)}(?!${JOINED})`, 'gu'), to] as const,
+);
+
+/**
+ * The line as the voice should receive it.
+ *
+ * Idempotent by construction: every rule matches undecorated Arabic, and its
+ * output carries diacritics, so a second pass finds nothing left to change.
+ */
+export function pronounce(line: string): string {
+  let text = line.replace(DECORATION, '');
+  // An em-dash between an English word and its Arabic meaning is a typographic
+  // pause; some voices read it aloud as a word. A comma is the same pause and
+  // is never spoken.
+  text = text.replace(/\s+—\s+/g, '، ');
+
+  for (const [from, to] of PHRASES) text = text.split(from).join(to);
+  for (const [pattern, to] of wordRules) text = text.replace(pattern, to);
+
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The keys a line may have been recorded under, best first.
+ *
+ * The vowelled form is what the recorder is given now, so it comes first. The
+ * plain form is what the bank was keyed by before the vowels existed, and a
+ * clip under it still says the sentence — merely with the ending the engine
+ * guessed. Falling back to it is why changing a pronunciation cannot strike the
+ * genie dumb: re-recording needs an API key and a quota, and neither is
+ * available to the running game.
+ *
+ * One definition, used by the player and by the test that checks coverage. Two
+ * copies of this rule that drifted apart would report a bank as complete while
+ * the game went quiet.
+ */
+export function clipKeys(line: string): readonly string[] {
+  const spoken = pronounce(line);
+  return spoken === line ? [line] : [spoken, line];
+}

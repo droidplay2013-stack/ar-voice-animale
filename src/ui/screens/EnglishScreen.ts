@@ -1,0 +1,217 @@
+import type { GameContext } from '@/app/GameContext';
+import { DisposableStore } from '@/core/Disposable';
+import { el, type Screen } from '../Screen';
+import { createEffectsBar } from '../effectsBar';
+
+/**
+ * The English quiz HUD: what the genie says, and four letters to choose from.
+ *
+ * The buttons are big and carry only the letter. No score, no timer, no streak
+ * counter — a five-year-old naming letters is not competing, and a number that
+ * goes down when they are wrong is the fastest way to teach them that pressing
+ * is dangerous.
+ */
+export class EnglishScreen implements Screen {
+  readonly id = 'english';
+
+  private readonly resources = new DisposableStore();
+
+  mount(context: GameContext): HTMLElement {
+    const fps = el('span', { className: 'hud__fps', text: '— fps' });
+    this.resources.add(
+      context.bus.on('perf:sample', ({ fps: value, frameMs }) => {
+        fps.textContent = `${Math.round(value)} fps · ${frameMs.toFixed(1)} ms js`;
+      }),
+    );
+
+    const back = el('button', { className: 'hud__back', text: 'رجوع', attrs: { type: 'button' } });
+    const onBack = (): void => context.bus.emit('ui:exit-requested', {});
+    back.addEventListener('click', onBack);
+    this.resources.addFn(() => back.removeEventListener('click', onBack));
+
+    const hint = el('p', { className: 'ar-hint', text: 'وجّه الكاميرا إلى الطاولة ثم انقر 👆' });
+    this.resources.add(
+      context.bus.on('ar:surface-found', () => hint.classList.add('ar-hint--visible')),
+    );
+    this.resources.add(
+      context.bus.on('ar:surface-lost', () => hint.classList.remove('ar-hint--visible')),
+    );
+    this.resources.add(
+      context.bus.on('ar:animal-placed', () => hint.classList.remove('ar-hint--visible')),
+    );
+
+    const line = el('p', { className: 'guide-line' });
+    this.resources.add(
+      context.bus.on('guide:line', ({ text }) => {
+        line.textContent = text;
+        line.classList.add('guide-line--visible');
+      }),
+    );
+
+    // Says when the game is listening, and nothing else. Not a button: the
+    // microphone opens by itself while the question stands and closes the
+    // moment the guide speaks, so a control would only ever be out of step
+    // with what is actually happening.
+    const mic = el('p', { className: 'mic' }, [
+      el('span', { className: 'mic__dot' }),
+      el('span', { className: 'mic__text', text: 'قل الحرف بصوتك' }),
+    ]);
+    const micText = mic.querySelector('.mic__text') as HTMLElement;
+    this.resources.add(
+      context.bus.on('voice:listening-changed', ({ listening }) => {
+        mic.classList.toggle('mic--visible', listening);
+        if (listening) {
+          micText.textContent = 'قل الحرف بصوتك';
+          mic.classList.remove('mic--heard');
+        }
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:availability', ({ available }) => {
+        // Nothing is said about a device that cannot hear. The four buttons
+        // were always the way to answer; speaking is a second way, and a
+        // notice about a missing one is a problem invented for the child.
+        if (!available) mic.classList.remove('mic--visible');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:partial', ({ transcript }) => {
+        const said = transcript.trim();
+        // Echoed back word by word as it arrives. A child who sees their own
+        // word appear knows the game is listening even in the second before it
+        // answers — and an adult can tell at a glance which of three things is
+        // happening: nothing heard, the wrong thing heard, or the right thing
+        // heard and not acted on. Those need three different fixes and look
+        // identical without this.
+        if (!said) return;
+        micText.textContent = said;
+        mic.classList.add('mic--heard');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:not-understood', () => {
+        // Never «خطأ». It heard something and could not read it, which is the
+        // game's shortcoming rather than the child's.
+        micText.textContent = 'لم أسمعك جيداً… قلها مرة أخرى';
+      }),
+    );
+
+    // A live meter of the room, running from the moment the mode opens.
+    //
+    // It exists because three different failures look identical without it:
+    // the microphone never opened, it opened and hears nothing, or it hears
+    // perfectly and the effects are not wired to it. A bar that moves when the
+    // child speaks settles which one is happening in a second, and it also
+    // teaches the child what the shout is *for* before they ever shout.
+    const meter = el('div', { className: 'meter' }, [
+      el('span', { className: 'meter__icon', text: '🎤' }),
+      el('span', { className: 'meter__track' }, [el('span', { className: 'meter__fill' })]),
+    ]);
+    const fill = meter.querySelector('.meter__fill') as HTMLElement;
+    /** Whether the device gave up a microphone at all, as opposed to lending it. */
+    let roomOpen = false;
+    this.resources.add(
+      context.bus.on('voice:room-open', ({ open, reason }) => {
+        roomOpen = open;
+        // Said once and plainly, rather than left as a silent absence: a
+        // parent who knows the microphone was refused can grant it, and one
+        // who does not concludes the game is broken.
+        //
+        // In the microphone's own chip, never in the guide's line. Writing it
+        // there overwrote whatever the genie had just said — and since the
+        // answer arrives a moment after the mode opens, what it overwrote was
+        // usually the question.
+        if (!open) {
+          // Three refusals, three different things to do about them. Told
+          // apart, because "the microphone does not work" sends a parent
+          // looking at their phone's settings when the answer is the address
+          // bar.
+          micText.textContent =
+            reason === 'insecure'
+              ? 'افتح اللعبة عبر https ليعمل الميكروفون'
+              : reason === 'unsupported'
+                ? 'هذا المتصفح بلا ميكروفون — استعمل الأزرار'
+                : 'لم يُسمح بالميكروفون — استعمل الأزرار';
+          mic.classList.add('mic--visible', 'mic--heard');
+        }
+      }),
+    );
+    this.resources.add(
+      context.bus.on('audio:room', ({ level, blow }) => {
+        fill.style.width = `${Math.round(Math.max(level, blow) * 100)}%`;
+        meter.classList.toggle('meter--blowing', blow > 0.35);
+      }),
+    );
+
+    const choices = el('nav', {
+      className: 'choices',
+      attrs: { 'aria-label': 'ما هذا الحرف؟' },
+    });
+    this.resources.add(
+      context.bus.on('quiz:choices', ({ letters }) => {
+        // Emptied rather than disabled while the genie celebrates: a greyed
+        // button still invites the press it is about to refuse.
+        choices.replaceChildren(...letters.map((letter) => this.button(context, letter)));
+      }),
+    );
+
+    // Shown only once there is a shape to play with: during the question the
+    // stone is not there yet, and letting a child inflate the *question* would
+    // hand them a way to make a half-legible letter unmissable — and the
+    // half-legibility is the question.
+    const effects = createEffectsBar(context, this.resources);
+
+    // The way on. The quiz no longer moves by itself, because the seconds after
+    // an answer are the only ones where the shout and the clap have anything to
+    // act on — a timer there takes the toys away just as the child finds them.
+    const next = el('button', {
+      className: 'choice choice--next',
+      attrs: { type: 'button', 'aria-label': 'الحرف التالي' },
+    }, [
+      el('span', { className: 'choice__glyph', text: '👈' }),
+      el('span', { className: 'choice__name', text: 'التالي' }),
+    ]);
+    const onNext = (): void => context.bus.emit('quiz:next-requested', {});
+    next.addEventListener('click', onNext);
+    this.resources.addFn(() => next.removeEventListener('click', onNext));
+
+    this.resources.add(
+      context.bus.on('guide:phase', ({ phase }) => {
+        const playable = phase === 'correct' || phase === 'word' || phase === 'ready';
+        effects.classList.toggle('effects--visible', playable);
+        // The meter goes with them. While a question stands the microphone
+        // belongs to speech recognition — Android will not let the two share
+        // it — so the bar genuinely has nothing to show, and a flat bar left
+        // on screen reads as a dead microphone rather than a lent one.
+        meter.classList.toggle('meter--visible', playable && roomOpen);
+        // Held back during the celebration itself, so the first thing offered
+        // after an answer is the reward rather than a way past it.
+        next.classList.toggle('choice--visible', phase === 'word' || phase === 'ready');
+      }),
+    );
+
+    context.bus.emit('ui:studio-ready', {});
+
+    return el('section', { className: 'screen screen--overlay hud' }, [
+      el('header', { className: 'hud__bar' }, [back, fps]),
+      line,
+      hint,
+      el('footer', { className: 'hud__footer' }, [mic, meter, effects, next, choices]),
+    ]);
+  }
+
+  dispose(): void {
+    this.resources.dispose();
+  }
+
+  private button(context: GameContext, letter: string): HTMLElement {
+    const button = el('button', {
+      className: 'choice choice--letter',
+      attrs: { type: 'button', 'aria-label': letter },
+    }, [el('span', { className: 'choice__glyph', text: letter })]);
+    const onClick = (): void => context.bus.emit('quiz:answered', { letter });
+    button.addEventListener('click', onClick);
+    this.resources.addFn(() => button.removeEventListener('click', onClick));
+    return button;
+  }
+}

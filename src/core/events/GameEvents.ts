@@ -1,0 +1,183 @@
+import type { CommandOutcome, CommandRequest } from '@/commands/Command';
+import type { StateChange } from '@/app/GameState';
+import type { DeviceCapabilities } from '@/platform/Capabilities';
+import type { PerformanceSample } from '@/core/PerformanceMonitor';
+
+/**
+ * The complete list of messages that cross subsystem boundaries.
+ *
+ * Naming: `<domain>:<thing-that-happened>`. Two families exist deliberately —
+ *   `ui:*`      intents raised by the UI ("the child pressed PLAY")
+ *   everything else: facts reported by a subsystem ("the animal sat down")
+ * The UI may only *emit* `ui:*` and *listen* to the rest; that is what keeps
+ * game logic out of the DOM layer.
+ */
+export interface GameEvents {
+  // ---- lifecycle -----------------------------------------------------------
+  'app:ready': { capabilities: DeviceCapabilities };
+  'app:error': { scope: string; message: string; recoverable: boolean };
+  /** Transient message for the child (toast). Emitted by game logic, rendered by the UI. */
+  'app:notice': { message: string; tone: 'info' | 'warn' };
+  'state:changed': StateChange;
+  /** Averaged frame timing, emitted about twice a second while the world runs. */
+  'perf:sample': PerformanceSample;
+
+  // ---- ui intents ----------------------------------------------------------
+  'ui:play-requested': Record<string, never>;
+  /** The 3D preview, asked for explicitly — AR-capable devices get AR from PLAY. */
+  'ui:preview-requested': Record<string, never>;
+  'ui:missions-requested': Record<string, never>;
+  'ui:music-requested': Record<string, never>;
+  /** Start a track. Carries the file so the HUD owns the playlist, not the game. */
+  'ui:music-play': { url: string };
+  /** The English quiz: what to offer, and what the child pressed. */
+  'quiz:choices': { letters: readonly string[] };
+  'quiz:answered': { letter: string };
+  /**
+   * The child is ready for the next letter.
+   *
+   * The quiz used to move on by itself after a few seconds. It cannot any
+   * more: the shout and the clap only have something to act on *after* an
+   * answer, so a timer that clears the reward is a timer that takes the toys
+   * away. Now the reward stays until this says otherwise.
+   */
+  'quiz:next-requested': Record<string, never>;
+  'ui:english-requested': Record<string, never>;
+  'ui:arabic-requested': Record<string, never>;
+  'ui:music-stop': Record<string, never>;
+  'ui:exit-requested': Record<string, never>;
+  'ui:mic-toggled': { active: boolean };
+  /**
+   * "Listen to me again."
+   *
+   * Recognition gives itself up after a long enough silence, which it must —
+   * a broken microphone looks exactly like a quiet room from inside the
+   * engine, and restarting for ever would cost battery and chime for ever.
+   * But something has to be able to say "I am here now", and in the dog's mode
+   * nothing could: the ears closed and the dog was deaf for the rest of the
+   * session with no way back.
+   */
+  'ui:listen-again': Record<string, never>;
+
+  // ---- assets (phase 4) ----------------------------------------------------
+  /** ratio is 0..1, or -1 when the server sends no content length. */
+  'assets:progress': { animalId: string; ratio: number };
+  /** `actions` are everything the animal can perform — clips plus sound-only ones. */
+  'assets:ready': { animalId: string; actions: readonly string[]; timelineDuration: number };
+  'assets:failed': { animalId: string; message: string };
+  /** Temporary inspection controls; replaced by the command system in phase 9. */
+  'ui:clip-requested': { clip: string };
+  'ui:scrub-requested': { seconds: number };
+  'ui:intro-requested': Record<string, never>;
+
+  // ---- guide / effects -----------------------------------------------------
+  'guide:intro-started': { letter: string; word: string };
+  /** What the guide is saying right now, so it can be read as well as heard. */
+  'guide:line': { text: string; expression: string };
+  'guide:intro-finished': Record<string, never>;
+
+  // ---- the genie's studio --------------------------------------------------
+  /** The child picked something for the genie to draw. */
+  'ui:choice-made': { id: string };
+  /** Open the drawing studio rather than the animal. */
+  'ui:studio-requested': Record<string, never>;
+  /**
+   * The studio HUD is mounted and listening.
+   *
+   * The genie greets as soon as its world is built, which is before any screen
+   * exists — so without this the first line and the first offer are published
+   * into an empty room and the child is left looking at a silent genie with
+   * nothing to press. The HUD announces itself and the session answers.
+   */
+  'ui:studio-ready': Record<string, never>;
+  /**
+   * What the child may choose from now. Empty while the genie is busy drawing.
+   * Carries plain data, not `Drawable` objects, so the UI cannot reach into the
+   * table and start deciding things.
+   */
+  'guide:offer': { offer: readonly { id: string; glyph: string; name: string }[] };
+  /** Where the studio is in its loop. The HUD reads it; nothing else should. */
+  'guide:phase': { phase: string };
+  /**
+   * How bright the child's actual room is, relative to a bright indoor scene.
+   *
+   * Published on change only. Devices without `light-estimation` never send it,
+   * and everything keeps the neutral lighting it was built with.
+   */
+  'ar:light-changed': {
+    intensity: number;
+    /** Unit vector towards the room's brightest light. Up when unknown. */
+    direction: { x: number; y: number; z: number };
+  };
+
+  /**
+   * Live size adjustments, each a multiple of the configured value.
+   *
+   * Emitted only by the development tuning panel (`src/dev`), which is not in a
+   * production build. Kept in the one typed map so the panel and `Game` cannot
+   * disagree about the payload.
+   */
+  'dev:tuning-changed': {
+    scene: number;
+    guide: number;
+    particles: number;
+    letters: number;
+    animal: number;
+    nebula: number;
+    guideHeight: number;
+    spread: number;
+    gemGlass: number;
+    stage: number;
+    partyGuide: number;
+  };
+
+  // ---- ar (phase 2-3) ------------------------------------------------------
+  'ar:session-started': Record<string, never>;
+  'ar:session-ended': { reason: 'user' | 'error' | 'interrupted' };
+  /**
+   * The headset/phone knows where it is, or has lost track of it. Emitted once
+   * per change, never per frame.
+   */
+  'ar:tracking-changed': { tracking: boolean };
+  /** The session went to the background (notification shade, app switch). */
+  'ar:visibility-changed': { visible: boolean };
+  'ar:surface-found': Record<string, never>;
+  'ar:surface-lost': Record<string, never>;
+  'ar:animal-placed': { animalId: string };
+
+  // ---- voice (phase 7) -----------------------------------------------------
+  'voice:listening-changed': { listening: boolean };
+  'voice:partial': { transcript: string; isFinal: boolean };
+  'voice:result': { transcript: string; confidence: number };
+  'voice:error': { code: string; message: string };
+  /** Whether answering out loud is on offer at all, so the HUD can say so. */
+  'voice:availability': { available: boolean };
+  /** The child is blowing at the phone: 0 to 1, continuous. */
+  'audio:blow': { strength: number };
+  /** A finger snap: one crisp, bright transient. */
+  'audio:snap': Record<string, never>;
+  /** A whistle: a single pure tone, held. 0 to 1. */
+  'audio:whistle': { strength: number };
+  /** The child told the animal to do something, and it was understood. */
+  'command:heard': { action: string; feedback: string };
+  /** Whether the room microphone opened at all, for the HUD to report. */
+  'voice:room-open': { open: boolean; reason?: 'insecure' | 'unsupported' | 'denied' };
+  /** The room, every frame, whatever the quiz is doing. Drives the live meter. */
+  'audio:room': { level: number; blow: number };
+  /** Something was heard and no letter was found in it. */
+  'voice:not-understood': Record<string, never>;
+
+  // ---- commands (phase 8-9) ------------------------------------------------
+  'command:requested': CommandRequest;
+  'command:completed': CommandOutcome;
+
+  // ---- missions (phase 10) -------------------------------------------------
+  'mission:started': { missionId: string };
+  'mission:progress': { missionId: string; completed: number; total: number };
+  'mission:completed': { missionId: string; stars: number };
+  'mission:failed': { missionId: string };
+
+  // ---- audio (phase 12-13) -------------------------------------------------
+  'audio:beat': { intensity: number; timeMs: number };
+  'audio:level': { volume: number; bass: number };
+}
