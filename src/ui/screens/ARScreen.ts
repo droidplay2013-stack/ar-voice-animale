@@ -1,6 +1,6 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
-import { createClipButton } from '../clipControls';
+import { COMMAND_BUTTONS, createClipButton, createCommandButton } from '../clipControls';
 import { el, type Screen } from '../Screen';
 
 /**
@@ -145,6 +145,11 @@ export class ARScreen implements Screen {
         clipBar.replaceChildren(
           ...actions.map((clip) =>
             createClipButton(context, clip, (fn) => this.resources.addFn(fn)),
+          ),
+          // And the moves the model has no animation for, which are the three
+          // a child asks to see twice.
+          ...COMMAND_BUTTONS.map((entry) =>
+            createCommandButton(context, entry, (fn) => this.resources.addFn(fn)),
           ),
         );
       }),

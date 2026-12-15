@@ -67,6 +67,15 @@ export interface GameEvents {
   'assets:failed': { animalId: string; message: string };
   /** Temporary inspection controls; replaced by the command system in phase 9. */
   'ui:clip-requested': { clip: string };
+  /**
+   * A command asked for by a button rather than by voice.
+   *
+   * The clip buttons can only ask for animations the model actually has, which
+   * on this dog is four. Coming over, jumping and dancing are generated rather
+   * than played, so they had no button at all — and when recognition fails,
+   * which it does, the three best things the dog can do were unreachable.
+   */
+  'ui:command-requested': { action: string };
   'ui:scrub-requested': { seconds: number };
   'ui:intro-requested': Record<string, never>;
 

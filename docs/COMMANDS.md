@@ -134,12 +134,25 @@ with, and the trick a child tries first. Detected by `spectrumShape`, the same
 way the letter modes detect it, and **edge-latched**: a whistle lasts a second
 or more and must produce one roll, not sixty.
 
-### What is not built
+### Going somewhere
 
-`Come`, `Follow` and `Fetch` are journeys — walk somewhere, then stop — and
-only the first half exists. They play a walk so the dog does *something*, and
-the going-somewhere is still ahead. `animalCommands.ts` says so in the table
-rather than hiding it.
+`Come`, `Follow`, `Fetch`, `Walk` and `Run` are journeys, and this dog's model
+has no gait to make one with. They used to be mapped to a `Walk` clip that does
+not exist, so `supports()` said no and the dog did **nothing at all** — the same
+for «اقفز», «ارقص» and «قوم».
+
+`animals/DogMotion.ts` generates them: a position on the floor, a heading, and
+a height, applied each frame while the resting pose plays underneath. It turns
+before it travels, stops 45 cm short of the child rather than inside them, and
+stays within 1.5 m of where it was put down — a dog that obeys «تعال» by
+walking off the edge of the table is worse than one that ignores it. The body
+bounds in arcs keyed to distance covered, because a static pose sliding across
+a table reads as a toy being pushed. The contact shadow travels with it.
+
+A command the animal genuinely cannot do — «كل» on this model — is still
+answered: it barks, and the HUD says «سمعتُك! لكنّي لا أعرف هذه بعد». Silence is
+the one answer that is never acceptable, because from where the child is
+standing it is identical to a dog that never heard them.
 
 
 ## The dog is introduced, and the microphone is its own
@@ -147,12 +160,44 @@ rather than hiding it.
 Two faults in the mode, both found by playing it on a phone.
 
 **It said nothing.** A dog appeared on the table and the child was left to
-discover on their own that it listens, which nobody does. Three short lines
-now arrive as it lands: «انظر! هذا كلبي.», «كلّمه بصوتك… هو يسمعك!», and then
-an example — «جرّب أن تقول: اجلس». The third is an example rather than a rule
-because a child handed a rule does nothing with it and a child handed a
-sentence repeats it. They are timed rather than chained on the voice, so they
-still arrive in order on a device with no recording for them.
+discover on their own that it listens, which nobody does. Three lines were
+added — «انظر! هذا كلبي.», «كلّمه بصوتك… هو يسمعك!», «جرّب أن تقول: اجلس» —
+said one after another, and then silence for the rest of the session. That
+taught exactly one word of thirteen, and said nothing whatsoever to a child
+whose first attempt was not heard.
+
+It now **teaches one command at a time and waits**
+(`animals/CommandLesson.ts`):
+
+| | |
+| --- | --- |
+| Opens with | «انظر! هذا كلبي.» |
+| Then asks for | «جرّب أن تقول: اجلس» — shortest word, best recognised |
+| On success | the dog barks and does it; no spoken praise over the top |
+| Then asks for | «الآن قل: تعال» — the one worth the whole mode |
+| Then | «والآن قل: اقفز» |
+| After that | «كلّمه بصوتك… هو يسمعك!» and silence: the child is playing |
+
+**Any recognised command advances it.** A child told «اجلس» who says «تعال»
+has made the discovery the lesson exists to produce; a tutor that insisted on
+its own running order would be correcting a child for playing.
+
+**It gives up.** Nine seconds of silence repeats the instruction, nine more
+gives the hint, and after a third it says «لا بأس! اضغط الأزرار في الأسفل» and
+stops asking. Recognition fails for real — a quiet child, a noisy room, an
+accent the engine will not take — and a guide that goes on asking for a word
+the device cannot hear is the cruellest thing in the game. The buttons it
+points at include «تعال», «قفز» and «رقص», which the clip bar could not offer
+because they are generated rather than played.
+
+The schedule has no timers of its own: `tick` is driven from the frame loop and
+stopped while the phone is talking, so every wait above is tested without
+waiting for any of it.
+
+**Three of these lines are not recorded yet** — «الآن قل: تعال», «والآن قل:
+اقفز» and «لا بأس!…». They appear on screen and are silent until
+`npm run bake:voice` is run with an ElevenLabs key; `VoiceClips.test.ts` lists
+them by name and fails the moment one *is* recorded, so the list empties itself.
 
 **The mode was stealing its own microphone.** `openMicrophone` had been
 widened to cover the animal, on the reasoning that both the spoken commands

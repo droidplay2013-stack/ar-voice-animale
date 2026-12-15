@@ -3,6 +3,7 @@ import { AnimalClip } from '@/animals/Animal';
 import { ANIMALS } from '@/config/animals';
 import { COMMAND_DEFINITIONS } from '@/config/commands';
 import { CommandAction } from './Command';
+import { COMMAND_BUTTONS } from '@/ui/clipControls';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from './animalCommands';
 
 describe('what a spoken command makes the animal do', () => {
@@ -48,6 +49,20 @@ describe('what a spoken command makes the animal do', () => {
         Object.hasOwn(dog?.clips ?? {}, clip as string),
         `${action} asks the dog for "${clip}", which it does not have`,
       ).toBe(true);
+    }
+  });
+
+  it('gives the HUD buttons real actions that really do something', () => {
+    // The buttons carry the action as a bare string, so the UI layer need not
+    // import the command module. That is also how a button becomes a button
+    // that does nothing: one typo, no compiler error, silence on the screen.
+    const real = new Set<string>(Object.values(CommandAction));
+    for (const entry of COMMAND_BUTTONS) {
+      expect(real.has(entry.action), `"${entry.label}" asks for ${entry.action}`).toBe(true);
+      const action = entry.action as CommandAction;
+      const answered =
+        CLIP_FOR_COMMAND[action] !== undefined || MOTION_FOR_COMMAND[action] !== undefined;
+      expect(answered, `"${entry.label}" is a button for nothing`).toBe(true);
     }
   });
 

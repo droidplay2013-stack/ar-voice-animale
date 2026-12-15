@@ -1,11 +1,15 @@
 /**
- * What the genie says when the dog arrives.
+ * What the genie says while teaching a child to talk to the dog.
  *
  * The mode had no words at all: a dog appeared on the table and the child was
- * left to discover, on their own, that it could be spoken to. Nobody
- * discovers that. The one thing this mode needs said out loud is that talking
- * is how it works, and then an example of something to say — a child given a
- * rule does nothing with it, and a child given a sentence repeats it.
+ * left to discover, on their own, that it could be spoken to. Nobody discovers
+ * that. Then it had three sentences said one after another and silence
+ * afterwards, which taught exactly one word — «اجلس» — to a dog that
+ * understands thirteen, and said nothing at all to a child whose first attempt
+ * was not heard.
+ *
+ * Now it teaches one command, waits for it, and only then teaches the next.
+ * See `animals/CommandLesson.ts` for the schedule; these are only the words.
  *
  * Config rather than code, like every other line bank here, because these are
  * recorded at build time and the recorder must read them without loading the
@@ -18,7 +22,14 @@ export const ANIMAL_LINES = {
   invite: 'كلّمه بصوتك… هو يسمعك!',
   /** A sentence to repeat, because a rule alone is not a thing a child can do. */
   example: 'جرّب أن تقول: اجلس',
+  /** The second command, taught only once the first has actually worked. */
+  thenCome: 'الآن قل: تعال',
+  /** And the third, which is the one children ask for again. */
+  thenJump: 'والآن قل: اقفز',
+  /**
+   * Said when the microphone has plainly not been working, and then it stops
+   * asking. A guide that keeps requesting a word the device cannot hear is the
+   * cruellest thing in the game, and the buttons have been there all along.
+   */
+  useButtons: 'لا بأس! اضغط الأزرار في الأسفل لتلعب معه.',
 } as const;
-
-/** How long each line is left on screen before the next, in seconds. */
-export const ANIMAL_LINE_GAP = 2.6;

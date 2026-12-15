@@ -13,6 +13,7 @@ import { AssetManager } from '@/assets/AssetManager';
 import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
 import { DogMotion } from '@/animals/DogMotion';
+import { CommandLesson } from '@/animals/CommandLesson';
 import { JawGesture } from '@/animals/JawGesture';
 import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
 import { AudioManager, type Playback } from '@/audio/AudioManager';
@@ -47,7 +48,7 @@ import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { CommandAction } from '@/commands/Command';
 import { COMMAND_DEFINITIONS } from '@/config/commands';
-import { ANIMAL_LINES, ANIMAL_LINE_GAP } from '@/config/animalLines';
+import { ANIMAL_LINES } from '@/config/animalLines';
 
 /** Which world the session is running in. The update order is the same for both. */
 export type GameMode = 'preview' | 'ar';
@@ -93,6 +94,13 @@ const FOLLOW_SLACK = 0.15;
 
 /** How far the animal runs out on a fetch before turning round, in metres. */
 const FETCH_DISTANCE = 1.2;
+
+/**
+ * The longest the guide may claim to be speaking, in seconds.
+ *
+ * Not a line length — a ceiling. The longest recorded line is under four.
+ */
+const MAX_TALKING_SECONDS = 10;
 
 /** Jumps per «اقفز». One looks like a glitch; two reads as deliberate. */
 const HOPS_PER_JUMP = 2;
@@ -158,6 +166,8 @@ export class Game implements Disposable {
   private wasWhistling = false;
   /** Said once per session, when the dog actually lands somewhere. */
   private animalIntroduced = false;
+  /** Teaches the child one command at a time; absent once it has finished. */
+  private lesson: CommandLesson | undefined;
   /** Where the animal is standing and which way it is looking, when it walks. */
   private motion: DogMotion | undefined;
   /** True while the animal is walking after the child rather than to a spot. */
@@ -172,8 +182,8 @@ export class Game implements Disposable {
   private animalEars: WebSpeechRecognizer | undefined;
   /** True while the guide's own voice is in the room. */
   private animalTalking = false;
-  /** Set when the ears are wanted but the phone is still mid-sentence. */
-  private earsWanted = false;
+  /** How long it has claimed to be talking, so a lost callback cannot deafen it. */
+  private talkingFor = 0;
   /** Seconds the child has had the reticle and not used it. */
   private unplacedFor = 0;
   private resources = new DisposableStore();
@@ -468,6 +478,14 @@ export class Game implements Disposable {
       this.context.bus.on('ui:clip-requested', ({ clip }) => this.playClip(clip as AnimalClip)),
     );
     this.resources.add(
+      // Through exactly the same door as a spoken order, so a button and a
+      // word are the same event to everything downstream — the lesson included,
+      // which is how a child who cannot be heard still gets taught.
+      this.context.bus.on('ui:command-requested', ({ action }) =>
+        this.runCommand(action as CommandAction, action),
+      ),
+    );
+    this.resources.add(
       this.context.bus.on('ui:scrub-requested', ({ seconds }) => this.animator?.scrub(seconds)),
     );
     this.resources.add(this.context.bus.on('ui:intro-requested', () => this.playIntro()));
@@ -552,13 +570,14 @@ export class Game implements Disposable {
     this.studioTalking = false;
     this.englishAsking = false;
     this.animalIntroduced = false;
+    this.lesson = undefined;
     this.motion = undefined;
     this.following = false;
     this.fetchLeg = undefined;
     this.barkOnArrival = false;
     this.animalEars = undefined;
     this.animalTalking = false;
-    this.earsWanted = false;
+    this.talkingFor = 0;
     this.unplacedFor = 0;
   }
 
@@ -642,7 +661,7 @@ export class Game implements Disposable {
         // it listens, which is the whole mode.
         if (this.content === 'animal' && !this.animalIntroduced) {
           this.animalIntroduced = true;
-          this.introduceAnimal();
+          this.beginAnimalLesson();
         }
       } else if (this.placed) {
         // **The dog is late to its own scene.**
@@ -1088,53 +1107,110 @@ export class Game implements Disposable {
    * are; speaking is a second way.
    */
   /**
-   * Introduces the dog, and says that it can be talked to.
+   * Teaches the child to talk to the dog, one command at a time.
    *
-   * Three short lines, one after another. The mode had none at all: a dog
-   * appeared and the child was left to discover on their own that it listens,
-   * which nobody does. The third is an example rather than a rule, because a
-   * child handed a rule does nothing with it and a child handed a sentence
-   * repeats it.
-   *
-   * Timed rather than chained on the voice's `onEnd`, so the lines still
-   * arrive in order on a device with no recording for them — the text is what
-   * carries this, and the speech is a bonus.
+   * The schedule lives in `CommandLesson`, which has no timers of its own and
+   * is driven from the frame loop — so what the child hears, how long they are
+   * given, and when the guide gives up are all tested without waiting for any
+   * of it. This method is only the wiring: it says the lines, and it opens the
+   * dog's ears when a line ends.
    */
-  private introduceAnimal(): void {
-    const lines = [ANIMAL_LINES.greeting, ANIMAL_LINES.invite, ANIMAL_LINES.example];
-    lines.forEach((text, index) => {
-      const last = index === lines.length - 1;
-      const timer = setTimeout(
-        () => {
-          this.context.bus.emit('guide:line', { text, expression: 'happy' });
-          this.speech.speak(text, {
-            onStart: () => {
-              this.animalTalking = true;
-            },
-            onEnd: () => {
-              this.animalTalking = false;
-              // The invitation has been given, so now it is the child's turn.
-              // This is the moment the ears open, and the earcon the system
-              // plays when they do finally means what it sounds like.
-              if (last) this.listenToChild();
-              else if (this.earsWanted) this.listenToChild();
-            },
-          });
-        },
-        index * ANIMAL_LINE_GAP * 1000,
-      );
-      this.resources.addFn(() => clearTimeout(timer));
+  private beginAnimalLesson(): void {
+    const lesson = new CommandLesson({
+      steps: [
+        // Sit first: the shortest word, the most reliably recognised, and the
+        // one every child already knows to say to a dog.
+        { action: CommandAction.Sit, teach: ANIMAL_LINES.example },
+        // Then the one worth the whole mode — the dog actually comes over.
+        { action: CommandAction.Come, teach: ANIMAL_LINES.thenCome },
+        { action: CommandAction.Jump, teach: ANIMAL_LINES.thenJump },
+      ],
+      lines: {
+        opening: ANIMAL_LINES.greeting,
+        // No spoken praise: the dog barks, the HUD says «جلس!», and the child
+        // can see it sitting.
+        nudge: ANIMAL_LINES.invite,
+        giveUp: ANIMAL_LINES.useButtons,
+        // The same words as the nudge, and the right ones for both: «كلّمه
+        // بصوتك… هو يسمعك» is a hint halfway through and a send-off at the
+        // end. It is also already recorded, which the other two are not.
+        finale: ANIMAL_LINES.invite,
+      },
+      say: (line) => this.sayToChild(line),
     });
+    this.lesson = lesson;
+    this.resources.addFn(() => lesson.cancel());
+    lesson.start();
 
     // A backstop, because `onEnd` is a promise the voice cannot always keep:
-    // `cancel` does not fire it, and a device with no recording and no Arabic
-    // voice is relying on a timer of its own. The child must end up with a dog
-    // that listens whatever the speech did, and `listenToChild` is idempotent.
-    const backstop = setTimeout(
-      () => this.listenToChild(),
-      (lines.length * ANIMAL_LINE_GAP + EARS_BACKSTOP_SECONDS) * 1000,
-    );
+    // `cancel` does not fire it. The child must end up with a dog that listens
+    // whatever the speech did, and `listenToChild` is idempotent.
+    const backstop = setTimeout(() => this.listenToChild(), EARS_BACKSTOP_SECONDS * 1000);
     this.resources.addFn(() => clearTimeout(backstop));
+  }
+
+  /**
+   * Runs the lesson's clock, and guards the flag that stops it.
+   *
+   * The clock runs only while the room is quiet: the wait for a child must not
+   * run down while the phone itself is talking, and the pause before the next
+   * instruction is a pause *after* the previous line.
+   *
+   * Which makes `animalTalking` load-bearing, and it is set by hand and
+   * cleared by a callback — so if that callback never arrives, the lesson
+   * stops for ever and `obey` ignores every word the child says, leaving a dog
+   * that is deaf with no way back. A stalled audio fetch does that, and so
+   * does a `cancel` from anywhere else in the game. The ceiling below is twice
+   * the longest line in the bank: reaching it means the callback was lost, and
+   * the right thing to do with a lost callback is to carry on without it.
+   */
+  private updateAnimalLesson(delta: number): void {
+    if (!this.animalTalking) {
+      this.talkingFor = 0;
+      this.lesson?.tick(delta);
+      return;
+    }
+
+    this.talkingFor += delta;
+    if (this.talkingFor <= MAX_TALKING_SECONDS) return;
+
+    this.logger.warn('the guide never finished speaking; carrying on without it');
+    this.talkingFor = 0;
+    this.animalTalking = false;
+    this.animalEars?.setQuiet(false);
+    this.listenToChild();
+  }
+
+  /**
+   * Says one line of the lesson, on screen and out loud.
+   *
+   * The screen is not optional and the voice is: three of these lines have no
+   * recording yet, and the device's own synthesis is off by default because
+   * Arabic synthetic voices sound like an adult reading a form. A line nobody
+   * recorded is read, not heard — which is why the text goes out first.
+   */
+  private sayToChild(line: string): void {
+    this.context.bus.emit('guide:line', { text: line, expression: 'happy' });
+    // **Marked as talking here, not in `onStart`.** A recorded line has to be
+    // fetched before it can begin, and `onStart` fires when it begins. The
+    // lesson's own clock is stopped while the phone is talking, so a clip that
+    // took longer to arrive than the pause between two lines would let the next
+    // line be spoken — and `speak` replaces whatever is playing, so the line
+    // that was still loading would be cut off by its own successor.
+    this.animalTalking = true;
+    // No new listening session while the phone is the thing making noise: it
+    // costs a tone over the guide's own voice, and the engine would hear
+    // «اجلس» out of the speaker and sit the dog down by itself.
+    this.animalEars?.setQuiet(true);
+    this.speech.speak(line, {
+      onEnd: () => {
+        this.animalTalking = false;
+        this.animalEars?.setQuiet(false);
+        // Now it is the child's turn, so this is the moment the ears open and
+        // the system's listening tone finally means what it sounds like.
+        this.listenToChild();
+      },
+    });
   }
 
   /**
@@ -1147,7 +1223,9 @@ export class Game implements Disposable {
    */
   private listenToChild(): void {
     if (!this.animalEars) return;
-    this.earsWanted = true;
+    // Not over the guide's own voice. Every line of the lesson calls this
+    // again as it ends, so a wish made mid-sentence is granted a moment later
+    // rather than needing to be remembered.
     if (this.animalTalking) return;
     this.animalEars.start();
   }
@@ -1194,13 +1272,6 @@ export class Game implements Disposable {
     // them again afterwards, which is the only way back from a silence long
     // enough for the engine to let go.
     this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenToChild()));
-    this.resources.add(
-      recognizer.onStateChange((listening) => {
-        // Forgotten when the engine lets go, so the next tap on the chip is a
-        // fresh ask rather than a no-op against a stale wish.
-        if (!listening) this.earsWanted = false;
-      }),
-    );
     this.context.bus.emit('voice:availability', { available: true });
     this.resources.addFn(() => recognizer.dispose());
   }
@@ -1246,12 +1317,21 @@ export class Game implements Disposable {
     if (!action) return;
 
     this.logger.info(`heard "${transcript}" as ${action}`);
+    this.runCommand(action, transcript);
+  }
+
+  /** Carries out one order, however it arrived, and answers for it. */
+  private runCommand(action: CommandAction, source: string): void {
     const definition = COMMAND_DEFINITIONS.find((entry) => entry.action === action);
     if (this.performCommand(action)) {
       this.context.bus.emit('command:heard', {
         action,
         feedback: definition?.feedback ?? '',
       });
+      // The lesson moves on whatever the child said, not only the word it
+      // asked for: a child told «اجلس» who says «تعال» has made exactly the
+      // discovery this is here to produce.
+      this.lesson?.heard(action);
       return;
     }
 
@@ -1259,7 +1339,7 @@ export class Game implements Disposable {
     // and returned, so the child got nothing — identical, from where they are
     // standing, to a dog that never heard them. A real dog that cannot do what
     // you asked still looks up and barks.
-    this.logger.info(`${action} is beyond this animal`);
+    this.logger.info(`"${source}" asks for ${action}, which is beyond this animal`);
     this.bark();
     this.context.bus.emit('command:heard', {
       action,
@@ -1681,6 +1761,7 @@ export class Game implements Disposable {
     // 1. simulate
     this.stage.update(frame.delta);
     this.updateAnimalMotion(frame.delta);
+    this.updateAnimalLesson(frame.delta);
     // The guide billboards itself, so it needs the camera that is actually
     // looking — in a session that is the device's, not ours.
     this.intro?.update(frame.delta, this.renderer.viewCamera);
@@ -1852,7 +1933,7 @@ export class Game implements Disposable {
     // the one thing a child cannot discover unaided: that it listens.
     if (this.content === 'animal' && !this.animalIntroduced) {
       this.animalIntroduced = true;
-      this.introduceAnimal();
+      this.beginAnimalLesson();
     }
   }
 
