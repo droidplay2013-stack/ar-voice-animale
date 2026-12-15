@@ -934,3 +934,31 @@ body {
     animation: none;
   }
 }
+
+/* ---- the credits ---- */
+
+/* An obligation of the asset licences, so it is really on the screen — and
+   small and last, because a five-year-old is not its reader. Latin text inside
+   a right-to-left page, so it is laid out left-to-right on its own. */
+.credits {
+  margin: 18px auto 0;
+  max-width: 34rem;
+  padding: 0 12px 12px;
+  direction: ltr;
+  text-align: center;
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+
+.credits__heading {
+  margin: 0 0 4px;
+  direction: rtl;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+
+.credits__line {
+  margin: 0 0 2px;
+  font-size: 0.62rem;
+  line-height: 1.5;
+}

@@ -44,6 +44,15 @@ export class ARStage implements Stage {
   private animal: Object3D | undefined;
   /** Kept, so the room's light can move it. */
   private readonly shadow = createContactShadow();
+  /**
+   * Carries the shadow to wherever the animal has walked.
+   *
+   * Two separate offsets act on one shadow and they must not fight over the
+   * same property: the light slides the shadow *within* this pivot, and this
+   * pivot follows the animal across the floor. A dog that walks away from its
+   * own shadow stops being in the room instantly.
+   */
+  private readonly shadowPivot = new Group();
 
   constructor(distanceMeters: number, options: ARStageOptions = {}) {
     this.scene.add(...createLights());
@@ -52,7 +61,8 @@ export class ARStage implements Stage {
     // -Z is straight ahead of the viewer at session start, by definition of the
     // reference space. y = 0 is the floor they are standing on.
     this.anchor.position.set(0, 0, -distanceMeters);
-    this.anchor.add(this.shadow);
+    this.shadowPivot.add(this.shadow);
+    this.anchor.add(this.shadowPivot);
     this.scene.add(this.anchor);
   }
 
@@ -65,6 +75,14 @@ export class ARStage implements Stage {
    */
   lightFrom(direction: { x: number; y: number; z: number }, height: number): void {
     castShadowFrom(this.shadow, direction, height);
+  }
+
+  /**
+   * Tells the stage where the animal has walked to, in metres from the anchor,
+   * so the shadow goes with it.
+   */
+  setAnimalOffset(x: number, z: number): void {
+    this.shadowPivot.position.set(x, 0, z);
   }
 
   /** Where the scene stands, in reference-space metres. */

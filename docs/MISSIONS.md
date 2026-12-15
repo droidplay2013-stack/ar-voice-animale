@@ -38,7 +38,7 @@ executor — and compares each successful outcome with the current step. It neve
 listens to speech and never inspects the animal.
 
 ```
-CommandExecutor ──command:completed──► MissionEngine ──mission:progress──► UI
+Game.performCommand ──command:heard──► MissionEngine ──mission:progress──► UI
 ```
 
 This is why missions cannot be cheated by a UI button or fooled by a failed

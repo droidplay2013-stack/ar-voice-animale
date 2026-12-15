@@ -1,5 +1,6 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
+import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
 import { el, type Screen } from '../Screen';
 
@@ -74,11 +75,26 @@ export class MenuScreen implements Screen {
       ]),
       el('nav', { className: 'menu__buttons' }, buttons),
       this.buildStatus(context),
+      this.buildCredits(),
     ]);
   }
 
   dispose(): void {
     this.resources.dispose();
+  }
+
+  /**
+   * The credits the asset licences require, in the work itself.
+   *
+   * Small, and last: a child is not the audience for it. But CC-BY asks for
+   * attribution wherever the work appears, and the work appears here — a line
+   * in the README is a credit in the repository, not in the game.
+   */
+  private buildCredits(): HTMLElement {
+    return el('footer', { className: 'credits' }, [
+      el('p', { className: 'credits__heading', text: 'المصادر' }),
+      ...creditLines().map((line) => el('p', { className: 'credits__line', text: line })),
+    ]);
   }
 
   /** Honest, child-safe device report — the same data the AR system will gate on. */

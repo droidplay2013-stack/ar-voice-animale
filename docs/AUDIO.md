@@ -140,7 +140,7 @@ AnalyserNode (Web Audio)
                             MusicReactionController
                                      │
                                      ▼
-                            CommandExecutor / animator
+                          Game.performCommand / animator
 ```
 
 **Rule: no audio code inside `Dog.ts`.** The analyser knows nothing about

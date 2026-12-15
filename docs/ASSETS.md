@@ -34,6 +34,11 @@ better export can be produced later without re-downloading anything.
 | `assets-source/alternatives/shiba-quaternius.glb` | spare | Shiba Inu (Animated Animal Pack) | Quaternius | CC0 1.0 | https://poly.pizza/m/y4wdQpg767 |
 | `assets-source/alternatives/husky-quaternius.glb` | spare | Husky (Animated Animal Pack) | Quaternius | CC0 1.0 | https://poly.pizza/m/wcWiuEqwzq |
 
+These credits are **shown in the game**, at the foot of the main menu, built
+from the `attribution` field of each shipped animal plus the sound credit —
+`src/config/credits.ts`, guarded by `credits.test.ts`. A line in this file is a
+credit in the repository; CC-BY asks for one in the work.
+
 Required credits:
 
 > 3D model: "Animated Dog Sits Rolls Over Shake Paw" by LasquetiSpice,
@@ -200,11 +205,25 @@ pelvis pitch, thigh fold) shows three segments separated by hard pose cuts:
 | 8.3 – 11.17 s | still seated, high motion across chest/legs | seated gesture / transition |
 
 **The pelvis never translates in X or Z across the whole timeline — there is no
-walk or run cycle in this model.** Locomotion must therefore come from either:
+walk or run cycle in this model.**
+
+**What ships today**: `src/animals/DogMotion.ts` generates the travel — a
+position, a heading and a height, applied to the whole model each frame while
+the resting pose keeps playing underneath. No leg moves, so the body *bounds*:
+short arcs keyed to distance covered, which reads as a small animal bounding
+over rather than a static mesh sliding across a table. It is what made «تعال»,
+«اتبعني», «اقفز» and the rest answer at all; before it they were mapped to
+clips that do not exist and did nothing whatsoever.
+
+Three ways to do better, in increasing order of effort:
 
 1. a procedural gait driven by the leg bones (`Thigh/Calf/Foot` L+R are cleanly
-   named, so a sine-driven 4-leg walk cycle is feasible), or
-2. retargeting the Quaternius `Walk`/`Gallop` clips onto this rig in Blender, or
+   named, so a sine-driven 4-leg walk cycle is feasible) — this would compose
+   with `DogMotion` rather than replace it: it already supplies the travel, and
+   a gait would only have to move the legs in step with it,
+2. retargeting the Quaternius `Walk`/`Gallop` clips onto this rig in Blender,
+   after which `Walk` and `Run` move from `MOTION_FOR_COMMAND` back to
+   `CLIP_FOR_COMMAND` and nothing else changes, or
 3. keeping Quaternius as the model and giving up photo realism.
 
 Named sub-clips are produced with `AnimationUtils.subclip()` and the ranges above

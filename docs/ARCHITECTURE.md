@@ -9,7 +9,7 @@ speech / UI button / AI
    CommandParser ──────────► GameCommand (plain data)
           │
           ▼
-   CommandExecutor          ← the ONLY component allowed to act on a command
+   Game.performCommand      ← the ONLY component allowed to act on a command
           │
           ▼
    Animal (Dog, Cat, …)
@@ -217,7 +217,7 @@ src/
   world/      WorldRenderer (canvas + camera + XR binding), Stage, PreviewStage, ARStage
   fx/         ShapeSampler, ParticleField, ParticleGuide (the dust show)
   platform/   Capabilities (feature detection)
-  commands/   Command types, CommandParser + CommandExecutor contracts
+  commands/   Command types, CommandParser contract, the clip and motion tables
   animals/    Animal contract, AnimalClip / AnimalSound slots
   voice/      SpeechRecognizer contract
   missions/   Mission data model

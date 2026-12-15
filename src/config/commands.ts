@@ -83,6 +83,13 @@ export const COMMAND_DEFINITIONS: readonly CommandDefinition[] = Object.freeze([
     phrases: ['تدحرج', 'لف', 'استدر', 'دحرج'],
     feedback: 'تدحرج!',
   },
+  {
+    // The model's fourth and last real action, and it had no words at all:
+    // the dog could shake a paw and no child could ask it to.
+    action: CommandAction.ShakePaw,
+    phrases: ['صافحني', 'هات يدك', 'هات ايدك', 'اعطني يدك', 'سلم علي'],
+    feedback: 'ناولك يده!',
+  },
 ]);
 
 /** Arabic number words a child would use ("اقفز مرتين"). Consumed by the parser in phase 8. */

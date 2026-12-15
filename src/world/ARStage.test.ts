@@ -3,6 +3,15 @@ import { Box3, Light, Mesh, Object3D, Vector3 } from 'three';
 import { ARStage } from './ARStage';
 
 /** Three.js builds scene graphs without a GPU, so this needs no WebGL context. */
+/** The one mesh the stage is allowed to draw, wherever it hangs in the graph. */
+function findShadow(stage: ARStage): Mesh | undefined {
+  let found: Mesh | undefined;
+  stage.position.traverse((child) => {
+    if (!found && child instanceof Mesh) found = child;
+  });
+  return found;
+}
+
 describe('ARStage', () => {
   it('draws nothing the child cannot see in their own room', () => {
     const stage = new ARStage(1.6);
@@ -55,7 +64,7 @@ describe('ARStage', () => {
   it('keeps the contact shadow under a 55 cm animal rather than around the room', () => {
     const stage = new ARStage(1.6);
 
-    const shadow = stage.position.children.find((child) => child instanceof Mesh);
+    const shadow = findShadow(stage);
     expect(shadow).toBeDefined();
     const size = new Box3().setFromObject(shadow as Mesh).getSize(new Vector3());
 
@@ -64,9 +73,29 @@ describe('ARStage', () => {
     stage.dispose();
   });
 
+  it('takes the shadow with the animal when it walks, and still slides it for the light', () => {
+    const stage = new ARStage(1.6);
+    const shadow = findShadow(stage) as Mesh;
+    const under = (): Vector3 => shadow.getWorldPosition(new Vector3());
+    const start = under();
+
+    // The dog trots 40 cm to its left and 20 cm forward.
+    stage.setAnimalOffset(0.4, 0.2);
+    expect(under().x - start.x).toBeCloseTo(0.4, 5);
+    expect(under().z - start.z).toBeCloseTo(0.2, 5);
+
+    // And the room's light still throws the shadow to one side *of the dog*,
+    // rather than back to where the dog used to be: the two offsets compose.
+    stage.lightFrom({ x: 1, y: 1, z: 0 }, 0.1);
+    const lit = under();
+    expect(lit.x).not.toBeCloseTo(start.x + 0.4, 5);
+    expect(lit.z - start.z).toBeCloseTo(0.2, 5);
+    stage.dispose();
+  });
+
   it('releases its GPU buffers on teardown', () => {
     const stage = new ARStage(1.6);
-    const shadow = stage.position.children.find((child) => child instanceof Mesh) as Mesh;
+    const shadow = findShadow(stage) as Mesh;
     let disposed = false;
     shadow.geometry.addEventListener('dispose', () => {
       disposed = true;

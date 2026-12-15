@@ -3,20 +3,60 @@ import { AnimalClip } from '@/animals/Animal';
 import { ANIMALS } from '@/config/animals';
 import { COMMAND_DEFINITIONS } from '@/config/commands';
 import { CommandAction } from './Command';
-import { CLIP_FOR_COMMAND } from './animalCommands';
+import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from './animalCommands';
 
 describe('what a spoken command makes the animal do', () => {
-  it('gives every spoken command something to play', () => {
+  it('gives every spoken command an answer, by clip or by motion', () => {
     // The failure this catches is silent and complete: a child says a word the
     // table knows, the parser recognises it, and the dog does nothing at all —
-    // because nothing connected that action to an animation. Adding a row to
-    // the vocabulary without adding one here is a one-line way to produce it.
+    // because nothing connected that action to anything. Adding a row to the
+    // vocabulary without adding one here is a one-line way to produce it, and
+    // it is exactly how «تعال» came to be the project's headline and its
+    // longest-standing dead command.
     for (const definition of COMMAND_DEFINITIONS) {
-      expect(
-        CLIP_FOR_COMMAND[definition.action],
-        `"${definition.phrases[0]}" is understood and then ignored`,
-      ).toBeDefined();
+      const answered =
+        CLIP_FOR_COMMAND[definition.action] !== undefined ||
+        MOTION_FOR_COMMAND[definition.action] !== undefined;
+      expect(answered, `"${definition.phrases[0]}" is understood and then ignored`).toBe(true);
     }
+  });
+
+  it('answers each command one way only', () => {
+    // A command in both tables would play a sitting-down animation while the
+    // body walked across the table.
+    for (const action of Object.keys(MOTION_FOR_COMMAND) as CommandAction[]) {
+      expect(CLIP_FOR_COMMAND[action], `${action} is answered twice`).toBeUndefined();
+    }
+  });
+
+  it('asks the dog for nothing its model cannot do', () => {
+    // Every clip named for a command exists in the dog's own timeline, except
+    // for the two listed reasons. This is the guard that would have caught
+    // `Stand` pointing at a clip the dog has never had — which made «قوم» and
+    // «انهض» do nothing at all for the whole life of the project.
+    const dog = ANIMALS.find((animal) => animal.id === 'dog');
+    for (const [action, clip] of Object.entries(CLIP_FOR_COMMAND)) {
+      // Barking is a sound plus a generated jaw movement; `playClip` knows.
+      if (clip === AnimalClip.Bark) continue;
+      // And the one thing this dog is genuinely asked for and cannot do. The
+      // mapping is right — an animal with an eating animation would use it —
+      // but this model has none, so the game answers «كل» with a bark and a
+      // line saying so, rather than with nothing. Any *other* name appearing
+      // here is the bug this test exists for.
+      if (action === CommandAction.Eat) continue;
+      expect(
+        Object.hasOwn(dog?.clips ?? {}, clip as string),
+        `${action} asks the dog for "${clip}", which it does not have`,
+      ).toBe(true);
+    }
+  });
+
+  it('knows the dog cannot eat, so the honest answer is not optional', () => {
+    // Paired with the exemption above: if someone gives the dog an eating
+    // animation, this fails and the exemption goes.
+    const dog = ANIMALS.find((animal) => animal.id === 'dog');
+    expect(CLIP_FOR_COMMAND[CommandAction.Eat]).toBe(AnimalClip.Eat);
+    expect(Object.hasOwn(dog?.clips ?? {}, AnimalClip.Eat)).toBe(false);
   });
 
   it('only ever asks for clips that exist', () => {

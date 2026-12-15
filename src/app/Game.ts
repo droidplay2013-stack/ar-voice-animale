@@ -12,6 +12,7 @@ import { Reticle } from '@/world/Reticle';
 import { AssetManager } from '@/assets/AssetManager';
 import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
+import { DogMotion } from '@/animals/DogMotion';
 import { JawGesture } from '@/animals/JawGesture';
 import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
 import { AudioManager, type Playback } from '@/audio/AudioManager';
@@ -43,7 +44,7 @@ import type { HearableLetter } from '@/quiz/hearLetter';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
-import { CLIP_FOR_COMMAND } from '@/commands/animalCommands';
+import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { CommandAction } from '@/commands/Command';
 import { COMMAND_DEFINITIONS } from '@/config/commands';
 import { ANIMAL_LINES, ANIMAL_LINE_GAP } from '@/config/animalLines';
@@ -75,6 +76,26 @@ const AR_INTRO_RISE = 0.62;
  * tipped down towards the floor.
  */
 const AR_STUDIO_RISE = 0;
+
+/**
+ * How close the animal comes before it stops, in metres.
+ *
+ * A dog that arrives *at* the child walks through the camera and fills the
+ * screen with the inside of its head.
+ */
+const COMFORTABLE_GAP = 0.45;
+
+/**
+ * How far the child may drift before a following animal sets off again, in
+ * metres, on top of the gap it keeps.
+ */
+const FOLLOW_SLACK = 0.15;
+
+/** How far the animal runs out on a fetch before turning round, in metres. */
+const FETCH_DISTANCE = 1.2;
+
+/** Jumps per «اقفز». One looks like a glitch; two reads as deliberate. */
+const HOPS_PER_JUMP = 2;
 
 /**
  * How long the scene waits to be put on a chosen surface before it appears
@@ -137,6 +158,16 @@ export class Game implements Disposable {
   private wasWhistling = false;
   /** Said once per session, when the dog actually lands somewhere. */
   private animalIntroduced = false;
+  /** Where the animal is standing and which way it is looking, when it walks. */
+  private motion: DogMotion | undefined;
+  /** True while the animal is walking after the child rather than to a spot. */
+  private following = false;
+  /** Which half of a fetch is being run, if one is. */
+  private fetchLeg: 'out' | 'back' | undefined;
+  /** Set when a journey should end in a bark: «جاي!» and then a woof. */
+  private barkOnArrival = false;
+  /** Scratch for the child's position, so following allocates nothing. */
+  private readonly childPosition = new Vector3();
   /** The dog's ears. Built with the session, opened only once there is a dog. */
   private animalEars: WebSpeechRecognizer | undefined;
   /** True while the guide's own voice is in the room. */
@@ -521,6 +552,10 @@ export class Game implements Disposable {
     this.studioTalking = false;
     this.englishAsking = false;
     this.animalIntroduced = false;
+    this.motion = undefined;
+    this.following = false;
+    this.fetchLeg = undefined;
+    this.barkOnArrival = false;
     this.animalEars = undefined;
     this.animalTalking = false;
     this.earsWanted = false;
@@ -567,6 +602,7 @@ export class Game implements Disposable {
       this.logger.info('model prepared', prepared);
 
       this.animal = model.scene;
+      this.motion = new DogMotion();
       this.animalScaler = new Group();
       this.animalScaler.add(model.scene);
       // Hidden in AR until the child puts it somewhere, exactly as the studio
@@ -1177,7 +1213,9 @@ export class Game implements Disposable {
    */
   private rollOver(): void {
     if (this.content !== 'animal' || !this.animator?.supports(AnimalClip.RollOver)) return;
-    this.playClip(AnimalClip.RollOver);
+    // Through the same door as a spoken order, so a whistle stops a dog that
+    // is walking instead of rolling it over while it slides.
+    if (!this.performCommand(CommandAction.RollOver)) return;
     const definition = COMMAND_DEFINITIONS.find(
       (entry) => entry.action === CommandAction.RollOver,
     );
@@ -1207,19 +1245,189 @@ export class Game implements Disposable {
     }
     if (!action) return;
 
-    const clip = CLIP_FOR_COMMAND[action];
-    if (!clip || !(clip === AnimalClip.Bark || this.animator?.supports(clip))) {
-      this.logger.info(`"${transcript}" asks for ${action}, which this animal cannot do`);
+    this.logger.info(`heard "${transcript}" as ${action}`);
+    const definition = COMMAND_DEFINITIONS.find((entry) => entry.action === action);
+    if (this.performCommand(action)) {
+      this.context.bus.emit('command:heard', {
+        action,
+        feedback: definition?.feedback ?? '',
+      });
       return;
     }
 
-    const definition = COMMAND_DEFINITIONS.find((entry) => entry.action === action);
-    this.logger.info(`heard "${transcript}" as ${action}`);
-    this.playClip(clip);
+    // **Heard, understood, and beyond this animal.** The old code logged this
+    // and returned, so the child got nothing — identical, from where they are
+    // standing, to a dog that never heard them. A real dog that cannot do what
+    // you asked still looks up and barks.
+    this.logger.info(`${action} is beyond this animal`);
+    this.bark();
     this.context.bus.emit('command:heard', {
       action,
-      feedback: definition?.feedback ?? '',
+      feedback: 'سمعتُك! لكنّي لا أعرف هذه بعد 🐾',
     });
+  }
+
+  /**
+   * Makes the animal do one thing. Returns false if it genuinely cannot.
+   *
+   * Two sources, in order: an animation if the model has one, and generated
+   * motion if it does not. Both are tables in `commands/animalCommands.ts`, so
+   * adding a command is data rather than another branch here.
+   */
+  private performCommand(action: CommandAction): boolean {
+    // Any order at all ends a walkies, including another journey — `Follow`
+    // sets it again two lines later.
+    this.following = false;
+
+    const clip = CLIP_FOR_COMMAND[action];
+    if (clip && (clip === AnimalClip.Bark || this.animator?.supports(clip))) {
+      // A dog told to sit stops walking first, and must not be left sliding
+      // across the table with a sitting animation playing on top of it.
+      this.motion?.halt();
+      this.fetchLeg = undefined;
+      this.playClip(clip);
+      return true;
+    }
+
+    const move = MOTION_FOR_COMMAND[action];
+    const motion = this.motion;
+    if (!move || !motion || !this.animalScaler) return false;
+
+    switch (move.kind) {
+      case 'travel':
+        return this.travelToChild(move.speed);
+      case 'follow':
+        this.following = true;
+        return this.travelToChild(move.speed);
+      case 'fetch':
+        return this.startFetch(move.speed);
+      case 'hop':
+        this.fetchLeg = undefined;
+        motion.hop(HOPS_PER_JUMP);
+        return true;
+      case 'spin':
+        this.fetchLeg = undefined;
+        motion.spin(1);
+        return true;
+    }
+  }
+
+  /** Metres per second for one of the animal's two gaits. */
+  private speedOf(gait: 'walk' | 'run'): number {
+    const definition = this.definition;
+    if (!definition) return 0.6;
+    return gait === 'run' ? definition.runSpeed : definition.walkSpeed;
+  }
+
+  /** Sets off towards the child, and barks when it gets there. */
+  private travelToChild(gait: 'walk' | 'run'): boolean {
+    const spot = this.childSpot();
+    if (!spot || !this.motion) return false;
+    this.fetchLeg = undefined;
+    this.barkOnArrival = true;
+    this.motion.travelTo({
+      x: spot.x,
+      z: spot.z,
+      speed: this.speedOf(gait),
+      stopDistance: COMFORTABLE_GAP,
+    });
+    return true;
+  }
+
+  /**
+   * Runs away, turns round, and brings itself back.
+   *
+   * There is no ball in the scene, and inventing one the child cannot see
+   * would be worse than this: what reads is the going and the returning, which
+   * is what a child watches when a dog fetches anything.
+   */
+  private startFetch(gait: 'walk' | 'run'): boolean {
+    const spot = this.childSpot();
+    if (!spot || !this.motion) return false;
+    const away = Math.hypot(spot.x, spot.z);
+    if (away < 1e-3) return false;
+    this.fetchLeg = 'out';
+    this.barkOnArrival = true;
+    this.motion.travelTo({
+      // Directly away from the child, as far as it is allowed to go.
+      x: (-spot.x / away) * FETCH_DISTANCE,
+      z: (-spot.z / away) * FETCH_DISTANCE,
+      speed: this.speedOf(gait),
+      stopDistance: 0,
+    });
+    return true;
+  }
+
+  /** Where the child is standing, in the animal's own parent's metres. */
+  private childSpot(): { x: number; z: number } | undefined {
+    const dog = this.animalScaler;
+    const camera = this.renderer?.viewCamera;
+    if (!dog?.parent || !camera) return undefined;
+    camera.getWorldPosition(this.childPosition);
+    dog.parent.worldToLocal(this.childPosition);
+    return { x: this.childPosition.x, z: this.childPosition.z };
+  }
+
+  /**
+   * Moves the animal, every frame, for the commands no clip can answer.
+   *
+   * The animator keeps playing whatever pose is held underneath; this only
+   * ever touches position and heading.
+   */
+  private updateAnimalMotion(delta: number): void {
+    const motion = this.motion;
+    const dog = this.animalScaler;
+    if (!motion || !dog) return;
+    if (!motion.busy && !this.following) return;
+
+    // A child being followed is a moving target, and the goalposts move with
+    // them rather than the journey starting over — see `DogMotion.retarget`.
+    if (this.following) {
+      const spot = this.childSpot();
+      const here = motion.reading;
+      // Only once the child has actually walked off. A dog standing beside a
+      // child who is standing still would otherwise be handed a fresh journey
+      // sixty times a second, arriving on every one of them.
+      if (spot && Math.hypot(spot.x - here.x, spot.z - here.z) > COMFORTABLE_GAP + FOLLOW_SLACK) {
+        motion.retarget({
+          x: spot.x,
+          z: spot.z,
+          speed: this.speedOf('walk'),
+          stopDistance: COMFORTABLE_GAP,
+        });
+      }
+    }
+
+    const reading = motion.update(delta);
+    dog.position.set(reading.x, reading.lift, reading.z);
+    dog.rotation.y = reading.yaw;
+    // The shadow belongs to the stage, not to the animal, so it has to be told.
+    if (this.stage instanceof ARStage) this.stage.setAnimalOffset(reading.x, reading.z);
+
+    if (reading.finished) this.arrive();
+  }
+
+  /** The end of a journey: the second leg of a fetch, or a bark. */
+  private arrive(): void {
+    if (this.fetchLeg === 'out') {
+      const spot = this.childSpot();
+      if (spot && this.motion) {
+        this.fetchLeg = 'back';
+        // It has the ball, and says so before it sets off back.
+        this.bark();
+        this.motion.travelTo({
+          x: spot.x,
+          z: spot.z,
+          speed: this.speedOf('run'),
+          stopDistance: COMFORTABLE_GAP,
+        });
+        return;
+      }
+    }
+    this.fetchLeg = undefined;
+    if (!this.barkOnArrival) return;
+    this.barkOnArrival = false;
+    this.bark();
   }
 
   /** Starts a track, from inside the gesture that asked for it. */
@@ -1472,6 +1680,7 @@ export class Game implements Disposable {
 
     // 1. simulate
     this.stage.update(frame.delta);
+    this.updateAnimalMotion(frame.delta);
     // The guide billboards itself, so it needs the camera that is actually
     // looking — in a session that is the device's, not ours.
     this.intro?.update(frame.delta, this.renderer.viewCamera);

@@ -17,6 +17,7 @@ export enum CommandAction {
   Dance = 'DANCE',
   Eat = 'EAT',
   RollOver = 'ROLL_OVER',
+  ShakePaw = 'SHAKE_PAW',
   MoveTo = 'MOVE_TO',
   Scale = 'SCALE',
 }
