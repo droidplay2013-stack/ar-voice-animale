@@ -224,7 +224,47 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   setQuiet(quiet: boolean): void {
     if (this.quiet === quiet) return;
     this.quiet = quiet;
-    if (!quiet && this.restartWanted && this.wanted) {
+
+    // **A restart already armed must be disarmed, not just un-wanted.**
+    //
+    // The ordinary order of events is the engine ending a moment *before* the
+    // guide starts speaking — a silence ends the session, and the guide is
+    // usually speaking because of that silence. So by the time this is called
+    // there is already a timer counting down, and leaving it to fire lands the
+    // tone squarely on the line. That is the beeping heard over فوفو: not a
+    // session begun during the speech, but one begun just before it and timed
+    // to arrive in the middle.
+    if (quiet) {
+      if (this.restartTimer) {
+        this.clearRestart();
+        this.restartWanted = true;
+      }
+
+      // **And the session already running is ended, not left to end itself.**
+      //
+      // Left alone it hears the line, understands none of it — what the
+      // microphone picks up while the phone is talking is the phone, and the
+      // callers all discard it — and then ends on its own with `no-speech`
+      // somewhere in the middle of the sentence, which Android answers with
+      // the error tone. Nothing is lost by ending it early, because nothing
+      // was being kept.
+      //
+      // It costs one tone to open again when the line finishes, and that tone
+      // was going to be spent anyway: the session would have ended during the
+      // line and been restarted after it. The difference is only where it
+      // lands, and after the guide's voice it reads as "your turn".
+      if (this.running) {
+        this.restartWanted = true;
+        try {
+          this.engine?.abort();
+        } catch (error) {
+          this.logger.debug('could not end the session for the guide', error);
+        }
+      }
+      return;
+    }
+
+    if (this.restartWanted && this.wanted) {
       this.restartWanted = false;
       this.scheduleRestart();
     }
@@ -288,6 +328,15 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
 
   private begin(): void {
     if (!this.engine || !this.wanted || this.running) return;
+    // Checked here as well as at every call site, because this is the one
+    // place a session can actually open and the call sites are a quarter
+    // second of waiting away from it — long enough for the guide to have
+    // started talking since. Deferred rather than dropped: `setQuiet(false)`
+    // takes it the moment the line ends.
+    if (this.quiet) {
+      this.restartWanted = true;
+      return;
+    }
     try {
       this.engine.start();
     } catch (error) {
@@ -335,7 +384,11 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     // speaking loudly enough: the one code that would have said otherwise was
     // the one code nothing ever showed.
     if (code === 'no-speech' || code === 'aborted') {
-      this.emptyRounds += 1;
+      // Only a genuinely empty round counts against the budget. `aborted` is
+      // this class's own doing — `stop()`, and the guide taking the floor — and
+      // counting it would spend the budget on the guide's lines and leave the
+      // dog deaf after three of them.
+      if (code === 'no-speech') this.emptyRounds += 1;
       for (const handler of this.roundHandlers) handler(code);
       return;
     }

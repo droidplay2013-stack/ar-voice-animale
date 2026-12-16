@@ -175,6 +175,33 @@ where nobody is speaking, and it was the reported fault. The cost of three is
 that a child who thinks for longer than ten seconds has to tap; the cost of
 twenty was that everyone else listened to it.
 
+### Nothing chimes over the guide's own voice
+
+`setQuiet(true)` is called the moment the guide starts a line, and it does
+three things, because a tone can arrive over a line from three directions:
+
+1. **A restart already armed is disarmed.** This is the ordinary order of
+   events, not an edge case — a silence ends the session, a restart is armed,
+   and *then* the guide speaks, usually because of that very silence. Leaving
+   the timer to fire lands the tone squarely on the line.
+2. **The session still running is ended.** Left alone it would end by itself on
+   `no-speech` somewhere mid-sentence, and Android answers that with the error
+   tone. Nothing is lost by ending it early: what the microphone picks up while
+   the phone is talking is the phone, and every caller discards it anyway.
+3. **`begin()` checks the flag too**, because the call sites are a quarter
+   second of waiting away from it — ample time for a line to have started
+   since. Redundant with the other two by design: a tone over the guide is bad
+   enough to be worth guarding twice.
+
+Each is deferred, never dropped: `setQuiet(false)` takes the session the moment
+the line ends, so the one tone it costs lands *after* the guide's voice, where
+it reads as "your turn".
+
+`aborted` does not count against the silence budget. It is this class's own
+doing — `stop()`, and the guide taking the floor — and counting it would spend
+the budget on the guide's three-line introduction and leave the dog deaf before
+the child had been asked anything.
+
 ### Reading the symptom
 
 Every recognition session that ends without hearing anything plays Android's

@@ -50,7 +50,10 @@ class FakeEngine {
     this.end();
   }
 
+  /** Chrome reports the cancellation as an error of its own before ending. */
   abort(): void {
+    if (!this.running) return;
+    this.onerror?.({ error: 'aborted' });
     this.end();
   }
 
@@ -215,6 +218,93 @@ describe('WebSpeechRecognizer', () => {
     ears.setQuiet(false);
     settle();
     expect(engine?.starts).toBe(2);
+  });
+
+  it('ends the session it is holding when the guide takes the floor', () => {
+    const ears = makeRecognizer();
+    open(ears);
+    const engine = FakeEngine.last;
+    expect(engine?.running).toBe(true);
+
+    ears.setQuiet(true);
+
+    // Not left to end itself somewhere inside the sentence, where it would end
+    // on `no-speech` and Android would answer with the error tone. Nothing is
+    // lost: what the microphone picks up while the phone talks is the phone,
+    // and every caller discards it.
+    expect(engine?.running).toBe(false);
+    expect(engine?.starts).toBe(1);
+
+    // The tone it costs to open again lands after the line, which is where it
+    // means something.
+    ears.setQuiet(false);
+    settle();
+    expect(engine?.starts).toBe(2);
+    expect(ears.isListening).toBe(true);
+  });
+
+  it('does not spend the silence budget on the guide talking', () => {
+    const ears = makeRecognizer();
+    open(ears);
+    const engine = FakeEngine.last;
+
+    // Three lines in a row — a whole lesson step. Each ends the session, and
+    // if that counted as a round of hearing nothing the budget would be gone
+    // and the dog deaf before the child had been asked anything.
+    for (let line = 0; line < 3; line++) {
+      ears.setQuiet(true);
+      settle();
+      ears.setQuiet(false);
+      settle();
+    }
+
+    // And the budget is still there to be spent on actual silence afterwards,
+    // which is the point: the child has not been asked anything yet.
+    engine?.silentRound();
+    settle();
+    expect(ears.isListening).toBe(true);
+    expect(engine?.running).toBe(true);
+  });
+
+  it('disarms a restart that was already counting down when the guide spoke', () => {
+    const ears = makeRecognizer();
+    open(ears);
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(1);
+
+    // The ordinary order, and the one that produced the fault: the silence
+    // ends the session, a restart is armed, and *then* the guide begins to
+    // speak — usually because of that very silence. Un-wanting the restart is
+    // not enough; the timer is already running.
+    engine?.silentRound();
+    ears.setQuiet(true);
+
+    settle();
+    settle();
+    expect(engine?.starts).toBe(1);
+
+    // And it is not lost, only held: the child is about to be asked something.
+    ears.setQuiet(false);
+    settle();
+    expect(engine?.starts).toBe(2);
+  });
+
+  it('does not open the session it was waiting to open if the guide started talking', () => {
+    const ears = makeRecognizer();
+
+    // Opened in the gap between asking for the ears and the engine actually
+    // taking the device — a quarter second, which is ample time for a line to
+    // begin. The call site cannot see this coming, so the engine must.
+    ears.start();
+    ears.setQuiet(true);
+    settle();
+    settle();
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(0);
+
+    ears.setQuiet(false);
+    settle();
+    expect(engine?.starts).toBe(1);
   });
 
   it('takes the deferred session the moment the room is quiet again', () => {
