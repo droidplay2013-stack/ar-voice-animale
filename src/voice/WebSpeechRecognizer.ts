@@ -77,6 +77,27 @@ export interface WebSpeechOptions {
 const RESTART_DELAY_MS = 120;
 
 /**
+ * How long to wait for the other user of the microphone to let go, in ms.
+ *
+ * **The missing half of a handover that only ever worked one way.** `MicLevel`
+ * waits exactly this long before asking for the device, because the
+ * recogniser's `abort()` returns long before Android has actually freed it.
+ * The reverse was never true: the quiz releases the effects' microphone and
+ * starts recognition in the *same tick*, on the same phase change — and
+ * `track.stop()` returns just as early as `abort()` does.
+ *
+ * So on a phone the engine opened its session on a device that was still held,
+ * got silence for the whole utterance, and ended with `no-speech` — which is
+ * swallowed as ordinary, and which Android answers with a tone. A chime on
+ * every attempt and not one word recognised, while the clap and the whistle
+ * worked perfectly, because those are what had the microphone.
+ *
+ * Only the first session pays it. Restarts inside a listening run are not
+ * taking the device from anyone.
+ */
+const HANDOVER_MS = 250;
+
+/**
  * How many empty rounds before it stops trying.
  *
  * A quiet room ends every utterance with `no-speech`, which is ordinary and
@@ -96,6 +117,7 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   private readonly resultHandlers = new Set<(result: SpeechResult) => void>();
   private readonly errorHandlers = new Set<(error: SpeechError) => void>();
   private readonly stateHandlers = new Set<(listening: boolean) => void>();
+  private readonly roundHandlers = new Set<(code: string) => void>();
 
   /** What the caller asked for, which is not the same as what the engine is doing. */
   private wanted = false;
@@ -176,8 +198,10 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     if (this.disposed || !this.engine || this.wanted) return;
     this.wanted = true;
     this.emptyRounds = 0;
+    // Announced immediately, so the chip says "listening" for the quarter
+    // second below rather than lagging a beat behind the question.
     this.announceState();
-    this.begin();
+    this.scheduleRestart(HANDOVER_MS);
   }
 
   /**
@@ -227,12 +251,24 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     return { dispose: () => this.stateHandlers.delete(handler) };
   }
 
+  /**
+   * How each recognition session ended, including the ordinary ways.
+   *
+   * For diagnostics only — nothing the child sees may hang off this, because a
+   * quiet room fires it constantly and that is not a fault.
+   */
+  onRound(handler: (code: string) => void): Disposable {
+    this.roundHandlers.add(handler);
+    return { dispose: () => this.roundHandlers.delete(handler) };
+  }
+
   dispose(): void {
     this.disposed = true;
     this.stop();
     this.resultHandlers.clear();
     this.errorHandlers.clear();
     this.stateHandlers.clear();
+    this.roundHandlers.clear();
     if (this.engine) {
       this.engine.onresult = null;
       this.engine.onerror = null;
@@ -281,10 +317,17 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   }
 
   private handleError(code: string, message?: string): void {
-    // Ordinary, and not worth telling anyone about: a quiet room ends every
-    // utterance this way, and `aborted` is what `stop()` itself causes.
+    // Ordinary, and not worth telling the *child* about: a quiet room ends
+    // every utterance this way, and `aborted` is what `stop()` itself causes.
+    //
+    // Reported to the diagnostics all the same. Swallowing these silently is
+    // why a microphone that was never actually being handed over looked, from
+    // five rounds of testing on a real phone, exactly like a child who was not
+    // speaking loudly enough: the one code that would have said otherwise was
+    // the one code nothing ever showed.
     if (code === 'no-speech' || code === 'aborted') {
       this.emptyRounds += 1;
+      for (const handler of this.roundHandlers) handler(code);
       return;
     }
 
@@ -327,12 +370,12 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     this.scheduleRestart();
   }
 
-  private scheduleRestart(): void {
+  private scheduleRestart(delay = RESTART_DELAY_MS): void {
     if (this.restartTimer || !this.wanted) return;
     this.restartTimer = setTimeout(() => {
       this.restartTimer = undefined;
       this.begin();
-    }, RESTART_DELAY_MS);
+    }, delay);
   }
 
   private clearRestart(): void {

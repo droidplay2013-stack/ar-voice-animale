@@ -210,6 +210,22 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
     }),
   );
   resources.add(bus.on('voice:error', ({ code }) => note(`✕ ${code}`)));
+
+  // Counted rather than logged. A silent round ends roughly every second and a
+  // half, so six of them in the log above would push out every word the child
+  // actually said — which is the one thing worth reading there.
+  const rounds = document.createElement('div');
+  rounds.className = 'tuning__rounds';
+  rounds.textContent = 'جولات فارغة: 0';
+  body.appendChild(rounds);
+
+  let empty = 0;
+  resources.add(
+    bus.on('voice:round', ({ code }) => {
+      empty += 1;
+      rounds.textContent = `جولات فارغة: ${empty} · ${code}`;
+    }),
+  );
   resources.add(
     bus.on('voice:listening-changed', ({ listening }) =>
       note(listening ? '— يسمع' : '— توقّف'),

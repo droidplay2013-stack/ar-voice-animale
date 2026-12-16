@@ -102,6 +102,25 @@ describe('TuningPanel', () => {
     expect(slider.value).toBe('1');
   });
 
+  it('counts the rounds that ended hearing nothing, and keeps them out of the log', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    bus.emit('voice:partial', { transcript: 'اجلس', isFinal: true });
+    for (let round = 0; round < 8; round++) bus.emit('voice:round', { code: 'no-speech' });
+
+    // The count is the measurement: eight empty rounds while a child is
+    // speaking says the engine never got the device, and eight while the room
+    // is quiet says nothing at all is wrong.
+    const rounds = root.querySelector('.tuning__rounds');
+    expect(rounds?.textContent).toContain('8');
+    expect(rounds?.textContent).toContain('no-speech');
+
+    // And the one word the child did say is still readable, which it would not
+    // be if each round took a line.
+    expect(root.querySelector('.tuning__heard')?.textContent).toContain('اجلس');
+  });
+
   it('leaves nothing behind on dispose', () => {
     const { bus, root } = setup();
     const panel = mountTuningPanel(bus, root);

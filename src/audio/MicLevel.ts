@@ -161,6 +161,8 @@ export class MicLevel implements Disposable {
   private context: AudioContext | undefined;
   private stream: MediaStream | undefined;
   private analyser: AnalyserNode | undefined;
+  /** Held only so the graph can be taken apart again — see `release`. */
+  private source: MediaStreamAudioSourceNode | undefined;
   private samples = new Float32Array(0);
   private spectrum = new Float32Array(0);
   /** The same bins as power rather than decibels. Reused: this runs per frame. */
@@ -285,9 +287,20 @@ export class MicLevel implements Disposable {
       // of spectra and makes every judgement about *this* frame a judgement
       // about the one before it.
       analyser.smoothingTimeConstant = 0;
-      context.createMediaStreamSource(stream).connect(analyser);
+      // **Kept, because it has to be disconnected again.** This was written
+      // inline — `createMediaStreamSource(stream).connect(analyser)` — with
+      // nothing holding the node, so `release()` stopped the stream's tracks
+      // and left a live capture node wired into a *running* audio context. Two
+      // consequences, and the second is the one that was reported from the
+      // phone for weeks: every handover added another source and another
+      // analyser to a graph nothing ever tore down, and the input route stayed
+      // open, so the recogniser that was supposed to be taking the microphone
+      // over never actually got it.
+      const source = context.createMediaStreamSource(stream);
+      source.connect(analyser);
       await context.resume();
 
+      this.source = source;
       this.stream = stream;
       this.context = context;
       this.analyser = analyser;
@@ -315,6 +328,12 @@ export class MicLevel implements Disposable {
    * already granted, and the audio context is still running.
    */
   release(): void {
+    // The graph first, then the device. Stopping the tracks of a stream whose
+    // source node is still connected leaves the capture route open on Android,
+    // and the whole point of this method is to hand the device back.
+    this.source?.disconnect();
+    this.source = undefined;
+    this.analyser?.disconnect();
     this.analyser = undefined;
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     this.stream = undefined;

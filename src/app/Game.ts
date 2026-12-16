@@ -947,6 +947,14 @@ export class Game implements Disposable {
       return;
     }
 
+    // The rounds that end in silence, which `VoiceAnswering` never sees: the
+    // recogniser swallows `no-speech` to keep it off the screen, and that is
+    // right for the child and wrong for whoever is holding the phone trying to
+    // work out why it is deaf.
+    this.resources.add(
+      recognizer.onRound((code) => this.context.bus.emit('voice:round', { code })),
+    );
+
     const voice = new VoiceAnswering(this.context.logger, recognizer, {
       alphabet: letters,
       onAnswer: (letter) => this.context.bus.emit('quiz:answered', { letter }),
@@ -1254,6 +1262,9 @@ export class Game implements Disposable {
         if (!result.isFinal) return;
         this.obey(result.alternatives);
       }),
+    );
+    this.resources.add(
+      recognizer.onRound((code) => this.context.bus.emit('voice:round', { code })),
     );
     this.resources.add(
       recognizer.onStateChange((listening) =>

@@ -159,6 +159,16 @@ export interface GameEvents {
   'voice:partial': { transcript: string; isFinal: boolean };
   'voice:result': { transcript: string; confidence: number };
   'voice:error': { code: string; message: string };
+  /**
+   * A listening session that ended without hearing anything, with the code the
+   * engine gave for it. Not an error: `no-speech` on a quiet room is the normal
+   * end of a round. It is here because on a phone each of these costs a tone,
+   * and because a round that ends this way *while the child is speaking* is the
+   * one symptom that distinguishes a microphone the engine never really got
+   * from words it got and refused — and nothing else on the screen tells them
+   * apart.
+   */
+  'voice:round': { code: string };
   /** Whether answering out loud is on offer at all, so the HUD can say so. */
   'voice:availability': { available: boolean };
   /** The child is blowing at the phone: 0 to 1, continuous. */

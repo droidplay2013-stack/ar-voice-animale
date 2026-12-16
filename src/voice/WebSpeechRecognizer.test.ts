@@ -68,6 +68,7 @@ class FakeEngine {
 }
 
 const RESTART_DELAY_MS = 120;
+const HANDOVER_MS = 250;
 const EMPTY_ROUNDS_BEFORE_GIVING_UP = 20;
 
 function makeRecognizer(): WebSpeechRecognizer {
@@ -76,9 +77,18 @@ function makeRecognizer(): WebSpeechRecognizer {
   });
 }
 
-/** Lets every pending restart run. */
+/** Lets every pending restart run, and the opening handover with it. */
 function settle(): void {
-  vi.advanceTimersByTime(RESTART_DELAY_MS * 2);
+  vi.advanceTimersByTime(HANDOVER_MS + RESTART_DELAY_MS);
+}
+
+/**
+ * Starts listening and waits out the handover. Most tests below are about what
+ * happens once the ears are open, not about the quarter second before that.
+ */
+function open(ears: WebSpeechRecognizer): void {
+  ears.start();
+  settle();
 }
 
 describe('WebSpeechRecognizer', () => {
@@ -93,9 +103,45 @@ describe('WebSpeechRecognizer', () => {
     delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
-  it('costs one listening tone per silent round, which is why it is opened late', () => {
+  it('waits for the other holder of the microphone to let go before taking it', () => {
     const ears = makeRecognizer();
     ears.start();
+    const engine = FakeEngine.last;
+
+    // **Nothing yet.** The quiz releases the effects' microphone and starts
+    // recognition on the same phase change, in the same tick, and `track.stop()`
+    // returns just as early as `abort()` does. A session opened inside that
+    // window gets a device Android has not finished handing over: it reads
+    // silence for its whole life and ends in `no-speech` — a tone for every
+    // attempt and not one word heard, which is exactly what came back from the
+    // phone.
+    vi.advanceTimersByTime(HANDOVER_MS - 20);
+    expect(engine?.starts).toBe(0);
+    // The game is told at once all the same, so the chip on the screen does not
+    // lag a quarter second behind the question.
+    expect(ears.isListening).toBe(true);
+
+    vi.advanceTimersByTime(40);
+    expect(engine?.starts).toBe(1);
+  });
+
+  it('pays the handover once, not again between a child\'s two sentences', () => {
+    const ears = makeRecognizer();
+    open(ears);
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(1);
+
+    // A restart inside a listening run takes the device from nobody, so it
+    // costs the short delay instead. A child speaking in that gap is not heard,
+    // and they have no way of knowing there is a gap — so it stays short.
+    engine?.silentRound();
+    vi.advanceTimersByTime(RESTART_DELAY_MS + 10);
+    expect(engine?.starts).toBe(2);
+  });
+
+  it('costs one listening tone per silent round, which is why it is opened late', () => {
+    const ears = makeRecognizer();
+    open(ears);
     const engine = FakeEngine.last;
     expect(engine).toBeDefined();
     expect(engine?.starts).toBe(1);
@@ -116,7 +162,7 @@ describe('WebSpeechRecognizer', () => {
     const ears = makeRecognizer();
     const stateChanges: boolean[] = [];
     ears.onStateChange((listening) => stateChanges.push(listening));
-    ears.start();
+    open(ears);
     const engine = FakeEngine.last;
 
     for (let round = 0; round < EMPTY_ROUNDS_BEFORE_GIVING_UP; round++) {
@@ -134,7 +180,7 @@ describe('WebSpeechRecognizer', () => {
 
   it('can be opened again after it has given up, which is the only way back', () => {
     const ears = makeRecognizer();
-    ears.start();
+    open(ears);
     const engine = FakeEngine.last;
     for (let round = 0; round < EMPTY_ROUNDS_BEFORE_GIVING_UP; round++) {
       engine?.silentRound();
@@ -144,14 +190,14 @@ describe('WebSpeechRecognizer', () => {
 
     // `ui:listen-again` is exactly this call. Without it the dog is deaf for
     // the rest of the session and nothing on the screen can change that.
-    ears.start();
+    open(ears);
     expect(engine?.starts).toBe(EMPTY_ROUNDS_BEFORE_GIVING_UP + 1);
     expect(ears.isListening).toBe(true);
   });
 
   it('does not take a new session while the phone is talking', () => {
     const ears = makeRecognizer();
-    ears.start();
+    open(ears);
     const engine = FakeEngine.last;
     expect(engine?.starts).toBe(1);
 
@@ -172,7 +218,7 @@ describe('WebSpeechRecognizer', () => {
 
   it('takes the deferred session the moment the room is quiet again', () => {
     const ears = makeRecognizer();
-    ears.start();
+    open(ears);
     const engine = FakeEngine.last;
 
     // Quiet asked for *while* a session is running, which is the ordinary

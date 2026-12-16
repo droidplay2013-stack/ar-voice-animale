@@ -125,6 +125,46 @@ dog actually is — that means a `PannerNode` (or three's `PositionalAudio`) fed
 the animal's world position, and it is what makes the hide-and-seek mode
 possible. The interface does not change when that lands.
 
+## One microphone, two users
+
+Android will not let `SpeechRecognition` and `getUserMedia` hold the microphone
+at the same time. It does not say so: the second caller gets a stream that
+reads silence, which looks like a bug anywhere but here. So the quiz's two
+listeners take turns, and the turn is the quiz phase — recognition while a
+question stands, the shout and clap effects once it is answered.
+
+**Both directions of the handover wait, and that is the whole of it.** The
+phase fans out in a fixed order (`VoiceAnswering.setPhase` first, then the
+`guide:phase` event), so whichever way the device is moving, one side is told
+to take it in the same tick the other is told to let go — and `track.stop()`
+and `abort()` both return long before Android has finished. The wait makes the
+order stop mattering:
+
+| Taking the device | Waits | Where |
+| --- | --- | --- |
+| The effects, from recognition | 250 ms | `MicLevel.open()` |
+| Recognition, from the effects | 250 ms (`HANDOVER_MS`) | `WebSpeechRecognizer.start()` |
+
+A restart *within* a listening run does not wait that long — it takes the
+device from nobody — so it costs `RESTART_DELAY_MS` (120 ms) instead. A child
+who speaks inside that gap is not heard and has no way of knowing there is a
+gap, which is why it stays short.
+
+Releasing is not just stopping tracks. `MicLevel.release()` disconnects the
+capture node from the analyser before it stops them; left connected to a
+running `AudioContext`, the input route can stay open and the next caller gets
+the silent stream again.
+
+### Reading the symptom
+
+Every recognition session that ends without hearing anything plays Android's
+error tone, and `no-speech` on a quiet room is the ordinary end of a round — so
+a device the engine never really got sounds like a chime on every attempt and
+nothing understood. That is indistinguishable from the engine mishearing until
+you count: the dev panel shows `جولات فارغة`, fed by `voice:round`. Climbing
+while a child speaks means the audio never arrived; flat means the words did,
+and the matcher is the thing to look at.
+
 ## Music pipeline
 
 ```

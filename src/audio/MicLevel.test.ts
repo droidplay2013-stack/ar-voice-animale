@@ -17,6 +17,7 @@ function installMicrophone(): {
   tick: () => void;
   sound: (kind: 'voice' | 'wind' | 'snap' | 'whistle') => void;
   contexts: () => number;
+  connected: () => number;
 } {
   let amplitude = 0;
   let stopped = 0;
@@ -30,9 +31,19 @@ function installMicrophone(): {
   // Which spectrum to hand back: a voice is peaky and mid, wind is flat and low.
   let shape: 'voice' | 'wind' | 'snap' | 'whistle' = 'voice';
 
+  // How many nodes are still wired into the context. The real fault this
+  // counts was invisible for weeks: a capture node created inline, never held
+  // and never disconnected, left in a *running* context by a method whose
+  // whole job is handing the microphone back.
+  let connected = 0;
+
   const analyser = {
     fftSize: 1024,
     frequencyBinCount: 512,
+    disconnect() {
+      // A no-op for the count: the analyser is a leaf, with no outputs of its
+      // own, so what matters is whether the *source* was unwired from it.
+    },
     getFloatTimeDomainData(target: Float32Array) {
       // A square wave at the requested amplitude: the RMS of it *is* the
       // amplitude, which keeps the test's arithmetic readable.
@@ -73,7 +84,14 @@ function installMicrophone(): {
       return analyser;
     }
     createMediaStreamSource() {
-      return { connect: () => {} };
+      return {
+        connect: () => {
+          connected += 1;
+        },
+        disconnect: () => {
+          connected -= 1;
+        },
+      };
     }
     resume() {
       return Promise.resolve();
@@ -95,6 +113,7 @@ function installMicrophone(): {
     feed: (value: number) => (amplitude = value),
     stopped: () => stopped,
     contexts: () => built,
+    connected: () => connected,
     tick: () => (clock += 1000 / 60),
     sound: (kind: 'voice' | 'wind' | 'snap' | 'whistle') => (shape = kind),
   };
@@ -589,6 +608,41 @@ describe('MicLevel', () => {
 
     expect(await snapped(1)).toBe(true);
     expect(await snapped(0.1)).toBe(true);
+  });
+
+  it('takes the capture node out of the graph when it hands the device back', async () => {
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+    expect(rig.connected()).toBe(1);
+
+    mic.release();
+
+    // **The bug this exists for.** The tracks were stopped and the node was
+    // left connected to a running context, so the input route never actually
+    // closed — and the recogniser that `release` exists to make way for went on
+    // getting nothing. From the phone it looked like a microphone that heard
+    // claps perfectly and never heard a word, with a tone on every attempt.
+    expect(rig.connected()).toBe(0);
+    expect(rig.stopped()).toBe(1);
+    mic.dispose();
+  });
+
+  it('does not pile up capture nodes across a quiz full of questions', async () => {
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+
+    // Ten questions' worth of handovers. The graph has to end where it began.
+    for (let question = 0; question < 10; question++) {
+      await mic.start();
+      mic.release();
+    }
+
+    expect(rig.connected()).toBe(0);
+    expect(rig.stopped()).toBe(10);
+    // One context for the whole session, as the comment in `open` promises.
+    expect(rig.contexts()).toBe(1);
+    mic.dispose();
   });
 
   it('lets the microphone go when it is stopped', async () => {
