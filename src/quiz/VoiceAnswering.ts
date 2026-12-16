@@ -123,6 +123,19 @@ export class VoiceAnswering implements Disposable {
     this.sync();
   }
 
+  /**
+   * Opens the ears again after they have gone quiet, if the question they
+   * would answer is still standing.
+   *
+   * The child's tap on the chip. The ears now sleep after about ten seconds of
+   * hearing nothing, because every session they open costs a tone that the
+   * page cannot mute — so a child who is still thinking needs this, and it is
+   * the only way back that does not cost a tone to offer.
+   */
+  listenAgain(): void {
+    this.sync();
+  }
+
   setChoices(choices: readonly string[]): void {
     this.choices = choices;
     this.sync();

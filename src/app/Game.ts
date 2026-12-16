@@ -972,6 +972,10 @@ export class Game implements Disposable {
       },
     });
     this.voice = voice;
+    // The chip's tap. A question can stand for longer than the ears stay open
+    // — they let go after about ten seconds of silence now, so as not to chime
+    // at a child who is thinking — and this is the way back to it.
+    this.resources.add(this.context.bus.on('ui:listen-again', () => voice.listenAgain()));
     this.resources.addFn(() => {
       voice.dispose();
       recognizer.dispose();

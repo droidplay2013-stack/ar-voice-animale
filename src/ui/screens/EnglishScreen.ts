@@ -48,22 +48,43 @@ export class EnglishScreen implements Screen {
       }),
     );
 
-    // Says when the game is listening, and nothing else. Not a button: the
-    // microphone opens by itself while the question stands and closes the
-    // moment the guide speaks, so a control would only ever be out of step
-    // with what is actually happening.
-    const mic = el('p', { className: 'mic' }, [
-      el('span', { className: 'mic__dot' }),
-      el('span', { className: 'mic__text', text: 'قل الحرف بصوتك' }),
-    ]);
+    // Says when the game is listening — and, once it has stopped, takes a tap
+    // to start it again.
+    //
+    // It was deliberately not a button, on the reasoning that the microphone
+    // opens and closes by itself around each question and a control could only
+    // ever be out of step with it. That held while the ears stayed open for a
+    // whole question. They no longer do: Android charges a tone for every
+    // session and the page cannot mute it, so an ear that hears nothing sleeps
+    // after about ten seconds instead of chiming on. A child still thinking
+    // about the letter needs a way back, and a tap is the only one that costs
+    // nothing to offer.
+    const mic = el(
+      'button',
+      {
+        className: 'mic mic--button',
+        attrs: { type: 'button', 'aria-label': 'أجب بصوتك' },
+      },
+      [
+        el('span', { className: 'mic__dot' }),
+        el('span', { className: 'mic__text', text: 'قل الحرف بصوتك' }),
+      ],
+    );
     const micText = mic.querySelector('.mic__text') as HTMLElement;
+    const askAgain = (): void => context.bus.emit('ui:listen-again', {});
+    mic.addEventListener('click', askAgain);
+    this.resources.addFn(() => mic.removeEventListener('click', askAgain));
     this.resources.add(
       context.bus.on('voice:listening-changed', ({ listening }) => {
-        mic.classList.toggle('mic--visible', listening);
-        if (listening) {
-          micText.textContent = 'قل الحرف بصوتك';
-          mic.classList.remove('mic--heard');
-        }
+        // Kept on screen once it has appeared, asleep rather than gone. A chip
+        // that vanishes takes the way back with it, and nothing tells the child
+        // that tapping where it used to be would help.
+        mic.classList.add('mic--visible');
+        mic.classList.toggle('mic--asleep', !listening);
+        micText.textContent = listening
+          ? 'قل الحرف بصوتك'
+          : 'اضغط لتجيب بصوتك 👆';
+        if (listening) mic.classList.remove('mic--heard');
       }),
     );
     this.resources.add(

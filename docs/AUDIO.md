@@ -155,6 +155,26 @@ capture node from the analyser before it stops them; left connected to a
 running `AudioContext`, the input route can stay open and the next caller gets
 the silent stream again.
 
+### The tone cannot be turned off, so it is rationed
+
+Android plays its listening tone on every recognition session and the page has
+no say in it: it belongs to the system's speech service, not to Chrome, and
+there is no Web Speech option for it. Desktop Chrome plays none, which is why
+the laptop is quiet and the phone is not — the same code, a different platform.
+
+So the only lever is **how many sessions there are**, and the rule the code
+follows is that *a tone never arrives in silence*. The ears open when the guide
+finishes a line, when a new question is asked, or when the child taps the chip —
+each a moment the child just caused or just heard, where a tone reads as "your
+turn" rather than as noise. A session that hears nothing is retried
+`EMPTY_ROUNDS_BEFORE_GIVING_UP` times (3, about ten seconds) and then the ears
+sleep, leaving the chip asking for a tap.
+
+That number was twenty. Twenty is a minute and a half of chiming into a room
+where nobody is speaking, and it was the reported fault. The cost of three is
+that a child who thinks for longer than ten seconds has to tap; the cost of
+twenty was that everyone else listened to it.
+
 ### Reading the symptom
 
 Every recognition session that ends without hearing anything plays Android's

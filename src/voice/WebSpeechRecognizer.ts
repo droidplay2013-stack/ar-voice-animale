@@ -100,12 +100,21 @@ const HANDOVER_MS = 250;
 /**
  * How many empty rounds before it stops trying.
  *
- * A quiet room ends every utterance with `no-speech`, which is ordinary and
- * must not stop the game. But a *broken* microphone looks exactly the same from
- * here, and restarting for ever in that case costs battery and achieves
- * nothing. Twenty rounds is well over a minute of genuine silence.
+ * **This number is how many tones a child hears for saying nothing**, and that
+ * is the only consideration. Android plays one on every session, the page
+ * cannot mute it, and a quiet room ends every session with `no-speech` — so an
+ * ear that keeps reopening chimes at a child who has walked away, for as long
+ * as the mode is open. It was twenty, which is a minute and a half of chiming
+ * into an empty room, and it was the reported fault.
+ *
+ * Three is roughly ten seconds of listening: long enough for a child to gather
+ * themselves after being asked something, short enough that the chiming stops
+ * before it becomes the loudest thing in the room. After that the ears sleep
+ * and the chip invites a tap, and the three ways back — the guide speaking
+ * again, the next question, a tap — are all moments where a tone *means*
+ * something, because the child just did or heard something.
  */
-const EMPTY_ROUNDS_BEFORE_GIVING_UP = 20;
+const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 
 export class WebSpeechRecognizer implements SpeechRecognizer {
   readonly locale: string;

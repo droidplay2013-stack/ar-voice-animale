@@ -132,6 +132,33 @@ describe('answering out loud', () => {
     expect(mic.isListening).toBe(true);
   });
 
+  it('opens the ears again on a tap, while the question is still standing', () => {
+    const { mic, voice, ask } = makeVoice();
+    ask();
+    expect(mic.isListening).toBe(true);
+
+    // The engine letting go after a silence it charged three tones for. The
+    // question has not gone anywhere: the child is still looking at it.
+    mic.stop();
+    expect(mic.isListening).toBe(false);
+
+    voice.listenAgain();
+    expect(mic.isListening).toBe(true);
+  });
+
+  it('does not open the ears on a tap once the question has been answered', () => {
+    const { mic, voice, ask } = makeVoice();
+    ask();
+    mic.say('جيم');
+    voice.setPhase('correct');
+    expect(mic.isListening).toBe(false);
+
+    // A stray tap during the praise. Listening here would cost a tone for a
+    // question nobody is being asked, and hear the guide name the letter.
+    voice.listenAgain();
+    expect(mic.isListening).toBe(false);
+  });
+
   it('ignores what it hears while the guide is talking', () => {
     const { mic, voice, answers, confused, ask } = makeVoice();
     ask();

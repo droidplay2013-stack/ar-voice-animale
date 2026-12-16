@@ -69,7 +69,7 @@ class FakeEngine {
 
 const RESTART_DELAY_MS = 120;
 const HANDOVER_MS = 250;
-const EMPTY_ROUNDS_BEFORE_GIVING_UP = 20;
+const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 
 function makeRecognizer(): WebSpeechRecognizer {
   return new WebSpeechRecognizer(Logger.create(LogLevel.Silent, new MemorySink()), {
@@ -139,23 +139,24 @@ describe('WebSpeechRecognizer', () => {
     expect(engine?.starts).toBe(2);
   });
 
-  it('costs one listening tone per silent round, which is why it is opened late', () => {
+  it('stops chiming at a child who is saying nothing, however long they say it', () => {
     const ears = makeRecognizer();
     open(ears);
     const engine = FakeEngine.last;
     expect(engine).toBeDefined();
     expect(engine?.starts).toBe(1);
 
-    // Three rounds of a quiet room: three more tones on the phone. Nothing
-    // here can be made cheaper — the system plays the tone, not this code —
-    // which is the whole argument for not starting until the child has been
-    // asked to speak.
-    for (let round = 0; round < 3; round++) {
+    // Two minutes of an empty room. Nothing here can make a single tone
+    // cheaper — the system plays it, not this code — so the only lever is how
+    // many there are, and this is the whole of the answer to «الطنطنة
+    // مزعجة»: the ears go quiet on their own instead of chiming on.
+    for (let round = 0; round < 60; round++) {
       engine?.silentRound();
       settle();
     }
-    expect(engine?.starts).toBe(4);
-    expect(ears.isListening).toBe(true);
+
+    expect(engine?.starts).toBeLessThanOrEqual(4);
+    expect(ears.isListening).toBe(false);
   });
 
   it('lets the microphone go after a long enough silence', () => {
@@ -170,9 +171,9 @@ describe('WebSpeechRecognizer', () => {
       settle();
     }
 
-    // The last round is not restarted: a broken microphone is indistinguishable
-    // from a quiet room from in here, and restarting for ever would chime for
-    // ever and flatten the battery.
+    // The last round is not restarted. This is the cap on how many tones a
+    // child hears for saying nothing, and the reason it is a small number: the
+    // page cannot mute Android's tone, so the only quiet ear is a closed one.
     expect(engine?.starts).toBe(EMPTY_ROUNDS_BEFORE_GIVING_UP);
     expect(ears.isListening).toBe(false);
     expect(stateChanges).toEqual([true, false]);
