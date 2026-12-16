@@ -20,7 +20,7 @@
  * they never said, which is the one thing that stops them answering out loud.
  */
 
-import { normalizeSpoken, spokenWords } from '@/voice/spokenText';
+import { normalizeSpoken, phoneticFold, spokenWords } from '@/voice/spokenText';
 
 /** The little a matcher needs to know about one letter. */
 export interface HearableLetter {
@@ -43,10 +43,10 @@ const FLOOR = 40;
  * own, and the name with its final hamza dropped — «با» for «باء», which is
  * both how a child says it and what an engine usually writes down.
  */
-function namesFor(entry: HearableLetter): readonly string[] {
+function namesFor(entry: HearableLetter, fold: (word: string) => string): readonly string[] {
   const names = new Set<string>();
   const add = (value: string): void => {
-    const word = normalizeSpoken(value);
+    const word = fold(normalizeSpoken(value));
     if (word) names.add(word);
   };
 
@@ -96,7 +96,7 @@ function distanceWithin(a: string, b: string, limit: number): number {
  * that had to be corrected. A single letter is only ever matched exactly —
  * «ج» is one character, and one character away from it is a different letter.
  */
-function score(heard: string, name: string): number {
+function score(heard: string, name: string, loose: boolean): number {
   if (heard === name) return 100;
   if (name.length <= 1 || heard.length <= 1) return 0;
 
@@ -112,6 +112,19 @@ function score(heard: string, name: string): number {
   // Containment needs a name long enough to be unmistakable. At two
   // characters it is not: «با» sits inside «تعبان», and a child saying «انا
   // تعبان» to their mother was being marked as answering «باء».
+  //
+  // And it is withheld from the phonetic pass, along with the correction
+  // below. Generosity does not add, it multiplies: «بدي مي» — a child asking
+  // their mother for water — runs together into «بديمي», which once folded
+  // *contains* the folded «جيم», and «كيف حالك» is one further edit from the
+  // folded «قاف». Both were answering the quiz.
+  //
+  // **The fold replaces the edit allowance rather than joining it.** It is
+  // already a substitution's worth of forgiveness, spent where it is known to
+  // be needed — on the consonant the engine confuses — and that is the whole
+  // of what the second pass gets. It costs nothing: every misrecognition it
+  // is there to catch lands exactly on the name once folded, not near it.
+  if (!loose) return 0;
   if (name.length >= 3 && heard.includes(name)) return 70;
 
   const allowed = name.length >= 4 ? 2 : 1;
@@ -154,10 +167,34 @@ export function hearLetter(
   choices: readonly string[],
   alphabet: readonly HearableLetter[],
 ): string | undefined {
-  const words = [...spokenWords(transcript)];
+  // **Strictly first, phonetically only if that found nothing.**
+  //
+  // What makes the second pass safe is not the order but the fall-through.
+  // Folding only ever *merges* names — «دال» onto «ذال», «قاف» onto «كاف» — so
+  // wherever the strict pass has an exact hit the phonetic pass has that hit
+  // and its pair's as well, which is a tie, and a tie is not an answer. The
+  // two passes therefore cannot disagree about a letter: the second can only
+  // add one where the first found none.
+  //
+  // The order is kept anyway, because it says which pass is the authority and
+  // costs a few microseconds on the utterances that never needed the fold.
+  return (
+    pick(transcript, choices, alphabet, (word) => word, true) ??
+    pick(transcript, choices, alphabet, phoneticFold, false)
+  );
+}
+
+function pick(
+  transcript: string,
+  choices: readonly string[],
+  alphabet: readonly HearableLetter[],
+  fold: (word: string) => string,
+  loose: boolean,
+): string | undefined {
+  const words = [...spokenWords(transcript)].map(fold);
   // The whole phrase with its spaces closed up, because an engine that is
   // unsure of a short word splits it: «جي م» for «جيم».
-  const joined = normalizeSpoken(transcript).replace(/ /g, '');
+  const joined = fold(normalizeSpoken(transcript).replace(/ /g, ''));
   // Counted before the joined form is added, so it is the number of words the
   // child actually said.
   const spoken = words.length;
@@ -172,14 +209,14 @@ export function hearLetter(
     if (!entry) continue;
 
     let mine = 0;
-    for (const name of namesFor(entry)) {
+    for (const name of namesFor(entry, fold)) {
       // A name of one character is only looked for in a **short** utterance.
       // «a» is the commonest word in English and «I» is a pronoun, so a bare
       // letter found anywhere in a sentence collides constantly: "it is a B"
       // named A and B equally well and was thrown away as ambiguous. A child
       // answering says the letter, at most with one word beside it.
       if (name.length <= 1 && spoken > 2) continue;
-      for (const word of words) mine = Math.max(mine, score(word, name));
+      for (const word of words) mine = Math.max(mine, score(word, name, loose));
     }
     if (mine === 0) continue;
 

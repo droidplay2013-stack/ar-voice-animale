@@ -47,6 +47,59 @@ export function normalizeSpoken(text: string): string {
 }
 
 /**
+ * Consonants an Arabic speech engine swaps for one another.
+ *
+ * `normalizeSpoken` throws away what *nobody said* — vowel marks, hamza
+ * shapes, punctuation. This throws away what the **engine** could not tell
+ * apart, which is a different and much more dangerous kind of loss, and it is
+ * why it lives in a second pass rather than in the normaliser.
+ *
+ * Every group here is one place of articulation heard twice: the emphatic
+ * pairs a microphone on a phone cannot separate (ت/ط, د/ض, س/ص), the sounds
+ * that merge in ordinary speech across the Arab world (ذ/ظ/ز, and ج, which is
+ * /ʒ/ in the Levant and lands on ز as often as not), the two throat
+ * consonants a child of four cannot yet keep apart from ه, and ق/ك.
+ *
+ * **What it costs.** Letter names inside one group collapse onto each other:
+ * «دال» and «ذال» become the same word, as do «سين» and «شين», «قاف» and
+ * «كاف», «عين» and «غين». That is affordable only because of what the
+ * caller does with a tie: two letters named equally well is not an answer, so
+ * the worst this can do where both are on offer is refuse — which is what the
+ * stricter comparison was already doing. Where only one of a pair is among the
+ * four, it is the difference between an answer and «لم أسمعك جيداً».
+ */
+const CONFUSABLE: readonly (readonly string[])[] = [
+  ['ت', 'ث', 'ط'],
+  ['د', 'ذ', 'ض', 'ظ', 'ز', 'ج'],
+  ['س', 'ص', 'ش'],
+  ['ح', 'خ', 'ه'],
+  ['ق', 'ك'],
+  ['ع', 'غ'],
+];
+
+/** Each confusable consonant to the one that stands for its whole group. */
+const FOLDED = new Map<string, string>(
+  CONFUSABLE.flatMap((group) => group.map((letter) => [letter, group[0] as string])),
+);
+
+/**
+ * A word reduced to the sounds the engine can actually be trusted on.
+ *
+ * Applied to **both** sides of a comparison, and only after the strict pass has
+ * found nothing. Long vowels are deliberately left alone: folding ا, و and ي
+ * together turns «واو» into a single repeated character, and a one-character
+ * name matches nothing — or everything.
+ */
+export function phoneticFold(word: string): string {
+  let folded = '';
+  for (const character of word) folded += FOLDED.get(character) ?? character;
+  // Folding can create a double that was not there: «زاي» and «دال» both
+  // open with the same sound once folded, and the comparison should not be
+  // thrown by a repeat the fold itself invented.
+  return folded.replace(/(.)\1+/gu, '$1');
+}
+
+/**
  * The words in a heard phrase, normalised, with the definite article stripped.
  *
  * Children answer in whole sentences — «هذا حرف الجيم» — and the engine passes

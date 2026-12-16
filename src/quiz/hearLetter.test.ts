@@ -85,6 +85,60 @@ describe('hearLetter', () => {
 });
 
 
+describe('the sounds the engine cannot tell apart', () => {
+  // The engine's commonest error is not a word it invents — it is one
+  // consonant heard for its neighbour, and the strict comparison refuses every
+  // one of them on purpose: a corrected word has to agree on its first sound,
+  // and here it is precisely the first sound that is wrong. These are the
+  // answers the child gave correctly and the game threw away.
+
+  it('hears قاف when the engine wrote كاف', () => {
+    expect(hearLetter('كاف', ['ق', 'ب', 'م', 'ن'], ALPHABET)).toBe('ق');
+  });
+
+  it('hears سين when the engine wrote شين', () => {
+    expect(hearLetter('شين', ['س', 'ب', 'م', 'و'], ALPHABET)).toBe('س');
+  });
+
+  it('hears دال through a ذ, and تاء through a ط', () => {
+    expect(hearLetter('ذال', ['د', 'س', 'ك', 'ي'], ALPHABET)).toBe('د');
+    expect(hearLetter('طاء', ['ت', 'م', 'ر', 'و'], ALPHABET)).toBe('ت');
+  });
+
+  it('hears جيم said the Levantine way and written with a ز', () => {
+    expect(hearLetter('زيم', ['ج', 'ل', 'ن', 'و'], ALPHABET)).toBe('ج');
+  });
+
+  it('still prefers the letter actually said when both of a pair are on offer', () => {
+    // The guarantee that makes the rest of this safe. Folding ش onto س makes
+    // their names one word, so on this question the phonetic pass names both
+    // equally well — and a tie is not an answer, so it stands aside and the
+    // strict pass, which can still tell them apart, settles it. A child who
+    // named either clearly is still told so.
+    const pair = ['س', 'ش', 'م', 'ن'];
+    expect(hearLetter('شين', pair, ALPHABET)).toBe('ش');
+    expect(hearLetter('سين', pair, ALPHABET)).toBe('س');
+    expect(hearLetter('قاف', ['ق', 'ك', 'م', 'ن'], ALPHABET)).toBe('ق');
+    expect(hearLetter('كاف', ['ق', 'ك', 'م', 'ن'], ALPHABET)).toBe('ك');
+  });
+
+  it('refuses rather than choosing between two letters it can no longer separate', () => {
+    // A misheard first sound on a question that offers both of the pair is
+    // genuinely ambiguous, and saying so is the right answer. Guessing here
+    // would mark a child wrong for a letter they named correctly.
+    expect(hearLetter('سيم', ['س', 'ش', 'م', 'ن'], ALPHABET)).not.toBe('ش');
+  });
+
+  it('does not turn ordinary words into letters now that it listens for sounds', () => {
+    // The fold is generosity, and generosity is what makes a matcher start
+    // answering for children who are talking to their mother. Each of these is
+    // a sentence a child says in the room, one fold away from a letter name.
+    for (const said of ['بدي مي', 'شكرا', 'خلصنا', 'ماما تعالي', 'كيف حالك']) {
+      expect(hearLetter(said, CHOICES, ALPHABET), `"${said}" became a letter`).toBeUndefined();
+    }
+  });
+});
+
 describe('how forgiving it is', () => {
   it('takes a name the engine got one letter wrong in', () => {
     // What an engine actually returns for a child's «جيم» in a noisy room.
