@@ -36,6 +36,15 @@ export interface GuideLineBank {
    * language from it.
    */
   readonly masculineShapeReplies: readonly string[];
+  /**
+   * What the genie says to a request it heard but cannot draw.
+   *
+   * It needs its own line, and it must not be «لم أسمعك». A child who asked
+   * for a horse was heard perfectly; the table simply has no horse in it, and
+   * telling them to say it again sends them round the same loop until they
+   * stop asking. This says the truth and points at what is on the buttons.
+   */
+  readonly cannotDraw: readonly string[];
 }
 
 /**
@@ -83,5 +92,10 @@ export const GUIDE_LINES: GuideLineBank = Object.freeze({
     'يا له من اختيار! هذا {name}.',
     '{name}؟ أحبه! شاهد الغبار.',
     'حسناً… {name} قادم!',
+  ],
+
+  cannotDraw: [
+    'سمعتُك! لكنّي لا أعرف رسم هذا بعد… اختر من الأسفل.',
+    'آه، هذه لا أعرفها! جرّب واحدة من هذه.',
   ],
 });

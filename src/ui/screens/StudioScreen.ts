@@ -53,6 +53,63 @@ export class StudioScreen implements Screen {
     const coach = createArCoach(context, 'table');
     this.resources.add(coach);
 
+    // **Says that asking out loud is possible at all.**
+    //
+    // The three buttons are the whole of what the mode looked like it offered.
+    // The catalogue holds forty, and the other thirty-seven can only be
+    // reached by asking — so a child who does not know they may ask is using a
+    // tenth of the mode. A tap reopens the ears after a long silence, as in
+    // the quiz: the microphone lets go after about ten seconds rather than
+    // chiming at a child who is thinking.
+    const mic = el(
+      'button',
+      {
+        className: 'mic mic--button',
+        attrs: { type: 'button', 'aria-label': 'اطلب ما يرسمه' },
+      },
+      [
+        el('span', { className: 'mic__dot' }),
+        el('span', { className: 'mic__text', text: 'قل: ارسم لي قطة' }),
+      ],
+    );
+    const micText = mic.querySelector('.mic__text') as HTMLElement;
+    const askAgain = (): void => context.bus.emit('ui:listen-again', {});
+    mic.addEventListener('click', askAgain);
+    this.resources.addFn(() => mic.removeEventListener('click', askAgain));
+    this.resources.add(
+      context.bus.on('voice:listening-changed', ({ listening }) => {
+        mic.classList.add('mic--visible');
+        mic.classList.toggle('mic--asleep', !listening);
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:availability', ({ available }) => {
+        // Nothing is said about a device that cannot hear: the buttons were
+        // always a way to choose, and a notice about a missing microphone is a
+        // problem invented for the child.
+        if (!available) mic.classList.remove('mic--visible');
+      }),
+    );
+    // What it heard, written down — the same diagnostic the quiz carries, and
+    // needed here for the same reason: a request that changes nothing could be
+    // a deaf microphone, a misheard word, or a word heard correctly that the
+    // catalogue has no entry for, and those look identical from outside.
+    const heard = el('p', { className: 'heard' }, [
+      el('span', { className: 'heard__label', text: 'سمعتُ' }),
+      el('span', { className: 'heard__text' }),
+    ]);
+    const heardText = heard.querySelector('.heard__text') as HTMLElement;
+    this.resources.add(
+      context.bus.on('voice:partial', ({ transcript, isFinal }) => {
+        const said = transcript.trim();
+        if (!said) return;
+        heard.classList.add('heard--visible');
+        heard.classList.toggle('heard--live', !isFinal);
+        heardText.textContent = said;
+        if (isFinal) micText.textContent = said;
+      }),
+    );
+
     const choices = el('nav', {
       className: 'choices',
       attrs: { 'aria-label': 'اختر ما يرسمه المساعد' },
@@ -88,7 +145,7 @@ export class StudioScreen implements Screen {
       el('header', { className: 'hud__bar' }, [back, fps]),
       line,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [effects, choices]),
+      el('footer', { className: 'hud__footer' }, [heard, mic, effects, choices]),
     ]);
   }
 

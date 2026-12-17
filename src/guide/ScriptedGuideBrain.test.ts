@@ -13,6 +13,7 @@ const BANK: GuideLineBank = {
   letterReplies: ['هذا {name}'],
   shapeReplies: ['هذه {name}'],
   masculineShapeReplies: ['هذا {name}'],
+  cannotDraw: ['لا أعرفها'],
 };
 
 describe('ScriptedGuideBrain and the offline phrase bank', () => {

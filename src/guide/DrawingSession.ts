@@ -6,6 +6,7 @@ import { GlyphGem } from '@/fx/GlyphGem';
 import { GuideCharacter } from '@/fx/GuideCharacter';
 import { GlyphShadow } from '@/fx/GlyphShadow';
 import { LetterDust } from '@/fx/LetterDust';
+import { GUIDE_LINES } from '@/config/guideLines';
 import type { GuideBrain, GuideTurn } from './GuideBrain';
 
 /**
@@ -248,6 +249,23 @@ export class DrawingSession implements Disposable {
     // the child to interrupt the very thing they just asked for.
     this.options.onOffer?.([]);
     void this.take(() => this.brain.respondTo(drawable));
+  }
+
+  /**
+   * Answers a request the genie heard and cannot draw.
+   *
+   * Its own line, and never «لم أسمعك». A child who asked for a horse was
+   * heard perfectly — the table has no horse in it — and telling them to say
+   * it again sends them round the same loop until they stop asking. This says
+   * so and points at what is on the buttons.
+   */
+  declineAloud(): void {
+    if (this.phase !== 'waiting' || this.pending) return;
+    const lines = GUIDE_LINES.cannotDraw;
+    this.say(lines[Math.floor(Math.random() * lines.length)] as string);
+    // The offer is restated rather than left: the line just told the child to
+    // choose from below, so below had better still be there.
+    this.options.onOffer?.(this.offer);
   }
 
   setPixelRatio(ratio: number): void {

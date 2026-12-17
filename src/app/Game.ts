@@ -35,7 +35,7 @@ import { ENGLISH_LINES } from '@/config/englishLines';
 import { ClaudeGuideBrain } from '@/guide/ClaudeGuideBrain';
 import type { GuideBrain } from '@/guide/GuideBrain';
 import { ScriptedGuideBrain } from '@/guide/ScriptedGuideBrain';
-import { getDrawable } from '@/config/drawables';
+import { DRAWABLES, getDrawable } from '@/config/drawables';
 import { ARStage } from '@/world/ARStage';
 import { PreviewStage } from '@/world/PreviewStage';
 import type { Stage } from '@/world/Stage';
@@ -45,6 +45,7 @@ import { clearGlyphStencils } from '@/fx/ShapeSampler';
 import { VoiceAnswering } from '@/quiz/VoiceAnswering';
 import type { HearableLetter } from '@/quiz/hearLetter';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
+import { hearDrawable } from '@/guide/hearDrawable';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
@@ -230,6 +231,7 @@ export class Game implements Disposable {
   private hasFloorOrigin = false;
   /** Whether the genie has begun talking, so becoming visible twice is harmless. */
   private studioTalking = false;
+  private studioEars: WebSpeechRecognizer | undefined;
   /**
    * Bumped every time a session starts or stops.
    *
@@ -1628,7 +1630,26 @@ export class Game implements Disposable {
       // ones, and `SpeechVoice` decides per line whether it has a recording,
       // may fall back to the device, or should stay silent and let the text
       // carry it. That judgement does not belong here.
-      speak: (text, callbacks) => this.speech.speak(text, callbacks),
+      // **Wrapped, so the genie does not answer its own question.** The quiz
+      // learned this first: a microphone left open while the phone speaks
+      // hears the phone, and Android charges a tone for the listening session
+      // that hears it. It was a bare pass-through here because nothing was
+      // listening.
+      speak: (text, callbacks) =>
+        this.speech.speak(text, {
+          onStart: () => {
+            this.studioEars?.setQuiet(true);
+            callbacks.onStart();
+          },
+          onEnd: () => {
+            this.studioEars?.setQuiet(false);
+            // The genie has stopped and it is the child's turn, which is the
+            // one moment in the mode when a tone means «your turn» rather than
+            // noise over somebody speaking.
+            this.listenInStudio();
+            callbacks.onEnd();
+          },
+        }),
       onOffer: (offer) =>
         this.context.bus.emit('guide:offer', {
           offer: offer.map((drawable) => ({
@@ -1637,7 +1658,13 @@ export class Game implements Disposable {
             name: drawable.name,
           })),
         }),
-      onPhase: (phase) => this.context.bus.emit('guide:phase', { phase }),
+      onPhase: (phase) => {
+        this.context.bus.emit('guide:phase', { phase });
+        // `waiting` is the genie having asked and stopped. Reached without a
+        // spoken line when a device has no recording and the text carries it,
+        // so the ears cannot hang off `onEnd` alone.
+        if (phase === 'waiting') this.listenInStudio();
+      },
     });
     // The greeting is said the instant the studio opens — the one line with no
     // earlier turn to hide its download behind. Which of the three is used is
@@ -1672,6 +1699,11 @@ export class Game implements Disposable {
     this.stageShow(studio.object3D, (halfWidth) => studio.layout(halfWidth));
     this.applyTuning();
 
+    // **Ears, which this mode never had.** See `startStudioEars`: the child can
+    // ask for any of the forty things in the catalogue, where the buttons offer
+    // three.
+    this.startStudioEars();
+
     // In the preview the genie is on screen already, so it may speak at once.
     // In AR it is invisible until the child taps a surface, and greeting an
     // empty room means the child arrives after the welcome is over — the line
@@ -1704,6 +1736,96 @@ export class Game implements Disposable {
       tone: 'info',
     });
     return false;
+  }
+
+  /**
+   * Gives the studio ears.
+   *
+   * **The mode shipped deaf.** `config/drawables.ts` has carried a `phrases`
+   * list on every one of its forty entries from the start, with a comment
+   * saying it was for when voice landed, and `findDrawableByPhrase` has sat
+   * beside it with no caller but its own test. Voice landed in the quiz and in
+   * the dog's mode and never here, so a child saying «ارسملي قطة» to a genie
+   * that had just asked them what to draw was heard by nothing at all.
+   *
+   * What it buys is not convenience. The buttons offer three things; the
+   * catalogue holds forty, and speaking is the only way to reach the other
+   * thirty-seven. That is the difference between choosing from a menu and
+   * asking for what you want, which is the whole premise of the mode.
+   */
+  private startStudioEars(): void {
+    const recognizer = new WebSpeechRecognizer(this.context.logger, {
+      locale: this.context.config.voice.locale,
+      interimResults: this.context.config.voice.interimResults,
+      autoRestart: this.context.config.voice.autoRestart,
+      // The genie has asked a question and is waiting with no timer at all, so
+      // this is the standing-question budget rather than the dog's.
+      silenceBudget: this.context.config.voice.questionSilenceBudget,
+    });
+    if (!recognizer.isSupported) {
+      recognizer.dispose();
+      this.context.bus.emit('voice:availability', { available: false });
+      return;
+    }
+
+    this.resources.add(
+      recognizer.onResult((result) => {
+        this.context.bus.emit('voice:partial', {
+          transcript: result.transcript,
+          isFinal: result.isFinal,
+        });
+        if (!result.isFinal) return;
+        this.drawWhatWasAsked(result.transcript);
+      }),
+    );
+    this.resources.add(
+      recognizer.onRound((code) => this.context.bus.emit('voice:round', { code })),
+    );
+    this.resources.add(
+      recognizer.onStateChange((listening) =>
+        this.context.bus.emit('voice:listening-changed', { listening }),
+      ),
+    );
+    this.studioEars = recognizer;
+    this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenInStudio()));
+    this.context.bus.emit('voice:availability', { available: true });
+    this.resources.addFn(() => {
+      recognizer.dispose();
+      this.studioEars = undefined;
+    });
+  }
+
+  /**
+   * Opens the studio's ears, if it is the child's turn.
+   *
+   * Never while the genie is talking and never while it is drawing: Android
+   * chimes at the start of every listening session and the page cannot mute
+   * it, so an ear opened over the genie's own voice costs a tone and hears
+   * nothing but the phone's speaker.
+   */
+  private listenInStudio(): void {
+    if (!this.studioEars || !this.studio) return;
+    if (this.studio.currentPhase !== 'waiting') return;
+    this.studioEars.start();
+  }
+
+  /**
+   * Draws what the child asked for out loud.
+   *
+   * Searched against the **whole** catalogue rather than the three on offer.
+   * Narrowing it to the buttons would make the match more reliable and the
+   * feature pointless.
+   */
+  private drawWhatWasAsked(transcript: string): void {
+    if (!this.studio) return;
+    const asked = hearDrawable(transcript, DRAWABLES);
+    if (asked) {
+      this.context.logger.info('the child asked for a drawing', { id: asked.id });
+      this.studio.choose(asked);
+      return;
+    }
+    // Heard, and not in the table. Said as such — see `declineAloud`.
+    this.studio.declineAloud();
   }
 
   /** Opens the conversation, once, whenever the genie becomes visible. */
