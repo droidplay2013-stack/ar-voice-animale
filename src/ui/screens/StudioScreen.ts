@@ -3,6 +3,7 @@ import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
 import { createArCoach } from '../arCoach';
 import { createEffectsBar } from '../effectsBar';
+import { voiceTroubleLine } from '@/ui/voiceTrouble';
 
 /**
  * The genie's studio HUD: what it just said, and what the child can pick.
@@ -73,6 +74,16 @@ export class StudioScreen implements Screen {
       context.bus.on('voice:listening-changed', ({ listening }) => {
         mic.classList.add('mic--visible');
         mic.classList.toggle('mic--asleep', !listening);
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:error', ({ code, message }) => {
+        // A failure that asking again will not fix, named in the one place the
+        // adult is already looking. See `voiceTroubleLine`.
+        const trouble = voiceTroubleLine(code, message);
+        if (!trouble) return;
+        mic.classList.add('mic--visible', 'mic--broken');
+        micText.textContent = trouble;
       }),
     );
     this.resources.add(

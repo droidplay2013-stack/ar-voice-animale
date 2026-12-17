@@ -1072,6 +1072,18 @@ body {
   font-weight: 400;
 }
 
+/* Asking cannot work until something outside the game changes: no route to
+   Google's recogniser, a refused microphone, a browser that cannot hear. Not
+   an invitation any more, so it stops looking like one. */
+.mic--broken {
+  background: rgba(120, 60, 20, 0.6);
+}
+
+.mic--broken .mic__dot {
+  animation: none;
+  background: #f0a060;
+}
+
 /* Heard, and no letter found in it. The words stay; the colour says why. */
 .heard--refused {
   background: rgba(120, 60, 20, 0.55);

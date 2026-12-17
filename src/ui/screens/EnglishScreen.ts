@@ -3,6 +3,7 @@ import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
 import { createArCoach } from '../arCoach';
 import { createEffectsBar } from '../effectsBar';
+import { voiceTroubleLine } from '@/ui/voiceTrouble';
 
 /**
  * The English quiz HUD: what the genie says, and four letters to choose from.
@@ -78,6 +79,16 @@ export class EnglishScreen implements Screen {
         // the words were on screen mainly when they were not needed.
         micText.textContent = 'قل الحرف بصوتك';
         if (listening) mic.classList.remove('mic--heard');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('voice:error', ({ code, message }) => {
+        // A failure that asking again will not fix, named in the one place the
+        // adult is already looking. See `voiceTroubleLine`.
+        const trouble = voiceTroubleLine(code, message);
+        if (!trouble) return;
+        mic.classList.add('mic--visible', 'mic--broken');
+        micText.textContent = trouble;
       }),
     );
     this.resources.add(

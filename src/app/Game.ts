@@ -47,6 +47,7 @@ import type { HearableLetter } from '@/quiz/hearLetter';
 import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
+import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
@@ -1125,7 +1126,12 @@ export class Game implements Disposable {
         // recognition only matters while a question stands. The two needs are
         // disjoint in time, which is the only reason one device can serve
         // both.
-        const mine = phase === 'correct' || phase === 'word' || phase === 'ready';
+        //
+        // The list of phases is `effectsOwnMicrophone`, in its own file: the
+        // studio's phases were missing from it, which cost that mode every
+        // clap, whistle and breath, and a mistake in either direction is
+        // silent.
+        const mine = effectsOwnMicrophone(phase);
         if (mine) void room.start();
         else room.release();
       }),

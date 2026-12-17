@@ -218,3 +218,40 @@ describe('the footer after a correct answer', () => {
     ).toBe(false);
   });
 });
+
+/**
+ * What the HUD says when asking out loud cannot work at all.
+ *
+ * `voice:error` had one subscriber in the whole project — the developer panel
+ * — so a recogniser that could not run failed in silence while the chip went
+ * on inviting the child to speak. From outside the mode that is identical to a
+ * child who is not speaking loudly enough, and it cost four rounds of a
+ * reported fault.
+ */
+describe('the quiz HUD names a failure asking cannot fix', () => {
+  const micText = (root: HTMLElement): string =>
+    root.querySelector('.mic__text')?.textContent ?? '';
+  const mic = (root: HTMLElement): HTMLElement => root.querySelector('.mic') as HTMLElement;
+
+  it('says so when there is no route to the recogniser', () => {
+    const { root, bus } = mount();
+
+    bus.emit('voice:error', { code: 'network', message: 'network' });
+
+    expect(micText(root)).toContain('الإنترنت');
+    expect(mic(root).classList.contains('mic--broken')).toBe(true);
+    // Shown even if nothing has reported a listening session yet: the failure
+    // can land before the first one ever opens.
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+  });
+
+  it('leaves the invitation alone for a quiet room', () => {
+    const { root, bus } = mount();
+    bus.emit('voice:listening-changed', { listening: true });
+
+    bus.emit('voice:error', { code: 'no-speech', message: 'no-speech' });
+
+    expect(mic(root).classList.contains('mic--broken')).toBe(false);
+    expect(micText(root)).not.toContain('تعذّر');
+  });
+});
