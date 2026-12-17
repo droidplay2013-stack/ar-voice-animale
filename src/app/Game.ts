@@ -1780,6 +1780,15 @@ export class Game implements Disposable {
           isFinal: result.isFinal,
         });
         if (!result.isFinal) return;
+        // What the microphone picks up while the phone is talking is the
+        // phone. The guard the quiz and the dog both carry; the studio was
+        // written after both and went without it.
+        //
+        // No test can fail on its absence, and that is the point: `setQuiet`
+        // ends the session outright, so the engine is shut before a word of
+        // the genie's own line reaches here. This is the second lock, for the
+        // result Chrome finalises on a session's way down.
+        if (this.studioTalkingNow) return;
         // Every reading, not just the top one — see `hearDrawableAmong`.
         this.drawWhatWasAsked(result.alternatives, result.transcript);
       }),

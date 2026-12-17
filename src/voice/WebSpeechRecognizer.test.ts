@@ -57,6 +57,27 @@ class FakeEngine {
     this.end();
   }
 
+  /** A settled utterance with nothing in it, which Chrome does emit. */
+  hearNothing(): void {
+    this.onresult?.({
+      resultIndex: 0,
+      results: {
+        length: 1,
+        0: { isFinal: true, length: 1, 0: { transcript: '   ', confidence: 0 } },
+      },
+    });
+  }
+
+  hear(said: string): void {
+    this.onresult?.({
+      resultIndex: 0,
+      results: {
+        length: 1,
+        0: { isFinal: true, length: 1, 0: { transcript: said, confidence: 0.9 } },
+      },
+    });
+  }
+
   /** A quiet room, which Chrome reports as an error and then an end. */
   silentRound(): void {
     this.onerror?.({ error: 'no-speech' });
@@ -323,5 +344,25 @@ describe('WebSpeechRecognizer', () => {
     ears.setQuiet(false);
     settle();
     expect(engine?.starts).toBe(2);
+  });
+
+  it('does not report an utterance with no words in it', () => {
+    const ears = makeRecognizer();
+    const heard: string[] = [];
+    ears.onResult((result) => heard.push(result.transcript));
+    ears.start();
+    const engine = FakeEngine.last;
+
+    // Chrome settles a final result with an empty transcript, and every
+    // listener downstream reads a result it cannot place as a request it
+    // cannot grant — so a cough made the genie say out loud that it did not
+    // know how to draw it. Silence is not a request.
+    engine?.hearNothing();
+    expect(heard).toEqual([]);
+
+    engine?.hear('ارسم لي قطة');
+    expect(heard).toEqual(['ارسم لي قطة']);
+
+    ears.dispose();
   });
 });

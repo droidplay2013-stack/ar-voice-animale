@@ -116,8 +116,14 @@ function openStudio(): {
     silenceBudget: gameConfig.voice.questionSilenceBudget,
   });
 
+  // `Game`'s own fact about the genie's voice, mirrored rather than restated.
+  // A harness that leaves it out passes while the mode hears itself, which is
+  // how the single-reading `hear()` below came to ship.
+  let talkingNow = false;
+
   recognizer.onResult((result) => {
     if (!result.isFinal) return;
+    if (talkingNow) return;
     // `Game.drawWhatWasAsked`, exactly: every reading, not the top one.
     const drawable = hearDrawableAmong(result.alternatives, DRAWABLES);
     if (drawable) asked.push(drawable.id);
@@ -125,7 +131,10 @@ function openStudio(): {
   });
 
   const listen = (): void => recognizer.start();
-  const talking = (value: boolean): void => recognizer.setQuiet(value);
+  const talking = (value: boolean): void => {
+    talkingNow = value;
+    recognizer.setQuiet(value);
+  };
 
   const invite = (): void => {
     // `Game`'s order: the phase reaches `waiting` and opens the ears, then the

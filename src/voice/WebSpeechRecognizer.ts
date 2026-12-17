@@ -371,7 +371,22 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       const result = event.results[i];
       const best = result?.[0];
       if (!best) continue;
-      if (best.transcript.trim()) this.emptyRounds = 0;
+      // **An utterance with no words in it is not something the child said.**
+      //
+      // Chrome settles a final result with an empty transcript — a cough, a
+      // door, the tail of the phone's own voice — and every listener
+      // downstream reads a result it cannot place as a request it cannot
+      // grant: the quiz says «لم أسمعك جيداً» and the genie says, out loud,
+      // that it does not know how to draw this. Announcing a failure to
+      // understand silence is worse than saying nothing, because it arrives
+      // while the child is still deciding what to say and reads as a refusal
+      // of whatever they were about to ask for.
+      //
+      // Guarded here rather than at each of the three call sites: it is one
+      // fact about the engine, and the site that forgets it is the one that
+      // ships the apology.
+      if (!best.transcript.trim()) continue;
+      this.emptyRounds = 0;
 
       const alternatives: string[] = [];
       for (let k = 0; k < (result?.length ?? 0); k++) {
