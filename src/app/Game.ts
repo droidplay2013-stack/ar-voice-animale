@@ -1,5 +1,7 @@
 import { Group, MathUtils, Matrix4, Vector3, type Object3D } from 'three';
 import type { Disposable } from '@/core/Disposable';
+import { ClaudeReplies } from '@/guide/ClaudeReplies';
+import { REPLY_LINES } from '@/config/replyLines';
 import { DisposableStore } from '@/core/Disposable';
 import { PerformanceMonitor, PERF_WINDOW_SECONDS } from '@/core/PerformanceMonitor';
 import type { Logger } from '@/core/Logger';
@@ -160,6 +162,8 @@ export class Game implements Disposable {
   private english: LetterQuizSession | undefined;
   /** Present only while a letter quiz is running and the device can hear. */
   private voice: VoiceAnswering | undefined;
+  /** Chooses a recorded reply for a child who said something unexpected. */
+  private replies: ClaudeReplies | undefined;
   /** The room's own loudness, for the shout and the clap. */
   private room: MicLevel | undefined;
   /** Latched, so one long whistle is one roll rather than sixty. */
@@ -958,7 +962,7 @@ export class Game implements Disposable {
     const voice = new VoiceAnswering(this.context.logger, recognizer, {
       alphabet: letters,
       onAnswer: (letter) => this.context.bus.emit('quiz:answered', { letter }),
-      onNotUnderstood: () => this.context.bus.emit('voice:not-understood', {}),
+      onNotUnderstood: (said) => this.answerAnyway(said),
       // Shown on screen as it arrives. Without it a child who speaks and gets
       // nothing cannot tell whether the game is deaf, mishearing, or simply
       // not listening yet — and neither can the adult trying to help them.
@@ -972,6 +976,15 @@ export class Game implements Disposable {
       },
     });
     this.voice = voice;
+    this.replies = this.context.config.ai.enabled
+      ? new ClaudeReplies(this.context.logger, {
+          proxyUrl: this.context.config.ai.proxyUrl,
+          timeoutMs: this.context.config.ai.timeoutMs,
+        })
+      : undefined;
+    this.resources.addFn(() => {
+      this.replies = undefined;
+    });
     // The chip's tap. A question can stand for longer than the ears stay open
     // — they let go after about ten seconds of silence now, so as not to chime
     // at a child who is thinking — and this is the way back to it.
@@ -1289,6 +1302,41 @@ export class Game implements Disposable {
     this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenToChild()));
     this.context.bus.emit('voice:availability', { available: true });
     this.resources.addFn(() => recognizer.dispose());
+  }
+
+  /**
+   * Answers a child who said something that was not a letter.
+   *
+   * The guide's answer to this has always been one sentence — «لم أسمعك
+   * جيداً» — whatever they said, and a child who asked for water and was
+   * told to say it again has learnt that talking does not work. The proxy is
+   * asked which of the genie's recorded replies fits, and the scripted line is
+   * what it falls back to, so this is purely additive: the worst outcome is
+   * what already happened.
+   *
+   * The screen is told at once and the reply arrives after. Waiting for the
+   * model before showing anything would leave a second of nothing where the
+   * child is looking for a sign they were heard at all.
+   */
+  private answerAnyway(said: string): void {
+    this.context.bus.emit('voice:not-understood', {});
+    const replies = this.replies;
+    if (!replies) return;
+
+    const asked = said;
+    void replies.forWhatWasSaid(asked).then((reply) => {
+      // Dropped if the question moved on while the model was thinking. The
+      // child answered, or gave up and pressed a button, and a line about the
+      // thing they said ten seconds ago arriving over the next question is
+      // worse than no line at all.
+      if (!reply || !this.voice || this.content === 'animal') return;
+      const line = REPLY_LINES[reply];
+      this.context.bus.emit('guide:line', { text: line, expression: 'asking' });
+      this.speech.speak(line, {
+        onStart: () => this.voice?.setTalking(true),
+        onEnd: () => this.voice?.setTalking(false),
+      });
+    });
   }
 
   /**

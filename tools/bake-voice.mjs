@@ -34,6 +34,7 @@ import { ARABIC_LETTERS } from '../src/config/arabic.ts';
 import { ARABIC_LINES } from '../src/config/arabicLines.ts';
 import { pronounce } from '../src/audio/pronounce.ts';
 import { ANIMAL_LINES } from '../src/config/animalLines.ts';
+import { REPLY_LINES } from '../src/config/replyLines.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** What ships: recorded, then shaped. */
@@ -134,6 +135,7 @@ function everyLine() {
     ...GUIDE_LINES.greetings,
     ...Object.values(PARTY_LINES),
     ...Object.values(ANIMAL_LINES),
+    ...Object.values(REPLY_LINES),
   ]);
 
   // The English quiz. Its templates expand per letter exactly as the studio's

@@ -31,7 +31,14 @@ export interface VoiceAnsweringOptions {
   /** Answers the question, exactly as pressing a button would. */
   readonly onAnswer: (letter: string) => void;
   /** Heard something, understood nothing. Used to nudge, never to scold. */
-  readonly onNotUnderstood?: () => void;
+  /**
+   * Something was heard and no letter was found in it.
+   *
+   * Given the words, because they are the whole difference between «لم
+   * أسمعك جيداً» said to every child and an answer to the one who said
+   * «بدي مي». The caller decides whether anything is done with them.
+   */
+  readonly onNotUnderstood?: (said: string) => void;
   /** Everything heard, final or not — so the child can see it is listening. */
   readonly onHeard?: (transcript: string, isFinal: boolean) => void;
   readonly onListeningChanged?: (listening: boolean) => void;
@@ -233,7 +240,7 @@ export class VoiceAnswering implements Disposable {
       // patient adult does, and it is the only response that keeps a child
       // talking.
       this.logger.debug(`heard "${transcript}" and found no letter in it`);
-      this.options.onNotUnderstood?.();
+      this.options.onNotUnderstood?.(transcript);
       return;
     }
 

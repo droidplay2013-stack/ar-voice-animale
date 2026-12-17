@@ -6,6 +6,7 @@ import { ENGLISH_LINES } from '@/config/englishLines';
 import { ARABIC_LETTERS } from '@/config/arabic';
 import { ARABIC_LINES } from '@/config/arabicLines';
 import { ANIMAL_LINES } from '@/config/animalLines';
+import { REPLY_LINES } from '@/config/replyLines';
 import { PARTY_LINES } from '@/config/partyLines';
 import { VOICE_BASE, VOICE_CLIPS } from '@/config/voiceClips';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
@@ -20,6 +21,7 @@ function everySpokenLine(): string[] {
     ...GUIDE_LINES.greetings,
     ...Object.values(PARTY_LINES),
     ...Object.values(ANIMAL_LINES),
+    ...Object.values(REPLY_LINES),
   ]);
 
   // The quiz's templates expand per taught letter, exactly as the studio's do.
@@ -88,6 +90,10 @@ const AWAITING_THE_RECORDER: readonly string[] = [
   ANIMAL_LINES.thenCome,
   ANIMAL_LINES.thenJump,
   ANIMAL_LINES.useButtons,
+  // The ten replies the model chooses between. Until these are baked the genie
+  // falls back to its one scripted «لم أسمعك جيداً», which is what it
+  // said before any of this — so the feature is mute, not broken.
+  ...Object.values(REPLY_LINES),
 ];
 
 describe('the recorded voice', () => {

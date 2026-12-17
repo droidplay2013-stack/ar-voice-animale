@@ -13,9 +13,16 @@ export declare const MODEL: string;
 export declare const MAX_TOKENS: number;
 export declare const SYSTEM_PROMPT: string;
 
+/** The replies the genie can say, each with when it applies, for the model. */
+export declare const REPLY_IDS: Readonly<Record<string, string>>;
+/** The prompt for choosing one of them, which is a classifying job. */
+export declare const REPLY_SYSTEM_PROMPT: string;
+
 export interface GuideProxyRequest {
-  readonly kind: 'greet' | 'respond';
+  readonly kind: 'greet' | 'respond' | 'reply';
   readonly choice?: string;
+  /** What the child said, on a `reply` request and only there. */
+  readonly said?: string;
   readonly history: readonly { readonly chose?: string; readonly said: string }[];
 }
 

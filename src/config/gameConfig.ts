@@ -172,7 +172,15 @@ export const gameConfig: GameConfig = Object.freeze({
     speech: false,
   },
   voice: {
-    locale: 'ar-SA',
+    // **Worth trying other values on a real child.** This is the one knob on
+    // the layer the project does not own: the audio goes to Google's servers
+    // and comes back as text, and which Arabic model answers is decided by
+    // this string alone. Their Egyptian model is trained on far more speech
+    // than any other, and a four-year-old's consonants are closer to every
+    // dialect than to none — so `ar-EG` is a real candidate even outside
+    // Egypt, as is the child's own `ar-LB` or `ar-SY`. There is no way to tell
+    // from here which wins; there is only trying them.
+    locale: import.meta.env['VITE_VOICE_LOCALE'] ?? 'ar-SA',
     interimResults: true,
     autoRestart: true,
     minConfidence: 0.4,

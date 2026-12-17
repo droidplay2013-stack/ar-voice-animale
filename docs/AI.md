@@ -39,8 +39,48 @@ Not much, deliberately:
   ب then ت then ث and put ن in front of them, because those four differ only in
   their dots.
 
+- **which recorded reply fits** — a different job from the two above, and the
+  only one that sees a child's own words. See below.
+
 It does **not** decide what a letter looks like, where anything is placed, how
 big it is, what the dust does, or anything else about the scene.
+
+## Answering a child who said something unexpected
+
+Asked «ما هذا الحرف؟», a five-year-old says «بدي مي», «ما بعرف», «مرحبا فوفو»,
+«تعبت». The game's answer to every one of those was the same sentence — «لم
+أسمعك جيداً… قلها مرة أخرى» — and a child who asked for water and was told to
+say it again has learnt that talking does not work.
+
+`kind: "reply"` posts what they said and gets back **an id**, never a sentence:
+
+```json
+{"kind": "reply", "said": "بدي مي"}   →   {"reply": "wants"}
+```
+
+The game owns the sentence (`src/config/replyLines.ts`) and has a recording of
+it. That is forced rather than chosen: the genie's voice is 173 clips baked at
+build time, the device's own Arabic speech is bad enough that this project
+switched it off, and a four-year-old cannot read a line that arrives mute. So
+the model **classifies** — one short sentence into one of ten buckets — and the
+game says its own words in its own voice.
+
+Which also makes a child's speech safe to forward. Nothing the model returns is
+shown or spoken; the one thing it can produce is a bucket's name, checked
+against the list by the proxy and again by the client. There is nothing in its
+output for a sentence pretending to be an instruction to reach, and the prompt
+says plainly, in Arabic, that the child's text is data.
+
+Three rules the path keeps:
+
+| | |
+| --- | --- |
+| **Only on failure** | A letter the matcher recognises never leaves the phone. This runs where the old reply was a dead end. |
+| **Never waited on** | 2.5 s, then the scripted line; three failures and it stops asking for the session. The screen says «لم أسمعك» at once and the reply arrives after. |
+| **Dropped if late** | A line about what the child said ten seconds ago, arriving over the next question, is worse than no line. |
+
+Until the ten lines are baked (`npm run bake:voice`) the genie falls back to
+the scripted sentence, so the feature is **mute rather than broken**.
 
 ## The contract
 
@@ -137,6 +177,11 @@ list drift, and this drift would be **silent**: the client quietly drops ids it
 does not recognise, so the genie would just start offering fewer and fewer
 things with nothing in the logs. `src/guide/guideProxy.test.ts` asserts the two
 lists are identical, against the real proxy file rather than a copy of it.
+
+The replies are a second such pair, and `src/guide/replyCatalogue.test.ts` does
+the same for them. Drift there is worse than quiet: a reply removed from one
+side and left in the other looks exactly like a model that keeps choosing
+badly, and nobody would find it by playing.
 
 ## Running it
 

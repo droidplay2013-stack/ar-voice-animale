@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DRAWABLES } from '@/config/drawables';
 import {
   DRAWABLE_IDS,
+  REPLY_SYSTEM_PROMPT,
   MAX_TOKENS,
   SYSTEM_PROMPT,
   buildMessages,
@@ -176,5 +177,81 @@ describe('withinRateLimit', () => {
 
     // The window is what makes it a limit rather than a quota.
     expect(withinRateLimit(address, now + 61_000)).toBe(true);
+  });
+});
+
+describe('the reply request', () => {
+  it('takes a child\'s words and nothing else', () => {
+    const { request, error } = readRequest({ kind: 'reply', said: 'بدي مي', history: [{ said: 'x' }] });
+    expect(error).toBeUndefined();
+    // The history is dropped on this path rather than forwarded. A request
+    // about one sentence needs that sentence; the rest of a child's
+    // conversation is not the model's business.
+    expect(request).toEqual({ kind: 'reply', said: 'بدي مي', history: [] });
+  });
+
+  it('refuses a reply request with nothing said in it', () => {
+    expect(readRequest({ kind: 'reply' }).error).toBeTruthy();
+    expect(readRequest({ kind: 'reply', said: '   ' }).error).toBeTruthy();
+    expect(readRequest({ kind: 'reply', said: 42 }).error).toBeTruthy();
+  });
+
+  it('caps how much of a sentence is forwarded', () => {
+    const { request } = readRequest({ kind: 'reply', said: 'أ'.repeat(500) });
+    expect(request?.said?.length).toBe(160);
+  });
+
+  it('asks the model to classify rather than to be the genie', () => {
+    const messages = buildMessages({ kind: 'reply', said: 'بدي مي', history: [] });
+    // One turn, labelled. Nothing about drawing, no earlier exchange for a
+    // sentence in the child's words to attach itself to, and no assistant turn
+    // it could be read as continuing.
+    expect(messages).toEqual([{ role: 'user', content: 'قال الطفل: بدي مي' }]);
+  });
+
+  it('returns only the chosen id, and only if it is one of the game\'s', async () => {
+    const answer = (text: string): typeof fetch =>
+      (async () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ content: [{ type: 'text', text }] }),
+        })) as unknown as typeof fetch;
+
+    const good = await handleGuide(
+      { kind: 'reply', said: 'تعبت' },
+      { apiKey: 'k', fetch: answer('{"reply":"tired","line":"أهلاً"}') },
+    );
+    // `line` is thrown away even though the model offered one: the game says
+    // its own sentences, because those are the ones it has recordings of.
+    expect(good).toEqual({ status: 200, body: { reply: 'tired' } });
+
+    const invented = await handleGuide(
+      { kind: 'reply', said: 'تعبت' },
+      { apiKey: 'k', fetch: answer('{"reply":"singALullaby"}') },
+    );
+    expect(invented.status).toBe(502);
+
+    const prose = await handleGuide(
+      { kind: 'reply', said: 'تعبت' },
+      { apiKey: 'k', fetch: answer('{"line":"لا بأس يا صغيري"}') },
+    );
+    expect(prose.status).toBe(502);
+  });
+
+  it('sends the classifying prompt for a reply and the genie\'s for a turn', async () => {
+    const seen: string[] = [];
+    const spy = (async (_url: string, init: RequestInit) => {
+      seen.push(JSON.parse(init.body as string).system);
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ content: [{ type: 'text', text: '{"reply":"hello"}' }] }),
+      });
+    }) as unknown as typeof fetch;
+
+    await handleGuide({ kind: 'reply', said: 'مرحبا' }, { apiKey: 'k', fetch: spy });
+    expect(seen[0]).toBe(REPLY_SYSTEM_PROMPT);
+    expect(seen[0]).not.toBe(SYSTEM_PROMPT);
   });
 });
