@@ -71,13 +71,17 @@ export class EnglishScreen implements Screen {
         // that tapping where it used to be would help.
         mic.classList.add('mic--visible');
         mic.classList.toggle('mic--asleep', !listening);
-        // **Nothing is written in the sleeping state.** The chip stays, dimmed
-        // and still tappable, and says the same thing it always says. Telling
-        // a child to press something is an instruction about the game's
-        // plumbing rather than about letters, and since the budget for a
-        // standing question is now ten rounds this state is rare enough that
-        // the words were on screen mainly when they were not needed.
-        micText.textContent = 'قل الحرف بصوتك';
+        // **The sleeping state says how to wake it.** It said the same thing
+        // awake or asleep, on the reasoning that telling a child to press
+        // something is an instruction about the game's plumbing rather than
+        // about letters — true while a standing question was worth ten silent
+        // rounds and this state was rare. The budget is five now, so it is not
+        // rare, and a chip that invites speech into a microphone nothing is
+        // holding is worse than an instruction: it is a lie. Research on voice
+        // interfaces for children lands in the same place — one clearly
+        // visible listening state that the child re-arms, rather than a
+        // microphone that is always nearly open.
+        micText.textContent = listening ? 'قل الحرف بصوتك' : 'اضغط وتكلّم';
         if (listening) mic.classList.remove('mic--heard');
       }),
     );

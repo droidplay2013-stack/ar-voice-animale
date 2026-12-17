@@ -126,6 +126,32 @@ const HANDOVER_MS = 250;
 const ANSWER_DELAY_MS = 600;
 
 /**
+ * How much longer to wait after each silent round, and the ceiling.
+ *
+ * **The tone is charged per `start()`, so the only lever a page has is how
+ * often it restarts.** Chrome ends a session after a stretch of silence
+ * whatever `continuous` says, and the timeout is not configurable; restarting
+ * on a fixed short delay therefore turns a standing question into a burst —
+ * ten rounds of a quiet child arriving as ten tones in a few seconds, which is
+ * what «يطنطن بشكل متتالي» describes.
+ *
+ * Backing off is the one fix the field has: it does not remove a tone, it
+ * spreads them. A child who speaks in the first few seconds is answered as
+ * fast as before, because the first restart is unchanged and a heard utterance
+ * resets the count; a child who has wandered off costs a tone every few
+ * seconds instead of every few hundred milliseconds. The same shape as the fix
+ * in elie222/rakazo#1362, which delays the restart after repeated speech-free
+ * sessions.
+ *
+ * The ears still close in the end — see `silenceBudget` — and the chip then
+ * invites a tap, which is what the research on voice interfaces for children
+ * recommends over listening for ever: one clearly visible listening state that
+ * the child re-arms, rather than a microphone that is always nearly open.
+ */
+const EMPTY_BACKOFF = 3;
+const MAX_EMPTY_DELAY_MS = 3000;
+
+/**
  * How many empty rounds before it stops trying.
  *
  * **This number is how many tones a child hears for saying nothing**, and that
@@ -490,7 +516,18 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       return;
     }
     // A turn the app is about to answer: see `ANSWER_DELAY_MS`.
-    this.scheduleRestart(this.justHeard ? ANSWER_DELAY_MS : RESTART_DELAY_MS);
+    this.scheduleRestart(this.justHeard ? ANSWER_DELAY_MS : this.emptyDelay());
+  }
+
+  /**
+   * The wait before reopening after a round that heard nothing.
+   *
+   * Unchanged for the first one, so a child who simply paused is not made to
+   * wait: the cost of a burst is paid by the rounds nobody is speaking in.
+   */
+  private emptyDelay(): number {
+    if (this.emptyRounds <= 1) return RESTART_DELAY_MS;
+    return Math.min(RESTART_DELAY_MS * EMPTY_BACKOFF ** (this.emptyRounds - 1), MAX_EMPTY_DELAY_MS);
   }
 
   private scheduleRestart(delay = RESTART_DELAY_MS): void {

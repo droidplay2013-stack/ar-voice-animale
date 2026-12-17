@@ -22,6 +22,15 @@ import { hearDrawableAmong } from './hearDrawable';
 
 const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 
+/**
+ * Long enough for any restart the recogniser might schedule.
+ *
+ * `MAX_EMPTY_DELAY_MS`, plus room: the delay grows with each silent round, so
+ * a fixed small advance stops being a round and starts being a snapshot of the
+ * gap between two.
+ */
+const ROUND_GAP_MS = 3200;
+
 /** Chrome's recognition object, enough of it to be opened and to hear. */
 class FakeEngine {
   static last: FakeEngine | undefined;
@@ -204,9 +213,14 @@ describe('asking the studio out loud', () => {
 
     // Four silent rounds, which is a child looking at the dust and deciding.
     // The genie puts no timer on this at all, so the ears must not either.
+    //
+    // A whole backoff ceiling per round: the recogniser now waits longer after
+    // each silent round, which is what spreads the tones out, and a test that
+    // advanced a fixed 600 ms would report the ears as closed when they are
+    // merely between rounds.
     for (let i = 0; i < 4; i++) {
       engine.silentRound();
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(ROUND_GAP_MS);
     }
 
     expect(engine.running, 'the ears closed while the genie was still waiting').toBe(true);
@@ -218,7 +232,7 @@ describe('asking the studio out loud', () => {
     invite();
     for (let i = 0; i < gameConfig.voice.questionSilenceBudget + 2; i++) {
       engine.silentRound();
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(ROUND_GAP_MS);
     }
     expect(engine.running).toBe(false);
 

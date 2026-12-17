@@ -22,6 +22,9 @@ import { VoiceAnswering } from './VoiceAnswering';
 
 const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 
+/** `MAX_EMPTY_DELAY_MS`, plus room: the restart delay grows with each silent round. */
+const ROUND_GAP_MS = 3200;
+
 /** Chrome's recognition object, enough of it to be opened and to hear. */
 class FakeEngine {
   static last: FakeEngine | undefined;
@@ -164,9 +167,14 @@ describe('answering the Arabic quiz out loud', () => {
     // Four rounds of a quiet room while a five-year-old looks at the table.
     // The budget that stops the phone chiming must not be spent *within* one
     // question, or the ears close while the question is still standing.
+    //
+    // A whole backoff ceiling per round: the recogniser waits longer after each
+    // silent round — that is what spreads the tones out instead of firing them
+    // back to back — so a fixed small advance would land between two rounds and
+    // report the ears as closed when they are only about to reopen.
     for (let round = 0; round < 4; round++) {
       engine.silentRound();
-      vi.advanceTimersByTime(500);
+      vi.advanceTimersByTime(ROUND_GAP_MS);
     }
 
     expect(engine.hear('جيم'), 'the ears closed while the question stood').toBe(true);

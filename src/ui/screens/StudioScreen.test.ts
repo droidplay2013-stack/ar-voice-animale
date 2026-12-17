@@ -36,6 +36,22 @@ describe('the studio HUD', () => {
     expect(micText(root)).toContain('ارسم');
   });
 
+  it('says how to wake it once the ears have closed', () => {
+    const { root, bus } = mount();
+    bus.emit('voice:listening-changed', { listening: true });
+
+    bus.emit('voice:listening-changed', { listening: false });
+
+    // The chip stays — one that vanishes takes the way back with it — but it
+    // stops inviting speech into a microphone nothing is holding.
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+    expect(mic(root).classList.contains('mic--asleep')).toBe(true);
+    expect(micText(root)).toContain('اضغط');
+
+    bus.emit('voice:listening-changed', { listening: true });
+    expect(micText(root)).toContain('ارسم');
+  });
+
   it('writes down what it heard', () => {
     const { root, bus } = mount();
 

@@ -93,6 +93,7 @@ class FakeEngine {
 
 const RESTART_DELAY_MS = 120;
 const ANSWER_DELAY_MS = 600;
+const MAX_EMPTY_DELAY_MS = 3000;
 const HANDOVER_MS = 250;
 const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 
@@ -409,6 +410,56 @@ describe('WebSpeechRecognizer', () => {
     // ears back without being asked.
     vi.advanceTimersByTime(ANSWER_DELAY_MS + 20);
     expect(engine?.starts).toBe(2);
+
+    ears.dispose();
+  });
+
+  it('answers a pause as fast as ever, and spreads the tones of an empty room', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    settle();
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(1);
+
+    // The first silent round is a child who paused. Nothing changes for them.
+    engine?.silentRound();
+    vi.advanceTimersByTime(RESTART_DELAY_MS + 20);
+    expect(engine?.starts).toBe(2);
+
+    // The second is a room with nobody answering in it, and each one after
+    // waits longer than the last. The tone is charged per start and Chrome ends
+    // a session on its own, so this is the only lever there is: ten rounds on a
+    // fixed delay arrive as ten tones in a few seconds.
+    engine?.silentRound();
+    vi.advanceTimersByTime(RESTART_DELAY_MS + 20);
+    expect(engine?.starts).toBe(2);
+    vi.advanceTimersByTime(MAX_EMPTY_DELAY_MS);
+    expect(engine?.starts).toBe(3);
+
+    ears.dispose();
+  });
+
+  it('is quick again the moment the child does speak', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    settle();
+    const engine = FakeEngine.last;
+
+    engine?.silentRound();
+    vi.advanceTimersByTime(MAX_EMPTY_DELAY_MS);
+    engine?.silentRound();
+    vi.advanceTimersByTime(MAX_EMPTY_DELAY_MS);
+    const before = engine?.starts ?? 0;
+
+    // A heard word resets the count, so the backoff cannot accumulate across a
+    // conversation and leave a talkative child waiting three seconds a turn.
+    // The wait here is the answer pause, not the ceiling — which is the point:
+    // 600 ms rather than the 3000 the empty rounds had climbed to.
+    engine?.hear('نجمة');
+    engine?.silentRound();
+    vi.advanceTimersByTime(ANSWER_DELAY_MS + 20);
+
+    expect(engine?.starts).toBe(before + 1);
 
     ears.dispose();
   });

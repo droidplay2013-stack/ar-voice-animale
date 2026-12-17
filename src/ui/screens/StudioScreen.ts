@@ -72,8 +72,13 @@ export class StudioScreen implements Screen {
     this.resources.addFn(() => mic.removeEventListener('click', askAgain));
     this.resources.add(
       context.bus.on('voice:listening-changed', ({ listening }) => {
+        // Kept on screen once it has appeared, asleep rather than gone: a chip
+        // that vanishes takes the way back with it. And the sleeping state says
+        // how to wake it, because a chip inviting speech into a microphone
+        // nothing is holding is a lie rather than an instruction.
         mic.classList.add('mic--visible');
         mic.classList.toggle('mic--asleep', !listening);
+        micText.textContent = listening ? 'قل: ارسم لي قطة' : 'اضغط وتكلّم';
       }),
     );
     this.resources.add(

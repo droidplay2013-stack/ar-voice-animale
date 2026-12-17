@@ -233,6 +233,19 @@ describe('the quiz HUD names a failure asking cannot fix', () => {
     root.querySelector('.mic__text')?.textContent ?? '';
   const mic = (root: HTMLElement): HTMLElement => root.querySelector('.mic') as HTMLElement;
 
+  it('says how to wake it once the ears have closed', () => {
+    const { root, bus } = mount();
+    bus.emit('voice:listening-changed', { listening: true });
+    expect(micText(root)).toContain('بصوتك');
+
+    bus.emit('voice:listening-changed', { listening: false });
+
+    // Five silent rounds is not a rare state, and a chip inviting speech into
+    // a closed microphone is a lie rather than an instruction.
+    expect(micText(root)).toContain('اضغط');
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+  });
+
   it('says so when there is no route to the recogniser', () => {
     const { root, bus } = mount();
 

@@ -96,6 +96,14 @@ export interface GameConfig {
      * something and is entitled to think, so the quiz raises it. Cutting it to
      * three for everything closed the ears mid-question and broke answering
      * aloud outright.
+     *
+     * **Ten was a burst.** Reported as «يطنطن بشكل متتالي» after every
+     * drawing, and the arithmetic is plain: a child playing with the effects
+     * instead of answering spent all ten rounds in a few seconds, which is ten
+     * tones back to back. Five, with the recogniser now backing off after each
+     * silent round, keeps the ears armed for about half a minute and spaces
+     * the tones out across it — and when they do close, the chip invites a tap
+     * rather than going quietly dead.
      */
     readonly questionSilenceBudget: number;
   };
@@ -200,7 +208,7 @@ export const gameConfig: GameConfig = Object.freeze({
     interimResults: true,
     autoRestart: true,
     minConfidence: 0.4,
-    questionSilenceBudget: 10,
+    questionSilenceBudget: 5,
   },
   ai: {
     // On by default, and harmless when there is no proxy behind it: the guide
