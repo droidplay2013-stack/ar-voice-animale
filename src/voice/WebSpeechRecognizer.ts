@@ -373,6 +373,21 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
    * For diagnostics only — nothing the child sees may hang off this, because a
    * quiet room fires it constantly and that is not a fault.
    */
+  /**
+   * The app has judged the last utterance to be a sentence in progress.
+   *
+   * Chrome settles on a pause, not on a sentence, so «ارسم لي… نجمة» arrives as
+   * two finals. Only the caller can tell the difference between a request that
+   * failed and half of one, and the difference matters here: a settled
+   * utterance normally buys `ANSWER_DELAY_MS` of quiet, on the reasoning that
+   * the app is about to answer it. Nothing is about to answer half a sentence,
+   * and the child is still saying the rest of it, so the ears go back as fast
+   * as they would after any ordinary silence.
+   */
+  stillSpeaking(): void {
+    this.justHeard = false;
+  }
+
   onRound(handler: (code: string) => void): Disposable {
     this.roundHandlers.add(handler);
     return { dispose: () => this.roundHandlers.delete(handler) };

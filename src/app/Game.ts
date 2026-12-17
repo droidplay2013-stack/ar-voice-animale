@@ -47,6 +47,7 @@ import type { HearableLetter } from '@/quiz/hearLetter';
 import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
+import { isLeadIn } from '@/guide/leadIn';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
@@ -1889,6 +1890,15 @@ export class Game implements Disposable {
     if (asked) {
       this.context.logger.info('the child asked for a drawing', { id: asked.id });
       this.studio.choose(asked);
+      return;
+    }
+    // **Only the opening of a sentence.** Chrome settles an utterance on a
+    // pause rather than on a sentence, and «ارسم لي… نجمة» has a pause in the
+    // middle because the thinking happens after the asking. Declining there
+    // talks over the half the child is still saying. See `isLeadIn`.
+    if (readings.some((reading) => isLeadIn(reading))) {
+      this.context.logger.debug(`heard "${transcript}" and took it for an unfinished sentence`);
+      this.studioEars?.stillSpeaking();
       return;
     }
     // Heard, and in none of the readings. Said as such — see `declineAloud`.

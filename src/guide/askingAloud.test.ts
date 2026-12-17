@@ -4,6 +4,7 @@ import { gameConfig } from '@/config/gameConfig';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
 import { hearDrawableAmong } from './hearDrawable';
+import { isLeadIn } from './leadIn';
 
 /**
  * The studio and the **real** recogniser, driven together through a turn.
@@ -133,10 +134,18 @@ function openStudio(): {
   recognizer.onResult((result) => {
     if (!result.isFinal) return;
     if (talkingNow) return;
-    // `Game.drawWhatWasAsked`, exactly: every reading, not the top one.
+    // `Game.drawWhatWasAsked`, exactly: every reading, not the top one, and
+    // half a sentence is not a request that failed.
     const drawable = hearDrawableAmong(result.alternatives, DRAWABLES);
-    if (drawable) asked.push(drawable.id);
-    else declined.push(result.transcript);
+    if (drawable) {
+      asked.push(drawable.id);
+      return;
+    }
+    if (result.alternatives.some((reading) => isLeadIn(reading))) {
+      recognizer.stillSpeaking();
+      return;
+    }
+    declined.push(result.transcript);
   });
 
   const listen = (): void => recognizer.start();
@@ -270,5 +279,40 @@ describe('asking the studio out loud', () => {
 
     expect(asked).toEqual(['cat']);
     expect(declined).toEqual([]);
+  });
+
+  it('lets the child finish a sentence Chrome cut in half', () => {
+    // Chrome settles on a pause, not on a sentence. «ارسم لي… نجمة» arrives as
+    // two finals, and the genie used to answer the first one out loud — over
+    // the half the child was still saying.
+    const { engine, asked, declined, invite } = openStudio();
+    invite();
+
+    engine.hear('ارسم لي');
+    expect(declined).toEqual([]);
+    expect(asked).toEqual([]);
+
+    // And the ears are back on the ordinary delay, not the pause that waits
+    // for an answer: nothing is about to answer half a sentence, and the rest
+    // of it is being said right now.
+    engine.stop();
+    vi.advanceTimersByTime(140);
+    expect(engine.running).toBe(true);
+
+    expect(engine.hear('نجمة')).toBe(true);
+    expect(asked).toEqual(['star']);
+  });
+
+  it('still answers a request for something it does not have', () => {
+    // The opposite error, and the worse one: if half a sentence and an unknown
+    // request look the same, the genie goes silent on «ارسم لي حصان» and the
+    // child learns that speaking does not work.
+    const { engine, asked, declined, invite } = openStudio();
+    invite();
+
+    engine.hear('ارسم لي حصان');
+
+    expect(asked).toEqual([]);
+    expect(declined).toEqual(['ارسم لي حصان']);
   });
 });
