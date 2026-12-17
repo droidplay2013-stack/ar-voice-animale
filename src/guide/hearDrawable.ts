@@ -74,6 +74,35 @@ function namesFor(drawable: Drawable, fold: (word: string) => string): readonly 
  * child who can only ask for what is already on screen has gained nothing over
  * pressing it.
  */
+/**
+ * Which drawable the child asked for, across every reading the engine offered.
+ *
+ * **The engine returns five readings of each utterance and the studio was
+ * using one.** That is not a tuning choice, it is the defect: `maxAlternatives`
+ * is set to five precisely because Chrome's top pick is often an ordinary
+ * Arabic sentence that asks for nothing while the second or third holds the
+ * word the child said. The quiz walks the list (`VoiceAnswering.consider`) and
+ * so does the dog (`Game.obey`); the studio took `transcript` alone and
+ * declined, out loud, requests that were sitting one rank down.
+ *
+ * Best first, and the first reading that names something unambiguously wins —
+ * the engine ranks by confidence, so an earlier reading is the better evidence
+ * when two disagree. Every guard in `hearDrawable` still applies to each
+ * reading on its own, so a reading that ties, or scores below the floor, is
+ * passed over rather than accepted: walking the list widens what can be heard,
+ * never what can be guessed.
+ */
+export function hearDrawableAmong(
+  readings: readonly string[],
+  catalogue: readonly Drawable[],
+): Drawable | undefined {
+  for (const reading of readings) {
+    const asked = hearDrawable(reading, catalogue);
+    if (asked) return asked;
+  }
+  return undefined;
+}
+
 export function hearDrawable(
   transcript: string,
   catalogue: readonly Drawable[],

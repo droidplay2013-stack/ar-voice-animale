@@ -46,7 +46,7 @@ import { VoiceAnswering } from '@/quiz/VoiceAnswering';
 import type { HearableLetter } from '@/quiz/hearLetter';
 import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
-import { hearDrawable } from '@/guide/hearDrawable';
+import { hearDrawableAmong } from '@/guide/hearDrawable';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
@@ -1780,7 +1780,8 @@ export class Game implements Disposable {
           isFinal: result.isFinal,
         });
         if (!result.isFinal) return;
-        this.drawWhatWasAsked(result.transcript);
+        // Every reading, not just the top one — see `hearDrawableAmong`.
+        this.drawWhatWasAsked(result.alternatives, result.transcript);
       }),
     );
     this.resources.add(
@@ -1857,15 +1858,16 @@ export class Game implements Disposable {
    * Narrowing it to the buttons would make the match more reliable and the
    * feature pointless.
    */
-  private drawWhatWasAsked(transcript: string): void {
+  private drawWhatWasAsked(readings: readonly string[], transcript: string): void {
     if (!this.studio) return;
-    const asked = hearDrawable(transcript, DRAWABLES);
+    const asked = hearDrawableAmong(readings.length ? readings : [transcript], DRAWABLES);
     if (asked) {
       this.context.logger.info('the child asked for a drawing', { id: asked.id });
       this.studio.choose(asked);
       return;
     }
-    // Heard, and not in the table. Said as such — see `declineAloud`.
+    // Heard, and in none of the readings. Said as such — see `declineAloud`.
+    this.context.logger.debug(`heard "${transcript}" and found nothing to draw in it`);
     this.studio.declineAloud();
   }
 

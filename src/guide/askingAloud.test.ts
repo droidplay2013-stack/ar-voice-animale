@@ -3,7 +3,7 @@ import { DRAWABLES } from '@/config/drawables';
 import { gameConfig } from '@/config/gameConfig';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
-import { hearDrawable } from './hearDrawable';
+import { hearDrawableAmong } from './hearDrawable';
 
 /**
  * The studio and the **real** recogniser, driven together through a turn.
@@ -65,15 +65,19 @@ class FakeEngine {
     this.end();
   }
 
-  hear(said: string): boolean {
+  hear(...readings: string[]): boolean {
     if (!this.running) return false;
-    this.onresult?.({
-      resultIndex: 0,
-      results: {
-        length: 1,
-        0: { isFinal: true, length: 1, 0: { transcript: said, confidence: 0.9 } },
-      },
+    // Several readings of the one utterance, best first, as Chrome returns
+    // them under `maxAlternatives`. The single-reading shape this used to send
+    // is what let the studio ship reading the top guess alone.
+    const result: Record<string | number, unknown> = {
+      isFinal: true,
+      length: readings.length,
+    };
+    readings.forEach((said, k) => {
+      result[k] = { transcript: said, confidence: 0.9 - k * 0.1 };
     });
+    this.onresult?.({ resultIndex: 0, results: { length: 1, 0: result } });
     return true;
   }
 
@@ -114,7 +118,8 @@ function openStudio(): {
 
   recognizer.onResult((result) => {
     if (!result.isFinal) return;
-    const drawable = hearDrawable(result.transcript, DRAWABLES);
+    // `Game.drawWhatWasAsked`, exactly: every reading, not the top one.
+    const drawable = hearDrawableAmong(result.alternatives, DRAWABLES);
     if (drawable) asked.push(drawable.id);
     else declined.push(result.transcript);
   });
@@ -227,5 +232,20 @@ describe('asking the studio out loud', () => {
     // difference between a genie that cannot and one that is broken.
     expect(asked).toEqual([]);
     expect(declined).toEqual(['ارسملي حصان']);
+  });
+
+  it('draws the request the engine ranked second', () => {
+    // The reported failure: the child read the chip aloud — «ارسم لي قطة» —
+    // and the genie said out loud that it did not know how to draw it. The
+    // engine returns five readings of every utterance for exactly this reason
+    // and the studio was looking at one of them, so a request sitting a rank
+    // down was declined as if it had never been said.
+    const { engine, asked, declined, invite } = openStudio();
+    invite();
+
+    engine.hear('ارسم لي خطة', 'ارسم لي قطة');
+
+    expect(asked).toEqual(['cat']);
+    expect(declined).toEqual([]);
   });
 });

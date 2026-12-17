@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRAWABLES, getDrawable } from '@/config/drawables';
-import { hearDrawable } from './hearDrawable';
+import { hearDrawable, hearDrawableAmong } from './hearDrawable';
 
 /**
  * Asking the genie out loud for something to draw.
@@ -112,5 +112,37 @@ describe('hearing what to draw', () => {
 
     expect(asked).toBe(getDrawable('cat'));
     expect(asked?.glyph).toBe('🐱');
+  });
+
+  describe('across every reading the engine offered', () => {
+    const among = (...readings: string[]): string | undefined =>
+      hearDrawableAmong(readings, DRAWABLES)?.id;
+
+    it('finds the request a rank below the top guess', () => {
+      // The defect this exists for. Chrome returns five readings because its
+      // first is often an ordinary sentence asking for nothing, and the studio
+      // was reading only that one and declining out loud.
+      expect(among('ارسم لي خطة', 'ارسم لي قطة')).toBe('cat');
+    });
+
+    it('keeps the better evidence when two readings disagree', () => {
+      // The engine ranks by confidence, so the earlier reading wins rather
+      // than the later one overwriting it.
+      expect(among('ارسم لي قطة', 'ارسم لي كلب')).toBe('cat');
+    });
+
+    it('walks past a reading that names nothing', () => {
+      expect(among('كيف حالك', 'بدي سيارة يا فوفو')).toBe('car');
+    });
+
+    it('still refuses when no reading names anything', () => {
+      // Walking the list widens what can be *heard*, never what can be
+      // guessed: each reading faces the floor and the tie rule on its own.
+      expect(among('ارسم لي حصان', 'ارسملي حصان')).toBeUndefined();
+    });
+
+    it('refuses an empty list', () => {
+      expect(among()).toBeUndefined();
+    });
   });
 });
