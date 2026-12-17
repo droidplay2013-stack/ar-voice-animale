@@ -1,6 +1,7 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
+import { createArCoach } from '../arCoach';
 import { createEffectsBar } from '../effectsBar';
 
 /**
@@ -46,16 +47,11 @@ export class StudioScreen implements Screen {
     // Until the scene is on a surface there is nothing to choose from, only
     // somewhere to put it. The hint appears when a surface is under the aim and
     // goes for good once the child has tapped.
-    const hint = el('p', { className: 'ar-hint', text: 'وجّه الكاميرا إلى الطاولة ثم انقر 👆' });
-    this.resources.add(
-      context.bus.on('ar:surface-found', () => hint.classList.add('ar-hint--visible')),
-    );
-    this.resources.add(
-      context.bus.on('ar:surface-lost', () => hint.classList.remove('ar-hint--visible')),
-    );
-    this.resources.add(
-      context.bus.on('ar:animal-placed', () => hint.classList.remove('ar-hint--visible')),
-    );
+    // One instruction, staged and self-dismissing. See `ui/arCoach.ts`:
+    // it speaks from the first second rather than waiting for a surface,
+    // and once the lesson starts it leaves for good.
+    const coach = createArCoach(context, 'table');
+    this.resources.add(coach);
 
     const choices = el('nav', {
       className: 'choices',
@@ -91,7 +87,7 @@ export class StudioScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back, fps]),
       line,
-      hint,
+      coach.element,
       el('footer', { className: 'hud__footer' }, [effects, choices]),
     ]);
   }

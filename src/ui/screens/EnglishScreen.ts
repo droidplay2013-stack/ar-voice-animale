@@ -1,6 +1,7 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
+import { createArCoach } from '../arCoach';
 import { createEffectsBar } from '../effectsBar';
 
 /**
@@ -29,16 +30,11 @@ export class EnglishScreen implements Screen {
     back.addEventListener('click', onBack);
     this.resources.addFn(() => back.removeEventListener('click', onBack));
 
-    const hint = el('p', { className: 'ar-hint', text: 'وجّه الكاميرا إلى الطاولة ثم انقر 👆' });
-    this.resources.add(
-      context.bus.on('ar:surface-found', () => hint.classList.add('ar-hint--visible')),
-    );
-    this.resources.add(
-      context.bus.on('ar:surface-lost', () => hint.classList.remove('ar-hint--visible')),
-    );
-    this.resources.add(
-      context.bus.on('ar:animal-placed', () => hint.classList.remove('ar-hint--visible')),
-    );
+    // One instruction, staged and self-dismissing. See `ui/arCoach.ts`:
+    // it speaks from the first second rather than waiting for a surface,
+    // and once the lesson starts it leaves for good.
+    const coach = createArCoach(context, 'table');
+    this.resources.add(coach);
 
     const line = el('p', { className: 'guide-line' });
     this.resources.add(
@@ -81,9 +77,13 @@ export class EnglishScreen implements Screen {
         // that tapping where it used to be would help.
         mic.classList.add('mic--visible');
         mic.classList.toggle('mic--asleep', !listening);
-        micText.textContent = listening
-          ? 'قل الحرف بصوتك'
-          : 'اضغط لتجيب بصوتك 👆';
+        // **Nothing is written in the sleeping state.** The chip stays, dimmed
+        // and still tappable, and says the same thing it always says. Telling
+        // a child to press something is an instruction about the game's
+        // plumbing rather than about letters, and since the budget for a
+        // standing question is now ten rounds this state is rare enough that
+        // the words were on screen mainly when they were not needed.
+        micText.textContent = 'قل الحرف بصوتك';
         if (listening) mic.classList.remove('mic--heard');
       }),
     );
@@ -197,6 +197,29 @@ export class EnglishScreen implements Screen {
       }),
     );
 
+    // **The letters they have named, and nothing else.**
+    //
+    // The mode keeps no score on purpose, and this is not one. It only ever
+    // grows: a wrong answer leaves it exactly as it was, so there is nothing
+    // here that can be lost by pressing. A number that falls teaches a
+    // five-year-old that pressing is dangerous, which is the opposite of what
+    // a guessing game is for.
+    //
+    // What it adds is the thing a session of four questions could not show:
+    // that the child has been somewhere. A letter appearing in this row is the
+    // only trace in the game that the last question ever happened.
+    const learned = el('p', { className: 'learned' }, [
+      el('span', { className: 'learned__label', text: 'حروف عرفتها' }),
+    ]);
+    /** What was answered last, so the right letter can be lit when it lands. */
+    let lastAnswer = '';
+    const met = new Set<string>();
+    this.resources.add(
+      context.bus.on('quiz:answered', ({ letter }) => {
+        lastAnswer = letter;
+      }),
+    );
+
     const choices = el('nav', {
       className: 'choices',
       attrs: { 'aria-label': 'ما هذا الحرف؟' },
@@ -241,6 +264,15 @@ export class EnglishScreen implements Screen {
         // Held back during the celebration itself, so the first thing offered
         // after an answer is the reward rather than a way past it.
         next.classList.toggle('choice--visible', phase === 'word' || phase === 'ready');
+        // Only ever added to, and only on a letter actually named. The phase
+        // is the signal rather than the press, because the quiz alone decides
+        // whether a press was right — and the same phase arrives whether the
+        // child pressed the letter or said it.
+        if (phase === 'correct' && lastAnswer && !met.has(lastAnswer)) {
+          met.add(lastAnswer);
+          learned.appendChild(el('span', { className: 'learned__letter', text: lastAnswer }));
+          learned.classList.add('learned--visible');
+        }
       }),
     );
 
@@ -249,7 +281,8 @@ export class EnglishScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back, fps]),
       line,
-      hint,
+      learned,
+      coach.element,
       el('footer', { className: 'hud__footer' }, [heard, mic, meter, effects, next, choices]),
     ]);
   }

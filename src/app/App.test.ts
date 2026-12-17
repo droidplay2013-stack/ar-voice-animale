@@ -108,7 +108,7 @@ describe('App (AR session)', () => {
     expect(attachSession).toHaveBeenCalledWith(session);
     expect(states).toEqual([GameStateId.Menu, GameStateId.Starting, GameStateId.Scanning]);
     // The HUD is the DOM overlay the session composites over the camera feed.
-    expect(root.querySelector('.ar-hint')).not.toBeNull();
+    expect(root.querySelector('.coach')).not.toBeNull();
   });
 
   it('tells the child to move the phone until the device has found the room', async () => {
@@ -116,16 +116,23 @@ describe('App (AR session)', () => {
     press(root, 'العب');
     await settle();
 
-    const hint = root.querySelector('.ar-hint');
-    expect(hint?.classList.contains('ar-hint--visible')).toBe(true);
+    const coach = root.querySelector('.coach');
+    const words = (): string => coach?.querySelector('.coach__text')?.textContent ?? '';
+    // Said from the first second, not withheld until something is found: a
+    // child aiming a phone at a blank wall is exactly who needs telling to move
+    // it, and that is the moment the old hint was blank.
+    expect(coach?.classList.contains('coach--visible')).toBe(true);
+    expect(words()).toContain('حرّك');
 
     app.events.emit('ar:tracking-changed', { tracking: true });
-    expect(hint?.classList.contains('ar-hint--visible')).toBe(false);
+    expect(words()).toContain('انقر');
+    expect(coach?.classList.contains('coach--ready')).toBe(true);
     expect(states.at(-1)).toBe(GameStateId.Playing);
 
-    // Losing the room mid-game asks again rather than letting the animal drift.
+    // Losing the room before anything is placed asks again rather than letting
+    // the animal drift. (After placement it does not: see `arCoach.test.ts`.)
     app.events.emit('ar:tracking-changed', { tracking: false });
-    expect(hint?.classList.contains('ar-hint--visible')).toBe(true);
+    expect(words()).toContain('حرّك');
     expect(states.at(-1)).toBe(GameStateId.Scanning);
   });
 
@@ -133,12 +140,12 @@ describe('App (AR session)', () => {
     await boot();
     press(root, 'العب');
     await settle();
-    const hint = root.querySelector('.ar-hint');
+    const coach = root.querySelector('.coach');
 
     app.events.emit('ar:tracking-changed', { tracking: true });
     app.events.emit('ar:tracking-changed', { tracking: false });
 
-    expect(root.querySelector('.ar-hint')).toBe(hint);
+    expect(root.querySelector('.coach')).toBe(coach);
   });
 
   it('falls back to the preview, saying why, when the session cannot be bound', async () => {
@@ -179,7 +186,7 @@ describe('App (AR session)', () => {
     await settle();
 
     expect(states.at(-1)).toBe(GameStateId.Preview);
-    expect(root.querySelector('.ar-hint')).toBeNull();
+    expect(root.querySelector('.coach')).toBeNull();
     // A refused camera must explain itself, not silently show a different game.
     expect(notices.join(' ')).toContain('الكاميرا');
   });

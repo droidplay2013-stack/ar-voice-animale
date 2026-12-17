@@ -650,23 +650,161 @@ body {
 /* "Move the phone slowly": shown until the device has found the room, and
    again whenever it loses it. Fades rather than pops, because tracking can
    flicker for a frame or two and a blinking banner reads as a fault. */
-.ar-hint {
+/* ---- the one instruction while the scene is being put down ---- */
+
+/* Centred in the empty middle of the screen, which is where a child looking
+   through a camera is already looking. The old hint sat at 18vh, pinned near
+   the top out of a fear of covering the scene — but there is no scene yet while
+   this is on screen, and that is the whole point of it. */
+.coach {
   align-self: center;
-  margin: 18vh 18px 0;
-  padding: 12px 18px;
-  border-radius: 18px;
-  background: rgba(12, 22, 35, 0.78);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 26vh 18px 0;
+  padding: 16px 22px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(12, 22, 35, 0.72);
+  /* Over a camera feed, which can be any colour at all. A blur keeps the words
+     readable above a bright window or a patterned carpet without a slab of
+     opaque black over the thing the child is being asked to look at. */
+  backdrop-filter: blur(10px);
   color: var(--text);
   font-size: 1.05rem;
   font-weight: 700;
+  text-align: center;
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-8px) scale(0.96);
   transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
-.ar-hint--visible {
+.coach--visible {
   opacity: 1;
   transform: none;
+}
+
+/* Three dots that travel while the phone is looking. A five-year-old cannot
+   read «I am searching for a surface», but they can see that something is
+   working — and see it stop the moment they aim at the table, which is the
+   thing being taught. */
+.coach__scanner {
+  display: flex;
+  gap: 7px;
+}
+
+.coach__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.35;
+}
+
+.coach--searching .coach__dot {
+  animation: coach-dot 1.2s ease-in-out infinite;
+}
+
+.coach--searching .coach__dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.coach--searching .coach__dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Found. The dots stop and settle, all three lit: the state changed, and it
+   changed because of something the child did. */
+.coach--ready .coach__dot {
+  opacity: 1;
+  animation: none;
+}
+
+.coach--ready {
+  border-color: rgba(255, 183, 3, 0.45);
+}
+
+@keyframes coach-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+/* A child who is told to hold still has to be shown that holding still is
+   working. Everyone else gets the words without the jitter. */
+@media (prefers-reduced-motion: reduce) {
+  .coach--searching .coach__dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* ---- letters already named ---- */
+
+/* The mode keeps no score, and this is not one: it only ever grows, and
+   nothing in it can fall. A counter that drops on a wrong answer teaches a
+   five-year-old that pressing is dangerous; a row of letters they have named
+   says only what they have done, and a wrong answer leaves it untouched. */
+.learned {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  align-self: center;
+  margin: 10px 18px 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 22, 35, 0.55);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* Absent until the first letter is named, rather than an empty frame that
+   says there is something the child has not got yet. */
+.learned--visible {
+  opacity: 1;
+}
+
+.learned__label {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.learned__letter {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: rgba(255, 183, 3, 0.22);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  animation: learned-pop 0.4s ease;
+}
+
+@keyframes learned-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learned__letter {
+    animation: none;
+  }
 }
 
 /* ---- the genie's choices ---- */

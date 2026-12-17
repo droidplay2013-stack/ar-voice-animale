@@ -74,3 +74,81 @@ describe('the quiz HUD says what it heard', () => {
     expect(heardText(root)).toBe('جيم');
   });
 });
+
+/**
+ * The row of letters already named.
+ *
+ * Tested for one property above all: **it cannot go down.** The mode keeps no
+ * score on purpose, and the moment this row could shrink it would become one.
+ */
+const metLetters = (root: HTMLElement): string[] =>
+  [...root.querySelectorAll('.learned__letter')].map((node) => node.textContent ?? '');
+
+describe('the row of letters already named', () => {
+  it('is absent until the first letter is named', () => {
+    const { root } = mount();
+    expect(metLetters(root)).toEqual([]);
+    expect(root.querySelector('.learned')?.classList.contains('learned--visible')).toBe(false);
+  });
+
+  it('lights the letter that was named', () => {
+    const { root, bus } = mount();
+
+    bus.emit('quiz:answered', { letter: 'ج' });
+    bus.emit('guide:phase', { phase: 'correct' });
+
+    expect(metLetters(root)).toEqual(['ج']);
+    expect(root.querySelector('.learned')?.classList.contains('learned--visible')).toBe(true);
+  });
+
+  it('leaves a wrong answer out, and leaves the row untouched', () => {
+    const { root, bus } = mount();
+
+    bus.emit('quiz:answered', { letter: 'ج' });
+    bus.emit('guide:phase', { phase: 'correct' });
+    // A wrong press keeps the question standing: the quiz goes back to
+    // `waiting`, never to `correct`. Nothing about the row may change.
+    bus.emit('quiz:answered', { letter: 'س' });
+    bus.emit('guide:phase', { phase: 'waiting' });
+
+    expect(metLetters(root)).toEqual(['ج']);
+  });
+
+  it('counts the letter the child got right, not the one they tried first', () => {
+    const { root, bus } = mount();
+
+    bus.emit('quiz:answered', { letter: 'س' }); // wrong
+    bus.emit('guide:phase', { phase: 'waiting' });
+    bus.emit('quiz:answered', { letter: 'ج' }); // then right
+    bus.emit('guide:phase', { phase: 'correct' });
+
+    expect(metLetters(root)).toEqual(['ج']);
+  });
+
+  it('writes a letter once however often it is asked', () => {
+    const { root, bus } = mount();
+
+    for (let i = 0; i < 3; i++) {
+      bus.emit('quiz:answered', { letter: 'ج' });
+      bus.emit('guide:phase', { phase: 'correct' });
+    }
+
+    expect(metLetters(root)).toEqual(['ج']);
+  });
+
+  it('keeps every letter named, in the order they were met', () => {
+    const { root, bus } = mount();
+
+    for (const letter of ['ج', 'س', 'ق']) {
+      bus.emit('quiz:answered', { letter });
+      bus.emit('guide:phase', { phase: 'correct' });
+      // The phases a celebration actually runs through afterwards. None of
+      // them may take a letter back off the row.
+      bus.emit('guide:phase', { phase: 'word' });
+      bus.emit('guide:phase', { phase: 'ready' });
+      bus.emit('guide:phase', { phase: 'asking' });
+    }
+
+    expect(metLetters(root)).toEqual(['ج', 'س', 'ق']);
+  });
+});

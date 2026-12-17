@@ -1,6 +1,7 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
+import { createArCoach } from '../arCoach';
 
 /**
  * The party HUD: pick a track, start it, stop it.
@@ -62,19 +63,11 @@ export class PartyScreen implements Screen {
     back.addEventListener('click', onBack);
     this.resources.addFn(() => back.removeEventListener('click', onBack));
 
-    const hint = el('p', {
-      className: 'ar-hint',
-      text: 'وجّه الكاميرا إلى الأرض ثم انقر 👆',
-    });
-    this.resources.add(
-      context.bus.on('ar:surface-found', () => hint.classList.add('ar-hint--visible')),
-    );
-    this.resources.add(
-      context.bus.on('ar:surface-lost', () => hint.classList.remove('ar-hint--visible')),
-    );
-    this.resources.add(
-      context.bus.on('ar:animal-placed', () => hint.classList.remove('ar-hint--visible')),
-    );
+    // One instruction, staged and self-dismissing. See `ui/arCoach.ts`: it
+    // speaks from the first second rather than waiting for a surface, and once
+    // the party starts it leaves for good.
+    const coach = createArCoach(context, 'floor');
+    this.resources.add(coach);
 
     const now = el('p', { className: 'guide-line guide-line--visible' });
     // The genie speaks for itself — it asks for music, then asks to dance. The
@@ -124,7 +117,7 @@ export class PartyScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back, fps]),
       now,
-      hint,
+      coach.element,
       el('footer', { className: 'hud__footer' }, [tracks]),
     ]);
   }

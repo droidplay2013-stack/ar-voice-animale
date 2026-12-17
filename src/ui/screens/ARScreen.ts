@@ -2,6 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { COMMAND_BUTTONS, createClipButton, createCommandButton } from '../clipControls';
 import { el, type Screen } from '../Screen';
+import { createArCoach } from '../arCoach';
 
 /**
  * The HUD the child sees through the camera.
@@ -38,16 +39,19 @@ export class ARScreen implements Screen {
     back.addEventListener('click', onBack);
     this.resources.addFn(() => back.removeEventListener('click', onBack));
 
-    // Shown until the device has found the room, and again whenever it loses it.
-    const hint = el('p', {
-      className: 'ar-hint ar-hint--visible',
-      text: 'حرّك الهاتف ببطء نحو الأرض 📱',
-    });
-    this.resources.add(
-      context.bus.on('ar:tracking-changed', ({ tracking }) => {
-        hint.classList.toggle('ar-hint--visible', !tracking);
-      }),
-    );
+    // One instruction while the scene is being put down, and then never again.
+    //
+    // It used to come back on every lost pose, including long after the dog
+    // was on the floor and the lesson under way — a phone tilted up for a
+    // second put «move the phone towards the floor» back over a question the
+    // child was answering. See `ui/arCoach.ts`: once the lesson starts, nothing
+    // about setting it up belongs on the screen. A blip now costs a drifting
+    // dog, which the child can see, rather than a contradictory order.
+    //
+    // Driven by tracking rather than by a hit test because this screen's state
+    // machine is: App flips between Scanning and Playing on the same fact.
+    const coach = createArCoach(context, 'floor', 'tracking');
+    this.resources.add(coach);
 
     // What the guide is saying, shown as well as spoken — most devices have no
     // Arabic voice, and the line must never be audio-only.
@@ -163,7 +167,7 @@ export class ARScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back, fps]),
       guideLine,
-      hint,
+      coach.element,
       el('footer', { className: 'hud__footer' }, [mic, status, clipBar]),
     ]);
   }

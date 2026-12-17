@@ -1888,6 +1888,12 @@ export class Game implements Disposable {
         this.logger.info('no surface was chosen; showing the scene anyway');
         this.revealStudio();
         this.placed = true;
+        // **Placed, and the screen has to be told.** This path gives up on
+        // finding a surface and shows the scene anyway; it used to do so
+        // without this, so every piece of the HUD waiting on it — the setting
+        // -up instruction above all — stayed on screen over a lesson that had
+        // already started, and a surface found later could bring it back.
+        this.context.bus.emit('ar:animal-placed', { animalId: this.content });
         this.context.bus.emit('app:notice', {
           message: 'انقر على الأرض لتحريك المشهد 👆',
           tone: 'info',
