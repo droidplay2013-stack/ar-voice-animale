@@ -63,6 +63,25 @@ const FORM_SECONDS = 1.7;
 const ADMIRE_SECONDS = 3.6;
 
 /**
+ * The genie showing the child what can be done to a drawing.
+ *
+ * **Five buttons appeared and a caption named them, and neither shows what
+ * they do.** A four-year-old reads «انفخ» as a word, not as an invitation; what
+ * teaches the gesture is seeing the shape answer one. So the genie does it
+ * first — a hop, a turn, and a breath across the drawing it has just finished
+ * — and then stops and leaves the toys to the child.
+ *
+ * Cancelled by the child's own first clap, snap, whistle or breath, which is
+ * the whole point of it: the demonstration is an offer, and the moment it is
+ * taken up it is in the way.
+ */
+const SHOW_OFF_SECONDS = 2.1;
+const SHOW_OFF_HOP = 0.15;
+const SHOW_OFF_SPIN = 0.7;
+const SHOW_OFF_BLOW_FROM = 1.15;
+const SHOW_OFF_BLOW_TO = 1.95;
+
+/**
  * The genie's drawing studio: ask, listen, draw, ask again.
  *
  * Unlike the opening show — a fixed list of beats that plays once and ends —
@@ -89,6 +108,8 @@ export class DrawingSession implements Disposable {
   private phase: SessionPhase = 'idle';
   /** Counts down the current timed phase. Zero means "waiting on the child". */
   private timer = 0;
+  /** Seconds into the genie's demonstration, or -1 when it is not running. */
+  private showOff = -1;
   private talkingFor = 0;
   /** Set while a brain call is in flight, so a slow answer cannot be raced. */
   private pending = false;
@@ -164,6 +185,11 @@ export class DrawingSession implements Disposable {
    * clap the microphone heard.
    */
   celebrate(strength = 1): void {
+    this.showOff = -1;
+    this.hop(strength);
+  }
+
+  private hop(strength: number): void {
     if (!this.gem.isShowing) return;
     this.gem.jump(strength);
     this.guide.setExpression('excited');
@@ -171,6 +197,11 @@ export class DrawingSession implements Disposable {
 
   /** A snap: the drawn shape turns once, showing it has a back. */
   twirl(): void {
+    this.showOff = -1;
+    this.spin();
+  }
+
+  private spin(): void {
     if (!this.gem.isShowing) return;
     this.gem.twirl();
     this.guide.setExpression('excited');
@@ -178,6 +209,7 @@ export class DrawingSession implements Disposable {
 
   /** A whistle: the shape rises and stays up while it lasts. */
   setWhistle(strength: number): void {
+    this.showOff = -1;
     this.gem.hover(this.gem.isShowing ? strength : 0);
   }
 
@@ -189,6 +221,11 @@ export class DrawingSession implements Disposable {
    * there is nothing here to hold back until the shape is finished.
    */
   setBreath(strength: number): void {
+    this.showOff = -1;
+    this.gust(strength);
+  }
+
+  private gust(strength: number): void {
     this.dust.gust(strength);
     // The same gesture as the quiz's, so it means the same thing in both.
     this.guide.setWind(strength);
@@ -212,6 +249,16 @@ export class DrawingSession implements Disposable {
   /** How far the drawn shape is off the surface right now. */
   get shapeLift(): number {
     return this.gem.liftHeight;
+  }
+
+  /** How hard a breath is blowing the genie about right now. */
+  get guideWind(): number {
+    return this.guide.windLean;
+  }
+
+  /** Whether the genie is still demonstrating on its own drawing. */
+  get isShowingOff(): boolean {
+    return this.showOff >= 0;
   }
 
   /** Whether the genie's mouth is moving right now. */
@@ -326,6 +373,35 @@ export class DrawingSession implements Disposable {
     this.gemShadow.placeUnder(this.dustCentre);
   }
 
+  /**
+   * One pass of the genie's demonstration. See `SHOW_OFF_SECONDS`.
+   *
+   * The hop and the turn are moments and the breath is a dial, which is how
+   * the child's own three arrive too — so what is shown is the gesture itself
+   * and not an animation that happens to look like it.
+   */
+  private demonstrate(delta: number): void {
+    if (this.showOff < 0) return;
+    const was = this.showOff;
+    this.showOff += delta;
+    const crossed = (mark: number): boolean => was < mark && this.showOff >= mark;
+
+    if (crossed(SHOW_OFF_HOP)) this.hop(0.8);
+    if (crossed(SHOW_OFF_SPIN)) this.spin();
+
+    const through = (this.showOff - SHOW_OFF_BLOW_FROM) / (SHOW_OFF_BLOW_TO - SHOW_OFF_BLOW_FROM);
+    if (through >= 0 && through <= 1) {
+      // Up and down again rather than on and off: a breath that stops dead
+      // looks like the game was switched off, and the settling is half of what
+      // makes the gesture legible.
+      this.gust(Math.sin(Math.PI * through) * 0.85);
+    } else if (crossed(SHOW_OFF_BLOW_TO)) {
+      this.gust(0);
+    }
+
+    if (this.showOff >= SHOW_OFF_SECONDS) this.showOff = -1;
+  }
+
   update(delta: number, camera?: Camera): void {
     this.guide.update(delta, camera);
     this.dust.update(delta);
@@ -334,6 +410,8 @@ export class DrawingSession implements Disposable {
       this.talkingFor -= delta;
       if (this.talkingFor <= 0) this.guide.setTalking(false);
     }
+
+    this.demonstrate(delta);
 
     this.gem.update(delta);
     // The shadow is told where the stone is *after* the stone has moved, so it
@@ -422,12 +500,18 @@ export class DrawingSession implements Disposable {
   private advance(): void {
     if (this.phase === 'drawing') {
       this.setPhase('admiring');
-      // A beat of silence with the shape still held, before it is swept away.
-      this.timer = 1.2;
+      // The genie's turn with its own drawing, then a beat of quiet before the
+      // shape is swept away. The beat was 1.2 s of nothing happening, which is
+      // where the demonstration goes.
+      this.showOff = 0;
+      this.timer = SHOW_OFF_SECONDS + 1.2;
       return;
     }
     if (this.phase === 'admiring') {
       this.guide.stopReaching();
+      // And nothing is demonstrated at an empty table.
+      this.showOff = -1;
+      this.gust(0);
       // Whatever the child was cheering is going away; leaving the dial up
       // would make the next shape appear already swollen.
       this.gem.setExcitement(0);

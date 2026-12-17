@@ -10,6 +10,16 @@ const star = getDrawable('star') as Drawable;
 const alif = getDrawable('alif') as Drawable;
 
 /** Advances the session's own clock, the way the ticker would. */
+/**
+ * Long enough for a whole drawing: the dust gathering, the genie's own
+ * demonstration on the finished shape, and the beat of quiet after it.
+ *
+ * Named rather than written as a number at each call, because it grew once —
+ * when the demonstration was added — and two tests then reported the session
+ * as stuck in `admiring` when it was merely still showing off.
+ */
+const A_WHOLE_DRAWING_SECONDS = 9;
+
 function advance(session: DrawingSession, seconds: number): void {
   const step = 1 / 60;
   for (let elapsed = 0; elapsed < seconds; elapsed += step) session.update(step);
@@ -59,7 +69,7 @@ describe('DrawingSession', () => {
     await settle();
     expect(session.currentPhase).toBe('drawing');
 
-    advance(session, 6);
+    advance(session, A_WHOLE_DRAWING_SECONDS);
 
     // The loop closes: after admiring the drawing it is asking once more, which
     // is the whole difference between this and the opening show.
@@ -105,7 +115,7 @@ describe('DrawingSession', () => {
     await settle();
     expect(offers[0]).toEqual([]);
 
-    advance(session, 6);
+    advance(session, A_WHOLE_DRAWING_SECONDS);
     expect(offers.at(-1)?.length).toBeGreaterThan(0);
     session.dispose();
   });
@@ -339,6 +349,73 @@ describe('cheering and clapping at the shape', () => {
     session.update(1 / 60);
 
     expect(session.shapeLift).toBeGreaterThan(0);
+    session.dispose();
+  });
+});
+
+/**
+ * The genie showing the child what the toys do.
+ *
+ * Five buttons and a caption naming them do not teach a four-year-old what
+ * «انفخ» means — what teaches the gesture is seeing the drawing answer one. So
+ * the genie performs all three on the shape it has just finished, and then
+ * gets out of the way.
+ */
+describe('the genie demonstrates on its own drawing', () => {
+  it('does nothing while the shape is still being drawn', async () => {
+    const { session } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+    session.choose(star);
+    await settle();
+
+    // Playing with a shape that is not there yet would show the child a
+    // gesture working on nothing.
+    expect(session.isShowingOff).toBe(false);
+    session.dispose();
+  });
+
+  it('hops, turns and blows the finished shape, then stops', async () => {
+    const { session } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+    session.choose(star);
+    await settle();
+
+    // Through the drawing and into the admiring beat.
+    advance(session, 4.0);
+    expect(session.isShowingOff).toBe(true);
+
+    // The turn comes next.
+    advance(session, 0.6);
+    expect(session.shapeSpin).toBeGreaterThan(0);
+
+    // Then the breath, which is a dial as the child's own is — so there is a
+    // wind on the genie partway through rather than a one-off animation.
+    advance(session, 0.9);
+    expect(session.guideWind).toBeGreaterThan(0);
+
+    // And it ends, leaving the toys to the child rather than playing with them
+    // for as long as the shape is up.
+    advance(session, A_WHOLE_DRAWING_SECONDS);
+    expect(session.isShowingOff).toBe(false);
+    session.dispose();
+  });
+
+  it("stops the moment the child joins in", async () => {
+    const { session } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+    session.choose(star);
+    await settle();
+    advance(session, 4.2);
+    expect(session.isShowingOff).toBe(true);
+
+    // The demonstration is an offer. The moment it is taken up it is in the
+    // way — two breaths on one shape, one of them nobody's.
+    session.setBreath(0.7);
+
+    expect(session.isShowingOff).toBe(false);
     session.dispose();
   });
 });

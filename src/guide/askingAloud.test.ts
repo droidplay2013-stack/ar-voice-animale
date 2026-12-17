@@ -31,6 +31,7 @@ const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
  * gap between two.
  */
 const ROUND_GAP_MS = 3200;
+const HANDOVER_MS = 250;
 
 /** Chrome's recognition object, enough of it to be opened and to hear. */
 class FakeEngine {
@@ -112,6 +113,9 @@ function openStudio(): {
   invite: () => void;
   listen: () => void;
   talking: (talking: boolean) => void;
+  drew: () => void;
+  itIsTheChildsTurn: () => void;
+  tap: () => void;
 } {
   const asked: string[] = [];
   const declined: string[] = [];
@@ -148,6 +152,32 @@ function openStudio(): {
     declined.push(result.transcript);
   });
 
+  // `Game`'s hold: once a shape has been drawn, nothing but a tap opens the
+  // ears again. Mirrored here rather than restated, because the hold lives in
+  // three places in `Game` — the phase, the end of the genie's line, and the
+  // frame-loop watchdog — and a harness that models none of them passes while
+  // the tone is back.
+  let drewSomething = false;
+  let tapped = false;
+  /** A shape has been finished, so the child's next turn is theirs to take. */
+  const drew = (): void => {
+    drewSomething = true;
+  };
+  const itIsTheChildsTurn = (): void => {
+    if (drewSomething && !tapped) {
+      // Stopped, not merely left unopened: the recogniser restarts itself
+      // whenever a session ends, so not calling `start()` holds nothing back.
+      recognizer.stop();
+      return;
+    }
+    tapped = false;
+    recognizer.start();
+  };
+  const tap = (): void => {
+    tapped = true;
+    itIsTheChildsTurn();
+  };
+
   const listen = (): void => recognizer.start();
   const talking = (value: boolean): void => {
     talkingNow = value;
@@ -166,7 +196,17 @@ function openStudio(): {
     vi.advanceTimersByTime(600); // the pause before a child starts
   };
 
-  return { engine: FakeEngine.last as FakeEngine, asked, declined, invite, listen, talking };
+  return {
+    engine: FakeEngine.last as FakeEngine,
+    asked,
+    declined,
+    invite,
+    listen,
+    talking,
+    drew,
+    itIsTheChildsTurn,
+    tap,
+  };
 }
 
 describe('asking the studio out loud', () => {
@@ -314,5 +354,55 @@ describe('asking the studio out loud', () => {
 
     expect(asked).toEqual([]);
     expect(declined).toEqual(['ارسم لي حصان']);
+  });
+
+  it('opens itself on the first turn, so the mode is not silent until pressed', () => {
+    const { engine, invite } = openStudio();
+
+    invite();
+
+    // Nothing has taught the child that the chip is a button yet, and a mode
+    // that does nothing until pressed is a mode that looks broken.
+    expect(engine.running).toBe(true);
+    engine.stop();
+  });
+
+  it('waits for a tap once a shape has been drawn', () => {
+    const { engine, invite, drew, itIsTheChildsTurn, tap } = openStudio();
+    invite();
+    engine.stop();
+
+    // The genie has drawn something and asked again. The ears must not open on
+    // their own: the tone would land on a child still playing with the shape,
+    // and it reads as «say something now».
+    drew();
+    itIsTheChildsTurn();
+    vi.advanceTimersByTime(ROUND_GAP_MS);
+    expect(engine.running).toBe(false);
+
+    tap();
+    vi.advanceTimersByTime(HANDOVER_MS + 40);
+
+    expect(engine.running).toBe(true);
+    expect(engine.hear('ارسملي شجرة')).toBe(true);
+  });
+
+  it('wants the tap again on the turn after that', () => {
+    const { engine, invite, drew, itIsTheChildsTurn, tap } = openStudio();
+    invite();
+    engine.stop();
+    drew();
+    tap();
+    vi.advanceTimersByTime(HANDOVER_MS + 40);
+    engine.hear('ارسملي شجرة');
+    engine.stop();
+
+    // One tap buys one turn. Otherwise the first press would switch the tone
+    // back on for the rest of the session.
+    drew();
+    itIsTheChildsTurn();
+    vi.advanceTimersByTime(ROUND_GAP_MS);
+
+    expect(engine.running).toBe(false);
   });
 });

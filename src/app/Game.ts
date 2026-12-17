@@ -237,6 +237,10 @@ export class Game implements Disposable {
   private studioEars: WebSpeechRecognizer | undefined;
   /** Whether the genie's voice is playing right now, for the ear watchdog. */
   private studioTalkingNow = false;
+  /** A shape has been drawn, so the next turn is the child's to ask for. */
+  private studioDrewSomething = false;
+  /** The child has tapped the chip, which is what opens the ears after that. */
+  private studioAsked = false;
   /**
    * Bumped every time a session starts or stops.
    *
@@ -1682,6 +1686,7 @@ export class Game implements Disposable {
         }),
       onPhase: (phase) => {
         this.context.bus.emit('guide:phase', { phase });
+        if (phase === 'drawing') this.studioDrewSomething = true;
         // `waiting` is the genie having asked and stopped. Reached without a
         // spoken line when a device has no recording and the text carries it,
         // so the ears cannot hang off `onEnd` alone.
@@ -1829,7 +1834,14 @@ export class Game implements Disposable {
       }),
     );
     this.studioEars = recognizer;
-    this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenInStudio()));
+    this.resources.add(
+      this.context.bus.on('ui:listen-again', () => {
+        // The tap. It is the only thing that opens the ears once a shape has
+        // been drawn, so it has to pass through the hold above.
+        this.studioAsked = true;
+        this.listenInStudio();
+      }),
+    );
     this.context.bus.emit('voice:availability', { available: true });
     this.resources.addFn(() => {
       recognizer.dispose();
@@ -1860,6 +1872,11 @@ export class Game implements Disposable {
     // Not while the genie is talking: `setQuiet` already holds the session
     // closed deliberately, and `start()` here would be fighting it.
     if (this.studioTalkingNow) return;
+    // And not when the turn is waiting on a tap. This runs every frame, so
+    // reaching past the hold in `listenInStudio` would not merely weaken it —
+    // it would reopen the ears sixty times a second and make the tap
+    // meaningless.
+    if (this.studioDrewSomething && !this.studioAsked) return;
     this.studioEars.start();
   }
 
@@ -1874,6 +1891,29 @@ export class Game implements Disposable {
   private listenInStudio(): void {
     if (!this.studioEars || !this.studio) return;
     if (this.studio.currentPhase !== 'waiting') return;
+    // **After the first drawing the next turn is taken, not offered.**
+    //
+    // Opening the ears the moment the genie stops costs the system tone, and
+    // on the turn after a shape the child is usually still playing with it —
+    // so the tone arrives as an interruption of the reward, reads as «say
+    // something now», and is followed by the silent rounds that spend four
+    // more. Asked for directly: «ما بدي طنطة وكأنه يستعد للسماع… يجب أن أضغط».
+    //
+    // The first turn still opens itself, because nothing has taught the child
+    // that the chip is a button yet and a mode that is silent until pressed is
+    // a mode that looks broken. From the second turn the chip sits there
+    // saying «اضغط وتكلّم», which is the one clearly visible listening state
+    // the research on voice interfaces for children recommends.
+    if (this.studioDrewSomething && !this.studioAsked) {
+      // **Stopped, not merely left unopened.** The recogniser restarts itself
+      // whenever a session ends — that is what `autoRestart` is — so declining
+      // to call `start()` holds nothing back: the ears would churn on their own
+      // and the tone would be exactly where it was. `stop()` clears the wanting.
+      this.studioEars.stop();
+      this.context.bus.emit('voice:listening-changed', { listening: false });
+      return;
+    }
+    this.studioAsked = false;
     this.studioEars.start();
   }
 
