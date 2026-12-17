@@ -472,6 +472,17 @@ export class GuideCharacter implements Disposable {
    * between a genie drawing something and a genie standing next to something
    * that happens to be forming.
    */
+  /**
+   * Whether the hands are held out rather than resting beside the body.
+   *
+   * `reaching` is a latch — once set, only `stopReaching` clears it — so a
+   * caller that simply stops calling `reachTowards` leaves the hands stuck
+   * out. This is how that is checked from outside.
+   */
+  get isReaching(): boolean {
+    return this.reaching;
+  }
+
   reachTowards(target: Vector3): void {
     this.object3D.worldToLocal(this.reach.copy(target));
     this.reaching = true;

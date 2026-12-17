@@ -306,3 +306,70 @@ describe('the turn a snap asks for', () => {
   });
 });
 
+
+describe('the lean a breath asks for', () => {
+  const tilt = (gem: GlyphGem): number => gem.object3D.children[0]?.rotation.z ?? 0;
+
+  it('tips over while the breath lasts and rights itself after', () => {
+    const gem = new GlyphGem();
+
+    gem.lean(1);
+    for (let i = 0; i < 60; i++) gem.update(1 / 60);
+    const over = Math.abs(tilt(gem));
+    // Unmistakable at arm's length. A breath that moved only the dust and the
+    // genie read as the same gesture as a whistle, which is what was reported.
+    expect(over).toBeGreaterThan(0.2);
+    expect(gem.shapeLean).toBeGreaterThan(0.8);
+
+    gem.lean(0);
+    for (let i = 0; i < 180; i++) gem.update(1 / 60);
+
+    // And square to the room again, like the snap's turn: a letter left at an
+    // angle is one the child has to read around for the rest of the round.
+    expect(Math.abs(tilt(gem))).toBeLessThan(0.02);
+    gem.dispose();
+  });
+
+  it('harder means further over, continuously', () => {
+    const gem = new GlyphGem();
+
+    gem.lean(0.3);
+    for (let i = 0; i < 60; i++) gem.update(1 / 60);
+    const gentle = Math.abs(tilt(gem));
+
+    gem.lean(1);
+    for (let i = 0; i < 60; i++) gem.update(1 / 60);
+
+    // A level, not a switch: this is the whole reason the effect teaches
+    // anything, and the reason the button that drives it ramps.
+    expect(Math.abs(tilt(gem))).toBeGreaterThan(gentle * 1.5);
+    gem.dispose();
+  });
+
+  it('leans on a different axis from the lift, so neither swallows the other', () => {
+    const gem = new GlyphGem();
+
+    gem.hover(1);
+    gem.lean(1);
+    for (let i = 0; i < 60; i++) gem.update(1 / 60);
+
+    // A whistle lifts and a breath tips. Both at once must give both, or one
+    // of the two sustained effects is invisible whenever the other is running.
+    expect(gem.hoverHeight).toBeGreaterThan(0.05);
+    expect(Math.abs(tilt(gem))).toBeGreaterThan(0.2);
+    gem.dispose();
+  });
+
+  it('refuses a breath harder than a breath can be', () => {
+    const gem = new GlyphGem();
+
+    gem.lean(4);
+    for (let i = 0; i < 120; i++) gem.update(1 / 60);
+
+    expect(gem.shapeLean).toBeLessThanOrEqual(1);
+    gem.lean(-2);
+    for (let i = 0; i < 180; i++) gem.update(1 / 60);
+    expect(gem.shapeLean).toBeGreaterThanOrEqual(0);
+    gem.dispose();
+  });
+});

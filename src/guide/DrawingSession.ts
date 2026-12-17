@@ -245,6 +245,12 @@ export class DrawingSession implements Disposable {
     this.dust.gust(strength);
     // The same gesture as the quiz's, so it means the same thing in both.
     this.guide.setWind(strength);
+    // **And the letter itself tips over.** The dust and the genie were already
+    // leaning, and the child is looking at neither: with nothing happening to
+    // the shape, a breath and a whistle read as the same sustained gesture.
+    // The whistle lifts, this tips — different axes, so neither can be taken
+    // for the other.
+    this.gem.lean(this.gem.isShowing ? strength : 0);
   }
 
   /** How far a whistle is holding the shape up, for tests and the panel. */
@@ -260,6 +266,16 @@ export class DrawingSession implements Disposable {
   /** How swollen the drawn shape is, for tests and for the tuning panel. */
   get shapeSwell(): number {
     return this.gem.swell;
+  }
+
+  /** How far a breath is tipping the drawn shape over, 0 to 1. */
+  get shapeLean(): number {
+    return this.gem.shapeLean;
+  }
+
+  /** Whether the genie's hands are held out rather than resting beside it. */
+  get guideReaching(): boolean {
+    return this.guide.isReaching;
   }
 
   /** How far the drawn shape is off the surface right now. */
@@ -459,10 +475,20 @@ export class DrawingSession implements Disposable {
     // time. The dust centre is in this session's space, so it converts through
     // the session's own transform — the dust object itself sits at the origin
     // with the centre baked into its particle targets.
-    if (this.phase !== 'waiting' && this.phase !== 'greeting' && this.phase !== 'idle') {
+    // **Only while the dust is gathering.** The quiz's genie never reaches at
+    // all — its hands idle beside it the whole time — and the studio's used to
+    // keep reaching through the admiring, which is now indefinite: the hands
+    // sat stuck out over a finished shape for as long as the child played with
+    // it. They come home the moment the shape exists. The genie made it, and
+    // then let go of it.
+    if (this.phase === 'drawing') {
       this.reachTarget.copy(this.dustCentre);
       this.object3D.localToWorld(this.reachTarget);
       this.guide.reachTowards(this.reachTarget);
+    } else {
+      // Every frame it is not reaching, not once on the way out: `reaching` is
+      // a latch, and the one place that used to clear it was `next()`.
+      this.guide.stopReaching();
     }
   }
 
@@ -551,8 +577,7 @@ export class DrawingSession implements Disposable {
    */
   next(): void {
     if (this.phase !== 'admiring') return;
-    this.guide.stopReaching();
-    // And nothing is demonstrated at an empty table.
+    // Nothing is demonstrated at an empty table.
     this.showOff = -1;
     this.gust(0);
     // Whatever the child was cheering is going away; leaving the dial up

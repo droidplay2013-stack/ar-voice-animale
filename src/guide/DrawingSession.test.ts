@@ -107,6 +107,50 @@ describe('DrawingSession', () => {
     session.dispose();
   });
 
+  it('reaches while it is making the shape and lets go once it is there', async () => {
+    const { session } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+    advance(session, 0.5);
+    // Hands at its sides while it is only talking, as the quiz's genie keeps
+    // them the whole time through.
+    expect(session.guideReaching).toBe(false);
+
+    session.choose(star);
+    await settle();
+    advance(session, 0.5);
+    // Gathering the dust: the drawing has to look like it comes *from* the
+    // genie, not merely happen nearby at the same time.
+    expect(session.guideReaching).toBe(true);
+
+    // And then it lets go. `admiring` has no end but a press now, so hands
+    // that kept reaching sat stuck out over a finished shape for as long as
+    // the child played with it — «يدين المساعد اجعلها كما في احزر الحرف».
+    advance(session, A_WHOLE_DRAWING_SECONDS);
+    expect(session.currentPhase).toBe('admiring');
+    expect(session.guideReaching).toBe(false);
+
+    advance(session, 30);
+    expect(session.guideReaching).toBe(false);
+    session.dispose();
+  });
+
+  it('does not tip a shape that is not there', async () => {
+    const { session } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+
+    // Blowing is allowed in every phase — it hides a drawing rather than
+    // revealing one — but the dust is all there is to scatter at an empty
+    // table, and tipping nothing teaches the child the control is noise.
+    session.setBreath(1);
+    advance(session, 1);
+
+    expect(session.guideWind).toBeGreaterThan(0.3);
+    expect(session.shapeLean).toBe(0);
+    session.dispose();
+  });
+
   it('ignores a second choice while it is already drawing', async () => {
     const respondTo = vi.fn(
       async (choice: Drawable): Promise<GuideTurn> => ({

@@ -309,11 +309,21 @@ export class LetterQuizSession implements Disposable {
     // pure physics read as the one effect that did nothing. A character
     // leaning away from the breath cannot be missed.
     this.guide.setWind(strength);
+    // **And the letter tips over.** Even with the genie leaning, a breath and
+    // a whistle were two sustained holds with nothing between them that
+    // touched the thing the child is actually looking at. The whistle lifts
+    // the letter, this tips it: different axes, so neither reads as the other.
+    this.gem.lean(this.gem.isShowing ? strength : 0);
   }
 
   /** A whistle: the letter rises and stays up while it lasts. */
   setWhistle(strength: number): void {
     this.gem.hover(this.gem.isShowing ? strength : 0);
+  }
+
+  /** How far a breath is tipping the reward over, 0 to 1. */
+  get shapeLean(): number {
+    return this.gem.shapeLean;
   }
 
   /** How high a whistle is holding the reward, for tests and the panel. */

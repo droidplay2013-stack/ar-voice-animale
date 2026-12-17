@@ -86,7 +86,14 @@ export const JEWELS: readonly { readonly core: number; readonly edge: number }[]
  * ran off the top of the frame and it collided with the picture beside it. This
  * is the most it can grow and still be a letter on a table.
  */
-const EXCITEMENT_GROWTH = 0.8;
+/*
+ * Raised from 0.8 on request — «اجعل الحرف يكبر اكثر عن الصراخ بشكل مستمر».
+ * The note above still holds and is the price: a tall letter's dots now do
+ * reach the top of the frame at a full shout, and a very swollen one comes
+ * close to the genie beside it. That is the trade the request asks for, and a
+ * shout the child can plainly see outweighs a dot clipped at full volume.
+ */
+const EXCITEMENT_GROWTH = 1.2;
 /** How fast the stone chases the cheer, per second. */
 const EXCITEMENT_CHASE = 6;
 /**
@@ -118,6 +125,30 @@ const SPIN_SECONDS = 0.7;
 const HOVER_HEIGHT = 0.075;
 /** How fast it rises and falls, per second. */
 const HOVER_CHASE = 5;
+/**
+ * How far a full breath tips the letter over, in radians.
+ *
+ * **This is the whole difference between a breath and a whistle.** Blowing
+ * used to move nothing but the dust and the genie, and the child is looking at
+ * the letter — so the two sustained effects read as the same gesture, which is
+ * what was reported («النفخ لا زال كما الصفير تقريبا»). A whistle *lifts*; a
+ * breath *tips*. Different axes, so neither can be mistaken for the other, and
+ * a child blowing at a letter and watching it lean away has been told exactly
+ * what their breath did.
+ *
+ * Twenty degrees. Enough to be unmistakable at arm's length, and short of the
+ * angle where a fourteen-layer letter starts showing its edge and reads as the
+ * snap's turn instead.
+ */
+const LEAN_ANGLE = 0.35;
+/**
+ * How fast it tips and recovers, per second.
+ *
+ * It takes the wind faster than it lets it go, so releasing reads as the
+ * letter righting itself rather than as a slider being dragged back.
+ */
+const LEAN_CHASE = 6;
+const LEAN_RECOVER = 2.4;
 
 export class GlyphGem implements Disposable {
   readonly object3D = new Group();
@@ -152,6 +183,8 @@ export class GlyphGem implements Disposable {
   /** Where the whistle wants the letter, and where it currently is. */
   private hoverWanted = 0;
   private hovering = 0;
+  private leanWanted = 0;
+  private leaning = 0;
   private lift = 0;
   private liftSpeed = 0;
   private target = 0;
@@ -335,6 +368,23 @@ export class GlyphGem implements Disposable {
     this.spinLeft = SPIN_SECONDS;
   }
 
+  /**
+   * Tips the letter over, for as long as the breath lasts.
+   *
+   * A level rather than an impulse, like the whistle and for the same reason:
+   * a breath is something the child is *doing*, and harder should mean further
+   * over, continuously. It rides alongside the hop, the lift and the swell —
+   * nothing here writes a pose another effect owns.
+   */
+  lean(strength: number): void {
+    this.leanWanted = Math.min(1, Math.max(0, strength));
+  }
+
+  /** How far over the letter is leaning, 0 to 1. For tests and the panel. */
+  get shapeLean(): number {
+    return this.leaning;
+  }
+
   /** How far through a turn it is, 0 to 1. For tests and the tuning panel. */
   get spinProgress(): number {
     return this.spinLeft > 0 ? 1 - this.spinLeft / SPIN_SECONDS : 0;
@@ -407,6 +457,12 @@ export class GlyphGem implements Disposable {
     // that wavers must not make the letter stutter.
     const hoverChase = 1 - Math.exp(-HOVER_CHASE * delta);
     this.hovering += (this.hoverWanted - this.hovering) * hoverChase;
+
+    // The lean, on its own axis so it cannot be confused with the lift, and
+    // with its own asymmetric chase so letting go reads as recovery.
+    const leanRate = this.leanWanted > this.leaning ? LEAN_CHASE : LEAN_RECOVER;
+    this.leaning += (this.leanWanted - this.leaning) * (1 - Math.exp(-leanRate * delta));
+    this.mesh.rotation.z = -this.leaning * LEAN_ANGLE;
 
     // Excitement is chased rather than snapped to, so a voice that flutters
     // does not make the letter flicker.

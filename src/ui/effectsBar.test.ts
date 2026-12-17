@@ -13,6 +13,8 @@ function build(): {
   bus: GameEventBus;
   levels: number[];
   beats: number[];
+  breaths: number[];
+  whistles: number[];
   resources: DisposableStore;
 } {
   const bus = new EventBus<GameEvents>();
@@ -34,11 +36,23 @@ function build(): {
 
   const levels: number[] = [];
   const beats: number[] = [];
+  const breaths: number[] = [];
+  const whistles: number[] = [];
   const resources = new DisposableStore();
   resources.add(bus.on('audio:level', ({ volume }) => levels.push(volume)));
   resources.add(bus.on('audio:beat', ({ intensity }) => beats.push(intensity)));
+  resources.add(bus.on('audio:blow', ({ strength }) => breaths.push(strength)));
+  resources.add(bus.on('audio:whistle', ({ strength }) => whistles.push(strength)));
 
-  return { bar: createEffectsBar(context, resources), bus, levels, beats, resources };
+  return {
+    bar: createEffectsBar(context, resources),
+    bus,
+    levels,
+    beats,
+    breaths,
+    whistles,
+    resources,
+  };
 }
 
 /** jsdom has no pointer capture; the real one is a no-op here either way. */
@@ -154,6 +168,67 @@ describe('the shout button', () => {
     // The timer itself, not what it emits. Disposing the store also unhooks the
     // listener, so watching the events would pass with the timer still running
     // for the life of the page — the leak this is meant to catch.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+/**
+ * **The held buttons are dials, not switches.**
+ *
+ * The microphone reports a shout, a whistle and a breath as a *level* — how
+ * loud, how hard, continuously. Two of the three used to emit a flat 1 the
+ * instant they went down, so pressing them could not mean the same thing as
+ * doing them, which is the gap «اجعلها تفعل عمل المؤثر الصوتي» names.
+ */
+describe.each([
+  ['the blow button', '.effect--blow', 'breaths'] as const,
+  ['the whistle button', '.effect--whistle', 'whistles'] as const,
+])('%s asks for a level, not a switch', (_name, selector, channel) => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts strong and keeps climbing while it is held', () => {
+    const built = build();
+    const sent = built[channel];
+    const button = built.bar.querySelector(selector) as HTMLElement;
+
+    press(button, 'pointerdown');
+    // Strong from the first instant: a press that started at nothing moved the
+    // letter by a seventh and let it fall straight back, which is how the
+    // shout earned this and why it is now shared.
+    expect(sent[0]).toBeGreaterThan(0.3);
+    const onset = sent[0] as number;
+    // And short of full, or holding it has nowhere left to go.
+    expect(onset).toBeLessThan(1);
+
+    vi.advanceTimersByTime(300);
+    expect(sent.at(-1) as number).toBeGreaterThan(onset);
+
+    // Never past a full breath, however long a child leans on it.
+    vi.advanceTimersByTime(5000);
+    expect(Math.max(...sent)).toBe(1);
+
+    press(button, 'pointerup');
+    expect(sent.at(-1)).toBe(0);
+    built.resources.dispose();
+  });
+
+  it('lets go on the way out, and leaves no timer behind', () => {
+    const built = build();
+    const sent = built[channel];
+    press(built.bar.querySelector(selector) as HTMLElement, 'pointerdown');
+    vi.advanceTimersByTime(200);
+
+    built.resources.dispose();
+
+    // Or the letter stays leaning — or hanging in the air — over whatever
+    // screen comes next, with a timer still running for the life of the page.
+    expect(sent.at(-1)).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

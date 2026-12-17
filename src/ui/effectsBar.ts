@@ -28,6 +28,71 @@ import { el } from './Screen';
  */
 const ONSET = 0.5;
 
+/** How much a held button climbs every `RAMP_MS`. */
+const RAMP_STEP = 0.06;
+const RAMP_MS = 50;
+
+/**
+ * A button that is **held** — a shout, a whistle, a breath.
+ *
+ * All three are things the child keeps doing, and the microphone reports all
+ * three as a *level*: how loud, how hard, continuously. Two of them used to
+ * emit a flat 1 the instant they went down and 0 on release, which is a
+ * switch, not a sound — so pressing them could never mean the same thing as
+ * doing them, and «اجعلها تفعل عمل المؤثر الصوتي» is exactly that gap.
+ *
+ * Loud from the first instant and then louder, which is the lesson the shout
+ * learned the hard way: starting from nothing made a tap — which is what a
+ * button invites — move the letter by a seventh and let it fall straight back,
+ * and the effect was reported as not working at all.
+ */
+function heldDial(
+  button: HTMLElement,
+  resources: DisposableStore,
+  send: (strength: number) => void,
+): void {
+  let strength = 0;
+  let ramp: ReturnType<typeof setInterval> | undefined;
+
+  const down = (event: Event): void => {
+    // Stops the press turning into a scroll or a text selection on a phone,
+    // which would cancel the pointerup and leave the effect stuck on.
+    event.preventDefault();
+    hold(event);
+    if (ramp) return;
+    strength = ONSET;
+    send(strength);
+    ramp = setInterval(() => {
+      strength = Math.min(strength + RAMP_STEP, 1);
+      send(strength);
+    }, RAMP_MS);
+  };
+  const up = (): void => {
+    if (ramp) clearInterval(ramp);
+    ramp = undefined;
+    strength = 0;
+    send(strength);
+  };
+
+  button.addEventListener('pointerdown', down);
+  // `pointercancel` matters as much as `pointerup`: a press the browser takes
+  // over — a scroll, a back gesture — never sends an up, and the effect would
+  // stay on for ever. `pointerleave` used to be here too and had to go: now
+  // that the pointer is captured it fires on the slightest drift, which is
+  // precisely the press it was meant to preserve.
+  for (const done of ENDERS) button.addEventListener(done, up);
+  resources.addFn(() => {
+    button.removeEventListener('pointerdown', down);
+    for (const done of ENDERS) button.removeEventListener(done, up);
+    if (ramp) clearInterval(ramp);
+    // Let go on the way out, or the letter hangs in the air — or leans, or
+    // stays swollen — over whatever screen comes next.
+    send(0);
+  });
+}
+
+const ENDERS = ['pointerup', 'pointercancel'] as const;
+
 export function createEffectsBar(
   context: GameContext,
   resources: DisposableStore,
@@ -44,48 +109,9 @@ export function createEffectsBar(
     ],
   );
 
-  let volume = 0;
-  let ramp: ReturnType<typeof setInterval> | undefined;
-  const emit = (): void => context.bus.emit('audio:level', { volume, bass: volume });
-
-  const startShout = (event: Event): void => {
-    // Stops the press turning into a scroll or a text selection on a phone,
-    // which would cancel the pointerup and leave the shape stuck large.
-    event.preventDefault();
-    hold(event);
-    if (ramp) return;
-    // Loud from the first instant, then louder. It used to start at nothing and
-    // climb by six hundredths every fiftieth of a second, so a tap — which is
-    // what a button invites — moved the letter by a seventh and let it fall
-    // straight back. Nobody could see it, and the effect was reported as not
-    // working at all. A shout starts loud.
-    volume = ONSET;
-    emit();
-    ramp = setInterval(() => {
-      volume = Math.min(volume + 0.06, 1);
-      emit();
-    }, 50);
-  };
-  const stopShout = (): void => {
-    if (ramp) clearInterval(ramp);
-    ramp = undefined;
-    volume = 0;
-    emit();
-  };
-
-  shout.addEventListener('pointerdown', startShout);
-  // `pointercancel` matters as much as `pointerup`: a press the browser takes
-  // over — a scroll, a back gesture — never sends an up, and the shape would
-  // stay big for ever. `pointerleave` used to be here too and had to go: now
-  // that the pointer is captured it fires on the slightest drift, which is
-  // precisely the press it was meant to preserve.
-  const enders = ['pointerup', 'pointercancel'] as const;
-  for (const done of enders) shout.addEventListener(done, stopShout);
-  resources.addFn(() => {
-    shout.removeEventListener('pointerdown', startShout);
-    for (const done of enders) shout.removeEventListener(done, stopShout);
-    if (ramp) clearInterval(ramp);
-  });
+  heldDial(shout, resources, (volume) =>
+    context.bus.emit('audio:level', { volume, bass: volume }),
+  );
 
   const clap = el(
     'button',
@@ -115,22 +141,7 @@ export function createEffectsBar(
       el('span', { className: 'effect__label', text: 'صفّر' }),
     ],
   );
-  const pipe = (strength: number): void => context.bus.emit('audio:whistle', { strength });
-  const startWhistle = (event: Event): void => {
-    event.preventDefault();
-    hold(event);
-    pipe(1);
-  };
-  const stopWhistle = (): void => pipe(0);
-  whistle.addEventListener('pointerdown', startWhistle);
-  for (const done of enders) whistle.addEventListener(done, stopWhistle);
-  resources.addFn(() => {
-    whistle.removeEventListener('pointerdown', startWhistle);
-    for (const done of enders) whistle.removeEventListener(done, stopWhistle);
-    // Put the letter down on the way out, or it hangs in the air over
-    // whatever screen comes next.
-    pipe(0);
-  });
+  heldDial(whistle, resources, (strength) => context.bus.emit('audio:whistle', { strength }));
 
   // A tap, like the clap, because a snap is an instant too. The one thing it
   // shows that nothing else does: the letter has a back. It is fourteen layers
@@ -164,23 +175,7 @@ export function createEffectsBar(
     ],
   );
 
-  const breathe = (strength: number): void => context.bus.emit('audio:blow', { strength });
-  const startBlow = (event: Event): void => {
-    event.preventDefault();
-    hold(event);
-    breathe(1);
-  };
-  const stopBlow = (): void => breathe(0);
-
-  blow.addEventListener('pointerdown', startBlow);
-  for (const done of enders) blow.addEventListener(done, stopBlow);
-  resources.addFn(() => {
-    blow.removeEventListener('pointerdown', startBlow);
-    for (const done of enders) blow.removeEventListener(done, stopBlow);
-    // Let go of the wind on the way out, or the dust stays scattered over
-    // whatever screen comes next.
-    breathe(0);
-  });
+  heldDial(blow, resources, (strength) => context.bus.emit('audio:blow', { strength }));
 
   return el('nav', { className: 'effects', attrs: { 'aria-label': 'مؤثرات' } }, [
     shout,
