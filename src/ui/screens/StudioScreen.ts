@@ -152,6 +152,22 @@ export class StudioScreen implements Screen {
       className: 'hud__caption effects__hint',
       text: 'جرّبها! صفّق · صفّر · انفخ · اصرخ',
     });
+    // The way on, and the same button the quiz uses, for the same reason: the
+    // seconds after a shape appears are the only ones where the clap, the pop
+    // and the breath have anything to act on, so nothing sweeps it away on a
+    // timer. Set apart from the genie's offer row so it is never mistaken for
+    // a fourth thing to draw.
+    const next = el('button', {
+      className: 'choice choice--next',
+      attrs: { type: 'button', 'aria-label': 'ارسم شيئاً آخر' },
+    }, [
+      el('span', { className: 'choice__glyph', text: '👈' }),
+      el('span', { className: 'choice__name', text: 'التالي' }),
+    ]);
+    const onNext = (): void => context.bus.emit('guide:next-requested', {});
+    next.addEventListener('click', onNext);
+    this.resources.addFn(() => next.removeEventListener('click', onNext));
+
     this.resources.add(
       context.bus.on('guide:phase', ({ phase }) => {
         // **`holding`, not `drawing`.** The request is accepted seconds before
@@ -170,6 +186,10 @@ export class StudioScreen implements Screen {
         // ears are held, so leaving «قل: ارسم لي قطة» on screen invites the
         // child to speak into a microphone nothing is holding.
         if (phase !== 'waiting') mic.classList.remove('mic--visible');
+        // Held back through `holding`, which is the genie's own turn with the
+        // shape — demonstrating what the toys do to it. The first thing
+        // offered after a drawing is the reward, not a way past it.
+        next.classList.toggle('choice--visible', phase === 'admiring');
       }),
     );
 
@@ -182,7 +202,7 @@ export class StudioScreen implements Screen {
       el('header', { className: 'hud__bar' }, [back]),
       line,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [heard, mic, playHint, effects, choices]),
+      el('footer', { className: 'hud__footer' }, [heard, mic, playHint, effects, next, choices]),
     ]);
   }
 

@@ -524,29 +524,47 @@ export class DrawingSession implements Disposable {
     // reach the end of it with the stone never having been shown.
     if (this.phase === 'drawing' || this.phase === 'holding') {
       this.setPhase('admiring');
-      // The genie's turn with its own drawing, then a beat of quiet before the
-      // shape is swept away. The beat was 1.2 s of nothing happening, which is
-      // where the demonstration goes.
+      // The genie's turn with its own drawing, and then it waits. The
+      // demonstration keeps its own clock in `demonstrate`, so no timer is
+      // armed here: nothing is counting down towards sweeping the shape away.
+      // `next()` is the only way on.
       this.showOff = 0;
-      this.timer = SHOW_OFF_SECONDS + 1.2;
+      this.timer = 0;
       return;
     }
-    if (this.phase === 'admiring') {
-      this.guide.stopReaching();
-      // And nothing is demonstrated at an empty table.
-      this.showOff = -1;
-      this.gust(0);
-      // Whatever the child was cheering is going away; leaving the dial up
-      // would make the next shape appear already swollen.
-      this.gem.setExcitement(0);
-      this.gem.hide(0.5);
-      this.gemShadow.hide(0.5);
-      this.dust.idle(1.4);
-      this.guide.setExpression('asking');
-      this.say('ماذا نرسم الآن؟');
-      this.setPhase('waiting');
-      this.options.onOffer?.(this.offer);
-    }
+  }
+
+  /**
+   * The child is done with this one.
+   *
+   * **The session does not move on by itself.** It used to sweep the shape
+   * away about three seconds after the genie finished showing it off, which
+   * are the only seconds in the mode where the clap, the whistle and the
+   * breath have anything to act on — a timer there takes the toys away just as
+   * the child finds them. The quiz stopped doing this for the same reason, and
+   * the studio was left behind: «لا تنتقل إلى الرسمة الأخرى إلا عند الضغط على
+   * التالي… لتجعل فرصة للعب بالمؤثرات».
+   *
+   * So the shape stays until this is called. Ignored in any other phase, so a
+   * press that arrives late cannot sweep a table that is already empty or cut
+   * short a drawing that has only just begun.
+   */
+  next(): void {
+    if (this.phase !== 'admiring') return;
+    this.guide.stopReaching();
+    // And nothing is demonstrated at an empty table.
+    this.showOff = -1;
+    this.gust(0);
+    // Whatever the child was cheering is going away; leaving the dial up
+    // would make the next shape appear already swollen.
+    this.gem.setExcitement(0);
+    this.gem.hide(0.5);
+    this.gemShadow.hide(0.5);
+    this.dust.idle(1.4);
+    this.guide.setExpression('asking');
+    this.say('ماذا نرسم الآن؟');
+    this.setPhase('waiting');
+    this.options.onOffer?.(this.offer);
   }
 
   /**

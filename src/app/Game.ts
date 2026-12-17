@@ -1849,6 +1849,20 @@ export class Game implements Disposable {
         this.listenInStudio();
       }),
     );
+    this.resources.add(
+      this.context.bus.on('guide:next-requested', () => {
+        // **One press, both jobs.** A child pressing «التالي» has finished
+        // playing with the shape and is asking for another turn, which is
+        // exactly what the tap on the chip means — so this counts as the tap.
+        // Otherwise they would press «التالي» and then have to find the chip
+        // and press that too, for the same intention.
+        //
+        // Set before `next()`, because `next()` reaches `waiting` and the
+        // phase itself calls `listenInStudio`.
+        this.studioAsked = true;
+        this.studio?.next();
+      }),
+    );
     this.context.bus.emit('voice:availability', { available: true });
     this.resources.addFn(() => {
       recognizer.dispose();

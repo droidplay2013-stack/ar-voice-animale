@@ -21,6 +21,8 @@ function mount(): { root: HTMLElement; bus: EventBus<GameEvents> } {
 }
 
 const mic = (root: HTMLElement): HTMLElement => root.querySelector('.mic') as HTMLElement;
+const next = (root: HTMLElement): HTMLElement =>
+  root.querySelector('.choice--next') as HTMLElement;
 const micText = (root: HTMLElement): string => root.querySelector('.mic__text')?.textContent ?? '';
 const heard = (root: HTMLElement): HTMLElement => root.querySelector('.heard') as HTMLElement;
 
@@ -152,6 +154,30 @@ describe('the studio HUD once there is something to play with', () => {
     // The ears are held shut until the shape is finished, so the chip would be
     // inviting the child to speak into a microphone nothing is holding.
     expect(mic(root).classList.contains('mic--visible')).toBe(false);
+  });
+
+  it('offers the way on only once the genie has had its turn with the shape', () => {
+    const { root, bus } = mount();
+    const asked: unknown[] = [];
+    bus.on('guide:next-requested', (payload) => asked.push(payload));
+
+    // Nothing to move on from yet.
+    bus.emit('guide:phase', { phase: 'waiting' });
+    expect(next(root).classList.contains('choice--visible')).toBe(false);
+    // And held back through the genie's own demonstration: the first thing
+    // offered after a drawing is the reward, not a way past it.
+    bus.emit('guide:phase', { phase: 'holding' });
+    expect(next(root).classList.contains('choice--visible')).toBe(false);
+
+    bus.emit('guide:phase', { phase: 'admiring' });
+    expect(next(root).classList.contains('choice--visible')).toBe(true);
+
+    next(root).click();
+    expect(asked).toHaveLength(1);
+
+    // Gone again with the shape it was moving on from.
+    bus.emit('guide:phase', { phase: 'waiting' });
+    expect(next(root).classList.contains('choice--visible')).toBe(false);
   });
 
   it('takes the toys away when the genie asks again', () => {

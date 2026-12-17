@@ -42,6 +42,14 @@ export interface GameEvents {
    * away. Now the reward stays until this says otherwise.
    */
   'quiz:next-requested': Record<string, never>;
+  /**
+   * The child is finished with the shape the genie drew, and wants another
+   * turn. The studio carries the same timer problem the quiz had and the same
+   * answer: the shape stays until this says otherwise. It also counts as the
+   * child taking their turn, so one press both moves on and opens the ears —
+   * two presses to get back to talking would be one too many.
+   */
+  'guide:next-requested': Record<string, never>;
   'ui:english-requested': Record<string, never>;
   'ui:arabic-requested': Record<string, never>;
   'ui:music-stop': Record<string, never>;

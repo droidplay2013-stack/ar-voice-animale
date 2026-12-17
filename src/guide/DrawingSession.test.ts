@@ -70,6 +70,7 @@ describe('DrawingSession', () => {
     expect(session.currentPhase).toBe('drawing');
 
     advance(session, A_WHOLE_DRAWING_SECONDS);
+    session.next();
 
     // The loop closes: after admiring the drawing it is asking once more, which
     // is the whole difference between this and the opening show.
@@ -101,6 +102,7 @@ describe('DrawingSession', () => {
     // must not strand the turn.
     advance(session, A_WHOLE_DRAWING_SECONDS);
     expect(phases).toContain('admiring');
+    session.next();
     expect(session.currentPhase).toBe('waiting');
     session.dispose();
   });
@@ -142,7 +144,48 @@ describe('DrawingSession', () => {
     expect(offers[0]).toEqual([]);
 
     advance(session, A_WHOLE_DRAWING_SECONDS);
+    session.next();
     expect(offers.at(-1)?.length).toBeGreaterThan(0);
+    session.dispose();
+  });
+
+  it('leaves the shape on the table until the child says to move on', async () => {
+    const { session, offers, lines } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+
+    session.choose(star);
+    await settle();
+    advance(session, A_WHOLE_DRAWING_SECONDS);
+    offers.length = 0;
+
+    // **Nothing is counting down here.** These are the only seconds in the
+    // mode where the clap, the pop and the breath have anything to act on, and
+    // a timer that sweeps the shape away takes the toys away just as the child
+    // finds them. Half a minute of it, which is longer than any timer the
+    // session ever had.
+    advance(session, 30);
+
+    expect(session.currentPhase).toBe('admiring');
+    // And it has not quietly started asking again behind the shape either.
+    expect(offers).toEqual([]);
+
+    session.next();
+    expect(session.currentPhase).toBe('waiting');
+    expect(offers.at(-1)?.length).toBeGreaterThan(0);
+
+    // A press with nothing to move on from does nothing at all. Without the
+    // guard it says «ماذا نرسم الآن؟» again over the top of itself and offers
+    // the row a second time, and the same stale press landing a moment into
+    // the next drawing would sweep a shape that had only just begun.
+    const saidSoFar = lines.length;
+    session.next();
+    expect(lines.length).toBe(saidSoFar);
+
+    session.choose(alif);
+    await settle();
+    session.next();
+    expect(session.currentPhase).not.toBe('waiting');
     session.dispose();
   });
 
