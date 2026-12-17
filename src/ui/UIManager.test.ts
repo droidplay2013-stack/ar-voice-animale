@@ -92,7 +92,7 @@ describe('UIManager', () => {
     expect(root.querySelector('.message__text')?.textContent).toContain('الواقع المعزز');
   });
 
-  it('shows the live frame rate from perf samples, without measuring anything itself', () => {
+  it('keeps the frame counter out of the screen the child sees', () => {
     const { context, bus } = createContext();
     const ui = new UIManager(root, context);
     ui.start();
@@ -100,20 +100,9 @@ describe('UIManager', () => {
 
     bus.emit('perf:sample', { fps: 58, frameMs: 17.2, cpuMs: 6.4 });
 
-    // The frame period is 1000 / fps and says nothing new; what the HUD shows
-    // beside the rate is how much of each frame was our own work.
-    expect(root.querySelector('.hud__fps')?.textContent).toBe('58 fps · 6.4 ms js');
-  });
-
-  it('stops updating the frame rate once the preview screen is replaced', () => {
-    const { context, bus } = createContext();
-    const ui = new UIManager(root, context);
-    ui.start();
-    bus.emit('state:changed', { from: GameStateId.Menu, to: GameStateId.Preview });
-    bus.emit('state:changed', { from: GameStateId.Preview, to: GameStateId.Menu });
-
-    bus.emit('perf:sample', { fps: 58, frameMs: 17.2, cpuMs: 6.4 });
-
+    // The frame rate is a number for whoever is tuning the scene, and it sat in
+    // the corner of every screen. It lives in the sizing panel now, so no
+    // screen reads perf samples at all.
     expect(root.querySelector('.hud__fps')).toBeNull();
     expect(bus.listenerCount('perf:sample')).toBe(0);
   });

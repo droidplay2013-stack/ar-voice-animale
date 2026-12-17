@@ -163,9 +163,28 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   // reaching it and being judged a voice — look identical from outside. These
   // three numbers tell them apart in a second, and they are the numbers the
   // thresholds in `MicLevel` and `blowDetector` are set from.
+  // **The frame counter, which used to sit in the HUD's own bar.**
+  //
+  // It was on screen in every mode, over the camera, in a game played by a
+  // five-year-old: a number that means nothing to the child, nothing to the
+  // parent holding the phone, and everything to whoever is tuning the thing.
+  // It belongs with the other developer readouts, behind one press, and the
+  // panel now stands where it used to.
+  const frames = document.createElement('div');
+  frames.className = 'tuning__sound tuning__frames';
+  frames.textContent = '— fps';
+  resources.add(
+    bus.on('perf:sample', ({ fps, frameMs }) => {
+      // Our own cost per frame beside the rate: the rate says whether it is
+      // smooth, and this says whether there is any headroom left.
+      frames.textContent = `${Math.round(fps)} fps · ${frameMs.toFixed(1)} ms js`;
+    }),
+  );
+
   const sound = document.createElement('div');
   sound.className = 'tuning__sound';
   sound.textContent = 'الصوت: —';
+  body.appendChild(frames);
   body.appendChild(sound);
   let lastShown = 0;
   resources.add(

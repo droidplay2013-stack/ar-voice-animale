@@ -44,6 +44,7 @@ import type { GameContext } from './GameContext';
 import { clearGlyphStencils } from '@/fx/ShapeSampler';
 import { VoiceAnswering } from '@/quiz/VoiceAnswering';
 import type { HearableLetter } from '@/quiz/hearLetter';
+import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
 import { hearDrawable } from '@/guide/hearDrawable';
 import { MicLevel } from '@/audio/MicLevel';
@@ -232,6 +233,8 @@ export class Game implements Disposable {
   /** Whether the genie has begun talking, so becoming visible twice is harmless. */
   private studioTalking = false;
   private studioEars: WebSpeechRecognizer | undefined;
+  /** Whether the genie's voice is playing right now, for the ear watchdog. */
+  private studioTalkingNow = false;
   /**
    * Bumped every time a session starts or stops.
    *
@@ -1638,10 +1641,12 @@ export class Game implements Disposable {
       speak: (text, callbacks) =>
         this.speech.speak(text, {
           onStart: () => {
+            this.studioTalkingNow = true;
             this.studioEars?.setQuiet(true);
             callbacks.onStart();
           },
           onEnd: () => {
+            this.studioTalkingNow = false;
             this.studioEars?.setQuiet(false);
             // The genie has stopped and it is the child's turn, which is the
             // one moment in the mode when a tone means «your turn» rather than
@@ -1786,6 +1791,16 @@ export class Game implements Disposable {
         this.context.bus.emit('voice:listening-changed', { listening }),
       ),
     );
+    this.resources.add(
+      recognizer.onError((error) => {
+        // Said, not swallowed. A refused microphone is the one failure a tap
+        // cannot fix, and the HUD has to stop promising that asking works.
+        this.context.bus.emit('voice:error', { code: error.code, message: error.message });
+        if (error.code === SpeechErrorCode.PermissionDenied) {
+          this.context.bus.emit('voice:availability', { available: false });
+        }
+      }),
+    );
     this.studioEars = recognizer;
     this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenInStudio()));
     this.context.bus.emit('voice:availability', { available: true });
@@ -1793,6 +1808,32 @@ export class Game implements Disposable {
       recognizer.dispose();
       this.studioEars = undefined;
     });
+  }
+
+  /**
+   * **A watchdog, because one missed call makes the mode deaf again.**
+   *
+   * The ears are opened from two places — the genie's line ending, and the
+   * phase reaching `waiting` — and both are correct. But the mode is only as
+   * good as the least reliable of them: a clip whose `onEnd` never arrives, a
+   * phase reached by a route nobody thought of, a session the engine declines
+   * once, and the genie waits with no timer on it in front of a child whose
+   * every word goes nowhere. That failure is silent and total, and it is
+   * exactly the failure this mode shipped with.
+   *
+   * So the frame loop checks the one invariant instead of trusting the events:
+   * **if the genie is waiting and nothing is listening, listen.** It costs a
+   * comparison a frame, and it makes the whole class of ordering bug a
+   * half-second delay rather than a dead mode.
+   */
+  private keepStudioListening(): void {
+    if (!this.studioEars || !this.studio) return;
+    if (this.studio.currentPhase !== 'waiting') return;
+    if (this.studioEars.isListening) return;
+    // Not while the genie is talking: `setQuiet` already holds the session
+    // closed deliberately, and `start()` here would be fighting it.
+    if (this.studioTalkingNow) return;
+    this.studioEars.start();
   }
 
   /**
@@ -1958,6 +1999,7 @@ export class Game implements Disposable {
     // looking — in a session that is the device's, not ours.
     this.intro?.update(frame.delta, this.renderer.viewCamera);
     this.studio?.update(frame.delta, this.renderer.viewCamera);
+    this.keepStudioListening();
     this.english?.update(frame.delta, this.renderer.viewCamera);
     this.publishRoomSound();
     this.animator?.update(frame.delta);

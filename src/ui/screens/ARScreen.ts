@@ -21,15 +21,6 @@ export class ARScreen implements Screen {
   private readonly resources = new DisposableStore();
 
   mount(context: GameContext): HTMLElement {
-    const fps = el('span', { className: 'hud__fps', text: '— fps' });
-    this.resources.add(
-      context.bus.on('perf:sample', (sample) => {
-        // Frame period is just 1000 / fps; our own cost per frame is the
-        // number that says whether there is any headroom left.
-        fps.textContent = `${sample.fps} fps · ${sample.cpuMs.toFixed(1)} ms js`;
-      }),
-    );
-
     const back = el('button', {
       className: 'hud__back',
       text: '‹ خروج',
@@ -165,7 +156,7 @@ export class ARScreen implements Screen {
     );
 
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back, fps]),
+      el('header', { className: 'hud__bar' }, [back]),
       guideLine,
       coach.element,
       el('footer', { className: 'hud__footer' }, [mic, status, clipBar]),

@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DRAWABLES } from '@/config/drawables';
+import { gameConfig } from '@/config/gameConfig';
+import { Logger, LogLevel, MemorySink } from '@/core/Logger';
+import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
+import { hearDrawable } from './hearDrawable';
+
+/**
+ * The studio and the **real** recogniser, driven together through a turn.
+ *
+ * The matcher's own tests prove it can turn «ارسملي قطة» into the cat; they
+ * cannot prove anything is listening when the child says it, and that is the
+ * half that was missing — the mode had no microphone at all. A matcher nobody
+ * feeds is the same thing to a child as no matcher.
+ *
+ * So what is asserted here is not a unit's behaviour but the promise: **when
+ * the child asks, the engine is open.** Modelled on `quiz/answeringAloud.test.ts`
+ * for exactly the reason that one exists: the pair is where the microphone is
+ * opened and closed, and a test of either half alone passes while the mode is
+ * deaf.
+ */
+
+const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
+
+/** Chrome's recognition object, enough of it to be opened and to hear. */
+class FakeEngine {
+  static last: FakeEngine | undefined;
+
+  lang = '';
+  continuous = false;
+  interimResults = false;
+  maxAlternatives = 0;
+  starts = 0;
+  running = false;
+
+  onresult: ((event: unknown) => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  onstart: (() => void) | null = null;
+
+  constructor() {
+    FakeEngine.last = this;
+  }
+
+  start(): void {
+    if (this.running) throw new Error('InvalidStateError');
+    this.running = true;
+    this.starts += 1;
+    this.onstart?.();
+  }
+
+  stop(): void {
+    this.end();
+  }
+
+  abort(): void {
+    if (!this.running) return;
+    this.onerror?.({ error: 'aborted' });
+    this.end();
+  }
+
+  silentRound(): void {
+    if (!this.running) return;
+    this.onerror?.({ error: 'no-speech' });
+    this.end();
+  }
+
+  hear(said: string): boolean {
+    if (!this.running) return false;
+    this.onresult?.({
+      resultIndex: 0,
+      results: {
+        length: 1,
+        0: { isFinal: true, length: 1, 0: { transcript: said, confidence: 0.9 } },
+      },
+    });
+    return true;
+  }
+
+  private end(): void {
+    if (!this.running) return;
+    this.running = false;
+    this.onend?.();
+  }
+}
+
+/**
+ * The studio's ears as `Game` wires them.
+ *
+ * `phase` and `talking` stand in for the two facts `Game` feeds the recogniser:
+ * `DrawingSession`'s phase, and whether the genie's voice is playing.
+ */
+function openStudio(): {
+  engine: FakeEngine;
+  asked: string[];
+  declined: string[];
+  /** The genie asks «ماذا نرسم؟» and stops, which is the child's turn. */
+  invite: () => void;
+  listen: () => void;
+  talking: (talking: boolean) => void;
+} {
+  const asked: string[] = [];
+  const declined: string[] = [];
+  const recognizer = new WebSpeechRecognizer(silent(), {
+    locale: gameConfig.voice.locale,
+    autoRestart: gameConfig.voice.autoRestart,
+    interimResults: gameConfig.voice.interimResults,
+    // Read from the config, not restated: the genie waits on the child with no
+    // timer at all, so this is the standing-question budget. A copy here would
+    // let the game be lowered again with this test still green, which is how
+    // the quiz's ears came to close mid-question.
+    silenceBudget: gameConfig.voice.questionSilenceBudget,
+  });
+
+  recognizer.onResult((result) => {
+    if (!result.isFinal) return;
+    const drawable = hearDrawable(result.transcript, DRAWABLES);
+    if (drawable) asked.push(drawable.id);
+    else declined.push(result.transcript);
+  });
+
+  const listen = (): void => recognizer.start();
+  const talking = (value: boolean): void => recognizer.setQuiet(value);
+
+  const invite = (): void => {
+    // `Game`'s order: the phase reaches `waiting` and opens the ears, then the
+    // genie's line plays over the top of that and closes them, then the line
+    // ends and opens them again.
+    listen();
+    talking(true);
+    vi.advanceTimersByTime(1400); // «ماذا نرسم الآن؟»
+    talking(false);
+    listen();
+    vi.advanceTimersByTime(600); // the pause before a child starts
+  };
+
+  return { engine: FakeEngine.last as FakeEngine, asked, declined, invite, listen, talking };
+}
+
+describe('asking the studio out loud', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeEngine.last = undefined;
+    (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
+  });
+
+  it('is listening by the time the child asks', () => {
+    const { engine, asked, invite } = openStudio();
+    invite();
+
+    // The whole feature in one line. Everything else here is a way of losing it.
+    expect(engine.running, 'nothing was listening when the child asked').toBe(true);
+    expect(engine.hear('ارسم لي قطة')).toBe(true);
+    expect(asked).toEqual(['cat']);
+  });
+
+  it('does not listen to the genie saying its own line', () => {
+    const { engine, invite, talking, listen } = openStudio();
+    invite();
+
+    talking(true);
+
+    // What the microphone picks up while the phone is speaking is the phone,
+    // and Android charges a tone for the session that hears it.
+    expect(engine.running).toBe(false);
+    listen();
+    expect(engine.running).toBe(false);
+  });
+
+  it('opens again when the genie stops', () => {
+    const { engine, invite, talking, listen } = openStudio();
+    invite();
+    talking(true);
+
+    talking(false);
+    listen();
+    vi.advanceTimersByTime(600);
+
+    expect(engine.running).toBe(true);
+  });
+
+  it('is still listening after a child has thought about it for a while', () => {
+    const { engine, invite } = openStudio();
+    invite();
+
+    // Four silent rounds, which is a child looking at the dust and deciding.
+    // The genie puts no timer on this at all, so the ears must not either.
+    for (let i = 0; i < 4; i++) {
+      engine.silentRound();
+      vi.advanceTimersByTime(600);
+    }
+
+    expect(engine.running, 'the ears closed while the genie was still waiting').toBe(true);
+    expect(engine.hear('ارسملي نجمة')).toBe(true);
+  });
+
+  it('can be reopened by a tap after the ears have given up', () => {
+    const { engine, invite, listen, asked } = openStudio();
+    invite();
+    for (let i = 0; i < gameConfig.voice.questionSilenceBudget + 2; i++) {
+      engine.silentRound();
+      vi.advanceTimersByTime(600);
+    }
+    expect(engine.running).toBe(false);
+
+    // `ui:listen-again`, which is the chip in the HUD.
+    listen();
+    vi.advanceTimersByTime(600);
+
+    expect(engine.running).toBe(true);
+    expect(engine.hear('ارسملي شجرة')).toBe(true);
+    expect(asked).toEqual(['tree']);
+  });
+
+  it('reports a request it heard and cannot draw, rather than ignoring it', () => {
+    const { engine, asked, declined, invite } = openStudio();
+    invite();
+
+    engine.hear('ارسملي حصان');
+
+    // Heard perfectly; there is no horse in the table. Saying so is the
+    // difference between a genie that cannot and one that is broken.
+    expect(asked).toEqual([]);
+    expect(declined).toEqual(['ارسملي حصان']);
+  });
+});

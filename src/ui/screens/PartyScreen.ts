@@ -47,13 +47,6 @@ export class PartyScreen implements Screen {
   private readonly resources = new DisposableStore();
 
   mount(context: GameContext): HTMLElement {
-    const fps = el('span', { className: 'hud__fps', text: '— fps' });
-    this.resources.add(
-      context.bus.on('perf:sample', ({ fps: value, frameMs }) => {
-        fps.textContent = `${Math.round(value)} fps · ${frameMs.toFixed(1)} ms js`;
-      }),
-    );
-
     const back = el('button', {
       className: 'hud__back',
       text: 'رجوع',
@@ -115,7 +108,7 @@ export class PartyScreen implements Screen {
     tracks.append(stop);
 
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back, fps]),
+      el('header', { className: 'hud__bar' }, [back]),
       now,
       coach.element,
       el('footer', { className: 'hud__footer' }, [tracks]),

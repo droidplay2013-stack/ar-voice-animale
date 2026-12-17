@@ -18,13 +18,6 @@ export class StudioScreen implements Screen {
   private readonly resources = new DisposableStore();
 
   mount(context: GameContext): HTMLElement {
-    const fps = el('span', { className: 'hud__fps', text: '— fps' });
-    this.resources.add(
-      context.bus.on('perf:sample', (sample) => {
-        fps.textContent = `${sample.fps} fps · ${sample.cpuMs.toFixed(1)} ms js`;
-      }),
-    );
-
     const back = el('button', {
       className: 'hud__back',
       text: '‹ خروج',
@@ -142,7 +135,7 @@ export class StudioScreen implements Screen {
     context.bus.emit('ui:studio-ready', {});
 
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back, fps]),
+      el('header', { className: 'hud__bar' }, [back]),
       line,
       coach.element,
       el('footer', { className: 'hud__footer' }, [heard, mic, effects, choices]),

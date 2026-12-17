@@ -16,15 +16,6 @@ export class PreviewScreen implements Screen {
   private readonly resources = new DisposableStore();
 
   mount(context: GameContext): HTMLElement {
-    const fps = el('span', { className: 'hud__fps', text: '— fps' });
-    this.resources.add(
-      context.bus.on('perf:sample', (sample) => {
-        // Frame period is just 1000 / fps; our own cost per frame is the
-        // number that says whether there is any headroom left.
-        fps.textContent = `${sample.fps} fps · ${sample.cpuMs.toFixed(1)} ms js`;
-      }),
-    );
-
     const back = el('button', {
       className: 'hud__back',
       text: '‹ رجوع',
@@ -82,7 +73,7 @@ export class PreviewScreen implements Screen {
     // Small, and up under the top bar: the animal is the subject and stands in
     // the middle of the frame, so a caption anywhere lower covers it.
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back, fps]),
+      el('header', { className: 'hud__bar' }, [back]),
       guideLine,
       el('footer', { className: 'hud__footer' }, [status, clipBar, scrubber]),
     ]);
