@@ -17,7 +17,7 @@ import { EnglishScreen } from './EnglishScreen';
  */
 function mount(): { root: HTMLElement; bus: EventBus<GameEvents>; screen: EnglishScreen } {
   const bus = new EventBus<GameEvents>();
-  const screen = new EnglishScreen('arabic');
+  const screen = new EnglishScreen();
   const root = screen.mount({ bus } as unknown as GameContext);
   return { root, bus, screen };
 }
