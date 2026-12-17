@@ -16,7 +16,23 @@ import type { GuideBrain, GuideTurn } from './GuideBrain';
  * until the child answers. There is no timer on it — a child who wants to watch
  * the nebula for a minute first is not failing at anything.
  */
-export type SessionPhase = 'idle' | 'greeting' | 'waiting' | 'drawing' | 'admiring';
+/**
+ * Where the session is.
+ *
+ * `drawing` and `holding` are both "the genie is answering a request", split
+ * at the moment the shape becomes *visible*: `drawing` is the dust still
+ * gathering, with nothing on the table yet, and `holding` is the shape there
+ * to be played with. They have to be told apart because everything offered to
+ * the child — the toys, the line naming them — belongs to the second and
+ * arrives as a lie during the first.
+ */
+export type SessionPhase =
+  | 'idle'
+  | 'greeting'
+  | 'waiting'
+  | 'drawing'
+  | 'holding'
+  | 'admiring';
 
 export interface DrawingSessionOptions {
   /** Shown as well as spoken; most devices have no Arabic voice. */
@@ -429,6 +445,11 @@ export class DrawingSession implements Disposable {
         // The dust steps back so the stone can be seen: it has just finished
         // being the letter, and now it is only the sparkle around one.
         this.dust.dim(0.35, 0.7);
+        // **This is the moment there is something to play with**, and the only
+        // honest one: the request was accepted a few seconds ago, but until
+        // this line runs the table is empty. Anything handed to the child
+        // before now points at nothing.
+        this.setPhase('holding');
       }
       if (this.timer <= 0) this.advance();
     }
@@ -438,7 +459,7 @@ export class DrawingSession implements Disposable {
     // time. The dust centre is in this session's space, so it converts through
     // the session's own transform — the dust object itself sits at the origin
     // with the centre baked into its particle targets.
-    if (this.phase === 'drawing' || this.phase === 'admiring') {
+    if (this.phase !== 'waiting' && this.phase !== 'greeting' && this.phase !== 'idle') {
       this.reachTarget.copy(this.dustCentre);
       this.object3D.localToWorld(this.reachTarget);
       this.guide.reachTowards(this.reachTarget);
@@ -498,7 +519,10 @@ export class DrawingSession implements Disposable {
 
   /** Fires when a timed phase runs out. */
   private advance(): void {
-    if (this.phase === 'drawing') {
+    // `drawing` as well as `holding`: the stone is shown from the update loop
+    // a beat into the timer, and a session whose frames were starved could
+    // reach the end of it with the stone never having been shown.
+    if (this.phase === 'drawing' || this.phase === 'holding') {
       this.setPhase('admiring');
       // The genie's turn with its own drawing, then a beat of quiet before the
       // shape is swept away. The beat was 1.2 s of nothing happening, which is

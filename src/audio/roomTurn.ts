@@ -27,8 +27,13 @@ const EFFECTS_OWN: ReadonlySet<string> = new Set([
   'correct',
   'word',
   'ready',
-  // The studio: the genie is drawing, and then the two of them are admiring it.
+  // The studio: the genie is drawing, the shape is on the table, and then the
+  // two of them are admiring it. `drawing` belongs here even though there is
+  // nothing to play with yet — the ears are held through it either way, and
+  // handing the device over at the start of the answer rather than partway
+  // through it is one fewer tone.
   'drawing',
+  'holding',
   'admiring',
 ]);
 

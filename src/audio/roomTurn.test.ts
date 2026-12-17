@@ -21,6 +21,10 @@ describe('whose turn the microphone is', () => {
     // The reason this file exists. These two were missing from the list, so
     // the studio released the device on every phase and never took it back.
     expect(effectsOwnMicrophone('drawing')).toBe(true);
+    // The shape is on the table: this is the phase the clap, the whistle and
+    // the breath are actually *for*, and the one most easily left out, since
+    // it was carved off `drawing` after the list was written.
+    expect(effectsOwnMicrophone('holding')).toBe(true);
     expect(effectsOwnMicrophone('admiring')).toBe(true);
   });
 

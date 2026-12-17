@@ -79,6 +79,32 @@ describe('DrawingSession', () => {
     session.dispose();
   });
 
+  it('holds the shape out to the child only once it can be seen', async () => {
+    const { session, phases } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+
+    session.choose(star);
+    await settle();
+    // Accepted, and the dust is gathering — but the table is still empty. The
+    // toys and the line naming them hang off `holding`, so a session that
+    // offered them here would be pointing a child at nothing.
+    expect(session.currentPhase).toBe('drawing');
+    expect(phases).not.toContain('holding');
+
+    // Part-way through the gathering the stone emerges, and that is the first
+    // moment there is anything to clap at or blow on.
+    advance(session, 2);
+    expect(session.currentPhase).toBe('holding');
+
+    // And it still reaches admiring and then asks again: splitting the phase
+    // must not strand the turn.
+    advance(session, A_WHOLE_DRAWING_SECONDS);
+    expect(phases).toContain('admiring');
+    expect(session.currentPhase).toBe('waiting');
+    session.dispose();
+  });
+
   it('ignores a second choice while it is already drawing', async () => {
     const respondTo = vi.fn(
       async (choice: Drawable): Promise<GuideTurn> => ({

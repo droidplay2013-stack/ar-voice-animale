@@ -119,7 +119,7 @@ describe('the studio HUD once there is something to play with', () => {
   it('names what the child can do, with the buttons and never without', () => {
     const { root, bus } = mount();
 
-    bus.emit('guide:phase', { phase: 'drawing' });
+    bus.emit('guide:phase', { phase: 'holding' });
 
     expect(bar(root).classList.contains('effects--visible')).toBe(true);
     expect(hint(root).classList.contains('effects__hint--visible')).toBe(true);
@@ -127,6 +127,19 @@ describe('the studio HUD once there is something to play with', () => {
     // to do, and the lesson is that doing them here works.
     expect(hint(root).textContent).toContain('صفّق');
     expect(hint(root).textContent).toContain('انفخ');
+  });
+
+  it('offers no toys while the dust is still gathering', () => {
+    const { root, bus } = mount();
+
+    // The request is accepted seconds before the shape exists. Through that
+    // gap the table is empty, so the buttons would do nothing visible and the
+    // line naming them would point at nothing — and it would be gone again by
+    // the time the shape arrived.
+    bus.emit('guide:phase', { phase: 'drawing' });
+
+    expect(bar(root).classList.contains('effects--visible')).toBe(false);
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(false);
   });
 
   it('stops inviting the child to ask while the genie is drawing', () => {

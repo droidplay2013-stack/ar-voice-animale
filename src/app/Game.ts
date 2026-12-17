@@ -1045,7 +1045,7 @@ export class Game implements Disposable {
     const playable = this.english
       ? ['correct', 'word', 'ready'].includes(this.english.currentPhase)
       : this.studio
-        ? ['drawing', 'admiring'].includes(this.studio.currentPhase)
+        ? ['drawing', 'holding', 'admiring'].includes(this.studio.currentPhase)
         : undefined;
     if (playable === undefined) return;
 
@@ -1686,7 +1686,14 @@ export class Game implements Disposable {
         }),
       onPhase: (phase) => {
         this.context.bus.emit('guide:phase', { phase });
-        if (phase === 'drawing') this.studioDrewSomething = true;
+        // Both keyed on the shape's arrival, not on the request. A request
+        // the genie declines draws nothing, and a child who was refused should
+        // not have to start tapping; and a tap buys the one turn that ends in
+        // a shape, which is the turn the child asked for.
+        if (phase === 'holding') {
+          this.studioDrewSomething = true;
+          this.studioAsked = false;
+        }
         // `waiting` is the genie having asked and stopped. Reached without a
         // spoken line when a device has no recording and the text carries it,
         // so the ears cannot hang off `onEnd` alone.
@@ -1913,7 +1920,13 @@ export class Game implements Disposable {
       this.context.bus.emit('voice:listening-changed', { listening: false });
       return;
     }
-    this.studioAsked = false;
+    // **The tap is not spent here.** It used to be, and that is why «اضغط
+    // وتكلّم» did nothing: the chip appears at `waiting`, which is reached
+    // while «ماذا نرسم الآن؟» is still playing, so a tap in that window armed
+    // the recogniser, `begin()` deferred it for the speech — and then the
+    // clip's own `onEnd` called back in here with the tap already cleared,
+    // took the hold, and called `stop()`. The press was undone by the line
+    // that invited it. It is spent when a shape appears instead; see `onPhase`.
     this.studioEars.start();
   }
 

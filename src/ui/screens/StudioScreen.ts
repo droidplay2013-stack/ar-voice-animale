@@ -154,16 +154,22 @@ export class StudioScreen implements Screen {
     });
     this.resources.add(
       context.bus.on('guide:phase', ({ phase }) => {
-        const playable = phase === 'drawing' || phase === 'admiring';
+        // **`holding`, not `drawing`.** The request is accepted seconds before
+        // the shape exists, and `drawing` is that gap: the dust is gathering
+        // and the table is still empty. Offering the toys there put the line
+        // on screen while there was nothing to use it on, and took it away
+        // again around the time the shape finally appeared — which is the
+        // whole of the complaint that nothing was said about the toys.
+        const playable = phase === 'holding' || phase === 'admiring';
         effects.classList.toggle('effects--visible', playable);
         // With the buttons, never without them: a caption for controls that
         // are not on screen is an instruction to press nothing.
         playHint.classList.toggle('effects__hint--visible', playable);
-        // And the invitation to ask steps aside while the genie is drawing.
-        // Asking is not on offer then — `listenInStudio` holds the ears until
-        // the shape is finished — so leaving «قل: ارسم لي قطة» on screen
-        // invites the child to speak into a microphone nothing is holding.
-        if (playable) mic.classList.remove('mic--visible');
+        // And the invitation to ask steps aside unless the genie is actually
+        // waiting for one. Through the greeting and the whole of an answer the
+        // ears are held, so leaving «قل: ارسم لي قطة» on screen invites the
+        // child to speak into a microphone nothing is holding.
+        if (phase !== 'waiting') mic.classList.remove('mic--visible');
       }),
     );
 

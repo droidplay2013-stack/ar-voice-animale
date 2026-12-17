@@ -159,9 +159,14 @@ function openStudio(): {
   // the tone is back.
   let drewSomething = false;
   let tapped = false;
-  /** A shape has been finished, so the child's next turn is theirs to take. */
+  /**
+   * A shape has appeared, so the child's next turn is theirs to take — and the
+   * tap that bought this one is spent. `Game` keys both on the shape being
+   * *visible*, not on the request being accepted.
+   */
   const drew = (): void => {
     drewSomething = true;
+    tapped = false;
   };
   const itIsTheChildsTurn = (): void => {
     if (drewSomething && !tapped) {
@@ -170,7 +175,6 @@ function openStudio(): {
       recognizer.stop();
       return;
     }
-    tapped = false;
     recognizer.start();
   };
   const tap = (): void => {
@@ -385,6 +389,34 @@ describe('asking the studio out loud', () => {
 
     expect(engine.running).toBe(true);
     expect(engine.hear('ارسملي شجرة')).toBe(true);
+  });
+
+  it('keeps a tap that was taken while the genie was still talking', () => {
+    const { engine, drew, itIsTheChildsTurn, tap, talking } = openStudio();
+    drew();
+
+    // `Game`'s order at the end of a shape: «ماذا نرسم الآن؟» starts playing,
+    // and *then* the phase reaches `waiting` and the chip appears. So the
+    // window in which «اضغط وتكلّم» first shows up is a window the genie is
+    // still talking through — and it is the window a child presses it in.
+    talking(true);
+    itIsTheChildsTurn();
+    expect(engine.running).toBe(false);
+
+    tap();
+    // The press cannot open a session yet: `begin()` defers for the speech.
+    vi.advanceTimersByTime(HANDOVER_MS + 40);
+    expect(engine.running).toBe(false);
+
+    // And here is where it used to be lost: the clip's own end calls back into
+    // the hold, which took the ears away again because the tap had already
+    // been cleared. The press was undone by the line that invited it.
+    talking(false);
+    itIsTheChildsTurn();
+    vi.advanceTimersByTime(ROUND_GAP_MS);
+
+    expect(engine.running).toBe(true);
+    expect(engine.hear('ارسملي نجمة')).toBe(true);
   });
 
   it('wants the tap again on the turn after that', () => {
