@@ -62,6 +62,14 @@ export interface WebSpeechOptions {
   readonly locale?: string;
   readonly interimResults?: boolean;
   readonly autoRestart?: boolean;
+  /**
+   * How many silent rounds before the microphone is let go.
+   *
+   * Each one costs a listening tone on Android, so this is how many a child
+   * hears for saying nothing. A caller with a question on the screen should
+   * raise it: see the note on `EMPTY_ROUNDS_BEFORE_GIVING_UP`.
+   */
+  readonly silenceBudget?: number;
 }
 
 /**
@@ -113,6 +121,15 @@ const HANDOVER_MS = 250;
  * and the chip invites a tap, and the three ways back — the guide speaking
  * again, the next question, a tap — are all moments where a tone *means*
  * something, because the child just did or heard something.
+ *
+ * **But it is the default, not the rule, and the caller overrides it.** Three
+ * is right where nothing is being asked — the dog, once its lesson is over,
+ * waiting for a child who may have wandered off. It is wrong where a question
+ * is standing on the screen: there somebody *is* being asked to speak, they
+ * are entitled to think about it, and ears that close mid-question are the
+ * mode not working. Cutting this to three broke exactly that, on the laptop as
+ * well as the phone, and no test of either half saw it — see
+ * `src/quiz/answeringAloud.test.ts`.
  */
 const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 
@@ -121,6 +138,7 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
 
   private readonly logger: Logger;
   private readonly autoRestart: boolean;
+  private readonly silenceBudget: number;
   private readonly engine: BrowserRecognition | undefined;
 
   private readonly resultHandlers = new Set<(result: SpeechResult) => void>();
@@ -142,6 +160,7 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     this.logger = logger.child('WebSpeech');
     this.locale = options.locale ?? 'ar-SA';
     this.autoRestart = options.autoRestart ?? true;
+    this.silenceBudget = Math.max(1, options.silenceBudget ?? EMPTY_ROUNDS_BEFORE_GIVING_UP);
 
     const api = globalThis as unknown as RecognitionWindow;
     const Recognition = api.SpeechRecognition ?? api.webkitSpeechRecognition;
@@ -423,7 +442,7 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       return;
     }
 
-    if (this.emptyRounds >= EMPTY_ROUNDS_BEFORE_GIVING_UP) {
+    if (this.emptyRounds >= this.silenceBudget) {
       this.logger.info('nothing heard for many rounds; letting the microphone go');
       this.wanted = false;
       this.announceState();

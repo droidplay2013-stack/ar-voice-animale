@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ARABIC_LETTERS } from '@/config/arabic';
+import { gameConfig } from '@/config/gameConfig';
+import { Logger, LogLevel, MemorySink } from '@/core/Logger';
+import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
+import { VoiceAnswering } from './VoiceAnswering';
+
+/**
+ * The quiz and the **real** recogniser, driven together through a question.
+ *
+ * This is the gap every other test in the project leaves open. The
+ * recogniser's own tests drive a fake engine directly; the quiz's drive a fake
+ * recogniser. Nothing drove the pair — and the pair is where the microphone is
+ * actually opened and closed: `setPhase` wants it, `setTalking` asks it to go
+ * quiet, the guide's line ends, a silence is retried or it gives up. Every
+ * change made for the beeping moved one of those, and a test of either half
+ * alone would still have passed.
+ *
+ * So what is asserted here is not a unit's behaviour. It is the one thing the
+ * mode promises: **when the child speaks, the engine is listening.**
+ */
+
+const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
+
+/** Chrome's recognition object, enough of it to be opened and to hear. */
+class FakeEngine {
+  static last: FakeEngine | undefined;
+
+  lang = '';
+  continuous = false;
+  interimResults = false;
+  maxAlternatives = 0;
+  starts = 0;
+  running = false;
+
+  onresult: ((event: unknown) => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  onstart: (() => void) | null = null;
+
+  constructor() {
+    FakeEngine.last = this;
+  }
+
+  start(): void {
+    if (this.running) throw new Error('InvalidStateError');
+    this.running = true;
+    this.starts += 1;
+    this.onstart?.();
+  }
+
+  stop(): void {
+    this.end();
+  }
+
+  abort(): void {
+    if (!this.running) return;
+    this.onerror?.({ error: 'aborted' });
+    this.end();
+  }
+
+  /** A quiet room, which Chrome reports as an error and then an end. */
+  silentRound(): void {
+    if (!this.running) return;
+    this.onerror?.({ error: 'no-speech' });
+    this.end();
+  }
+
+  /** The child speaks. Returns false if nothing was listening to hear it. */
+  hear(said: string): boolean {
+    if (!this.running) return false;
+    this.onresult?.({
+      resultIndex: 0,
+      results: {
+        length: 1,
+        0: { isFinal: true, length: 1, 0: { transcript: said, confidence: 0.9 } },
+      },
+    });
+    return true;
+  }
+
+  private end(): void {
+    if (!this.running) return;
+    this.running = false;
+    this.onend?.();
+  }
+}
+
+/** The quiz as `Game` wires it: a real recogniser, and the phase fan-out. */
+function openQuestion(): {
+  voice: VoiceAnswering;
+  engine: FakeEngine;
+  answers: string[];
+  unheard: string[];
+  ask: () => void;
+} {
+  const answers: string[] = [];
+  const unheard: string[] = [];
+  const recognizer = new WebSpeechRecognizer(silent(), {
+    locale: 'ar-SA',
+    autoRestart: true,
+    interimResults: true,
+    // Read from the config rather than written here, so the number this test
+    // proves sufficient is the number the game actually runs with. A copy
+    // would let the game be lowered again with this still passing, which is
+    // precisely how the ears came to close mid-question.
+    silenceBudget: gameConfig.voice.questionSilenceBudget,
+  });
+  const voice = new VoiceAnswering(silent(), recognizer, {
+    alphabet: ARABIC_LETTERS,
+    onAnswer: (letter) => answers.push(letter),
+    onNotUnderstood: (said) => unheard.push(said),
+  });
+
+  // Exactly what `LetterQuizSession` does per question, in its order: the
+  // phase, the choices, then the guide's line over the top of both.
+  const ask = (): void => {
+    voice.setPhase('waiting');
+    voice.setChoices(['ج', 'س', 'ق', 'ب']);
+    voice.setTalking(true);
+    vi.advanceTimersByTime(1200); // «ما هذا الحرف؟»
+    voice.setTalking(false);
+    vi.advanceTimersByTime(600); // the pause before a child starts
+  };
+
+  return { voice, engine: FakeEngine.last as FakeEngine, answers, unheard, ask };
+}
+
+describe('answering the Arabic quiz out loud', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeEngine.last = undefined;
+    (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
+  });
+
+  it('is listening by the time the child answers', () => {
+    const { engine, answers, ask } = openQuestion();
+    ask();
+
+    // The whole mode in one line. Everything else here is a way of losing it.
+    expect(engine.running, 'nothing was listening when the child spoke').toBe(true);
+    expect(engine.hear('جيم')).toBe(true);
+    expect(answers).toEqual(['ج']);
+  });
+
+  it('is listening in the language of the letters', () => {
+    const { engine, ask } = openQuestion();
+    ask();
+    // An empty `lang` is not a harmless default: the engine falls back to the
+    // browser's own language, which on a laptop is usually English, and every
+    // Arabic letter name comes back as nonsense that no matcher can rescue.
+    expect(engine.lang).toBe('ar-SA');
+  });
+
+  it('is still listening after the child has thought about it for a while', () => {
+    const { engine, answers, ask } = openQuestion();
+    ask();
+
+    // Four rounds of a quiet room while a five-year-old looks at the table.
+    // The budget that stops the phone chiming must not be spent *within* one
+    // question, or the ears close while the question is still standing.
+    for (let round = 0; round < 4; round++) {
+      engine.silentRound();
+      vi.advanceTimersByTime(500);
+    }
+
+    expect(engine.hear('جيم'), 'the ears closed while the question stood').toBe(true);
+    expect(answers).toEqual(['ج']);
+  });
+
+  it('is listening again on the next question', () => {
+    const { voice, engine, answers, ask } = openQuestion();
+    ask();
+    engine.hear('جيم');
+
+    voice.setPhase('correct');
+    voice.setTalking(true);
+    vi.advanceTimersByTime(2000); // «أحسنت! هذا حرف جيم»
+    voice.setTalking(false);
+    ask();
+
+    expect(engine.running, 'the second question was never listened to').toBe(true);
+    expect(engine.hear('سين')).toBe(true);
+    expect(answers).toEqual(['ج', 'س']);
+  });
+
+  it('does not answer its own question from the guide speaking', () => {
+    const { engine, answers, voice } = openQuestion();
+    voice.setPhase('waiting');
+    voice.setChoices(['ج', 'س', 'ق', 'ب']);
+    voice.setTalking(true);
+    vi.advanceTimersByTime(1200);
+
+    // The praise names the letter — «أحسنت! هذا حرف جيم» — and it comes out of
+    // the same phone the microphone is on.
+    engine.hear('هذا حرف جيم');
+    expect(answers).toEqual([]);
+  });
+
+  it('reports what it heard when it could not read it', () => {
+    const { engine, unheard, ask } = openQuestion();
+    ask();
+    engine.hear('بدي مي');
+    // The words, not just the fact. Passing them on is what lets anything —
+    // the screen, the proxy — say something better than «لم أسمعك».
+    expect(unheard).toEqual(['بدي مي']);
+  });
+});

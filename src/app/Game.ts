@@ -944,6 +944,13 @@ export class Game implements Disposable {
       locale,
       interimResults: this.context.config.voice.interimResults,
       autoRestart: this.context.config.voice.autoRestart,
+      // **A standing question is not an empty room.** The low default is for
+      // the dog, which waits on a child who may have left; here somebody has
+      // just been asked something and is entitled to think about it. The
+      // question ends by itself, so the chiming is bounded either way — and
+      // the alternative is ears that close while the four letters are still
+      // on the table, which is the mode simply not working.
+      silenceBudget: this.context.config.voice.questionSilenceBudget,
     });
     if (!recognizer.isSupported) {
       recognizer.dispose();
@@ -1319,7 +1326,7 @@ export class Game implements Disposable {
    * child is looking for a sign they were heard at all.
    */
   private answerAnyway(said: string): void {
-    this.context.bus.emit('voice:not-understood', {});
+    this.context.bus.emit('voice:not-understood', { said });
     const replies = this.replies;
     if (!replies) return;
 

@@ -184,7 +184,15 @@ export interface GameEvents {
   /** The room, every frame, whatever the quiz is doing. Drives the live meter. */
   'audio:room': { level: number; blow: number };
   /** Something was heard and no letter was found in it. */
-  'voice:not-understood': Record<string, never>;
+  /**
+   * Something was heard and no letter was found in it.
+   *
+   * Carries the words, so the screen can show them. Without them the child and
+   * the adult beside them see only that it failed, and cannot tell a
+   * microphone that heard nothing from one that heard the right word and
+   * refused it — which need different fixes and look identical.
+   */
+  'voice:not-understood': { said?: string };
 
   // ---- commands (phase 8-9) ------------------------------------------------
   'command:requested': CommandRequest;

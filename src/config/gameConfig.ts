@@ -87,6 +87,17 @@ export interface GameConfig {
     readonly autoRestart: boolean;
     /** Below this confidence the utterance is treated as "not understood". */
     readonly minConfidence: number;
+    /**
+     * Silent rounds allowed while a question is on the screen.
+     *
+     * Each costs a listening tone on Android, so the recogniser's own default
+     * is small — three — for the dog, which waits on a child who may have
+     * wandered off. A child looking at four letters has just been *asked*
+     * something and is entitled to think, so the quiz raises it. Cutting it to
+     * three for everything closed the ears mid-question and broke answering
+     * aloud outright.
+     */
+    readonly questionSilenceBudget: number;
   };
   readonly ai: {
     readonly enabled: boolean;
@@ -180,10 +191,16 @@ export const gameConfig: GameConfig = Object.freeze({
     // dialect than to none — so `ar-EG` is a real candidate even outside
     // Egypt, as is the child's own `ar-LB` or `ar-SY`. There is no way to tell
     // from here which wins; there is only trying them.
-    locale: import.meta.env['VITE_VOICE_LOCALE'] ?? 'ar-SA',
+    // `||`, not `??`: an env var that is present but empty is the likeliest
+    // way this is got wrong, and an empty `lang` is not a harmless default —
+    // the engine falls back to the browser's own language, which on a laptop
+    // is usually English, and every Arabic letter name comes back as nonsense
+    // no matcher can rescue.
+    locale: import.meta.env['VITE_VOICE_LOCALE'] || 'ar-SA',
     interimResults: true,
     autoRestart: true,
     minConfidence: 0.4,
+    questionSilenceBudget: 10,
   },
   ai: {
     // On by default, and harmless when there is no proxy behind it: the guide

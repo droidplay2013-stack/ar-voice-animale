@@ -816,6 +816,47 @@ body {
 
 /* The recogniser's own words, newest first. Left-to-right and monospaced
    because half of what lands here is a browser error code. */
+/* What the engine heard, written down. Monospaced digits are not the point —
+   being readable at arm's length by an adult crouching next to a child is. */
+.heard {
+  display: none;
+  margin: 0 0 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #e8ecf8;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  max-width: min(92vw, 34rem);
+  text-align: center;
+  direction: rtl;
+}
+
+.heard--visible {
+  display: block;
+}
+
+.heard__label {
+  opacity: 0.55;
+  margin-inline-end: 0.4rem;
+  font-size: 0.75rem;
+}
+
+.heard__text {
+  font-weight: 600;
+}
+
+/* Mid-utterance: the engine has not settled on these words yet. */
+.heard--live .heard__text {
+  opacity: 0.6;
+  font-weight: 400;
+}
+
+/* Heard, and no letter found in it. The words stay; the colour says why. */
+.heard--refused {
+  background: rgba(120, 60, 20, 0.55);
+}
+
 .tuning__rounds {
   margin-top: 0.3rem;
   font-size: 0.7rem;

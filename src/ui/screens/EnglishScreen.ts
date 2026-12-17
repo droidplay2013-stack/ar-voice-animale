@@ -95,29 +95,62 @@ export class EnglishScreen implements Screen {
         if (!available) mic.classList.remove('mic--visible');
       }),
     );
+    // **What the engine actually heard, written down and left on the screen.**
+    //
+    // The chip above says what the game is doing; this says what it received,
+    // and it stays put instead of being overwritten by the next prompt. Those
+    // are different questions, and only this one can be acted on: a word that
+    // appears here and changes nothing is the matcher's fault, a word that
+    // appears wrong is the engine's, and nothing appearing at all is the
+    // microphone's. Three faults, three fixes, and no way to tell them apart
+    // from a chip that reverts.
+    //
+    // In the game rather than the dev panel because the panel is not on the
+    // phone in a child's hands, and that is where the faults are.
+    const heard = el('p', { className: 'heard' }, [
+      el('span', { className: 'heard__label', text: 'سمعتُ' }),
+      el('span', { className: 'heard__text' }),
+    ]);
+    const heardText = heard.querySelector('.heard__text') as HTMLElement;
+    const showHeard = (said: string, settled: boolean): void => {
+      heard.classList.add('heard--visible');
+      heard.classList.toggle('heard--live', !settled);
+      heardText.textContent = said;
+    };
+
     this.resources.add(
-      context.bus.on('voice:partial', ({ transcript }) => {
+      context.bus.on('voice:partial', ({ transcript, isFinal }) => {
         const said = transcript.trim();
-        // Echoed back word by word as it arrives. A child who sees their own
-        // word appear knows the game is listening even in the second before it
-        // answers — and an adult can tell at a glance which of three things is
-        // happening: nothing heard, the wrong thing heard, or the right thing
-        // heard and not acted on. Those need three different fixes and look
-        // identical without this.
+        // Word by word as it arrives. A child who sees their own word appear
+        // knows the game is listening even in the second before it answers.
         if (!said) return;
+        showHeard(said, isFinal);
         micText.textContent = said;
         mic.classList.add('mic--heard');
       }),
     );
     this.resources.add(
-      context.bus.on('voice:not-understood', () => {
+      context.bus.on('voice:not-understood', ({ said }) => {
         // Never «خطأ». It heard something and could not read it, which is the
         // game's shortcoming rather than the child's.
         micText.textContent = 'لم أسمعك جيداً… قلها مرة أخرى';
+        // And the words it could not read stay visible, marked. This is the
+        // line that says whether the engine heard «جيم» and the game refused
+        // it, which nothing else in the game would have shown.
+        if (said?.trim()) showHeard(said.trim(), true);
+        heard.classList.add('heard--refused');
+      }),
+    );
+    this.resources.add(
+      context.bus.on('quiz:choices', () => {
+        // Cleared when a new question arrives, so what is on the screen always
+        // belongs to the question being asked.
+        heard.classList.remove('heard--refused');
       }),
     );
 
     // A live meter of the room, running from the moment the mode opens.
+    //
     //
     // It exists because three different failures look identical without it:
     // the microphone never opened, it opened and hears nothing, or it hears
@@ -217,7 +250,7 @@ export class EnglishScreen implements Screen {
       el('header', { className: 'hud__bar' }, [back, fps]),
       line,
       hint,
-      el('footer', { className: 'hud__footer' }, [mic, meter, effects, next, choices]),
+      el('footer', { className: 'hud__footer' }, [heard, mic, meter, effects, next, choices]),
     ]);
   }
 
