@@ -78,19 +78,22 @@ export const GUIDE_LINES: GuideLineBank = Object.freeze({
   // it is, so these need no second set.
   letterReplies: [
     'أحسنت! هذا {name}… شاهد!',
-    '{name}! اختيار جميل. انظر إلى الغبار!',
     'حاضر! سأرسم لك {name} الآن.',
   ],
 
+  // **Every line names the thing.** «شاهد الغبار» was one of the three, and it
+  // spent the one moment the child is listening hardest on the machinery
+  // rather than on the word: a child who has just asked for a star wants to
+  // hear «هذه نجمة», which is the whole of what the mode teaches. Dropped
+  // rather than rewritten, because the other two already name it and are
+  // recorded — a new line would be a silent line one time in three.
   shapeReplies: [
     'يا له من اختيار! هذه {name}.',
-    '{name}؟ أحبها! شاهد الغبار.',
     'حسناً… {name} قادمة!',
   ],
 
   masculineShapeReplies: [
     'يا له من اختيار! هذا {name}.',
-    '{name}؟ أحبه! شاهد الغبار.',
     'حسناً… {name} قادم!',
   ],
 

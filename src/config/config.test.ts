@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, DEFAULT_ANIMAL_ID, findAnimalIdByAlias, getAnimalDefinition } from './animals';
 import { COMMAND_DEFINITIONS } from './commands';
+import { GUIDE_LINES } from './guideLines';
 import { ARABIC_LETTERS } from './arabic';
 import { ENGLISH_LETTERS } from './english';
 import { ALL_COMMAND_ACTIONS, isCommandAction } from '@/commands/Command';
@@ -131,6 +132,39 @@ describe('the pictures the letters teach', () => {
     }
     for (const entry of ENGLISH_LETTERS) {
       expect(entry.word.toUpperCase().startsWith(entry.letter)).toBe(true);
+    }
+  });
+});
+
+/**
+ * What the genie says the moment it has been understood.
+ *
+ * That one line is the only time the child hears the word they just said come
+ * back to them, and it is the whole of what the mode teaches: say «نجمة» and
+ * a star appears and the genie calls it a star. One of the three templates
+ * spent it on the machinery — «شاهد الغبار» — and the child learned the name
+ * of the dust.
+ */
+describe('every reply names what was asked for', () => {
+  const banks = [
+    GUIDE_LINES.letterReplies,
+    GUIDE_LINES.shapeReplies,
+    GUIDE_LINES.masculineShapeReplies,
+  ];
+
+  it('puts the name in every template, with none left to chance', () => {
+    for (const bank of banks) {
+      expect(bank.length).toBeGreaterThan(0);
+      for (const line of bank) expect(line).toContain('{name}');
+    }
+  });
+
+  it('keeps the dust out of them', () => {
+    // Not a style note. A template without {name} is grammatical Arabic about
+    // nothing, and it is picked at random, so it fails one time in three and
+    // looks like the genie ignoring the child.
+    for (const bank of banks) {
+      for (const line of bank) expect(line).not.toContain('الغبار');
     }
   });
 });

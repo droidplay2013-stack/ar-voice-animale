@@ -133,10 +133,32 @@ export class StudioScreen implements Screen {
     // they ask for. Hidden until there is something to play with — an inert
     // control teaches a child that controls are sometimes lies.
     const effects = createEffectsBar(context, this.resources);
+    // **The seconds after the shape appears were empty.** A row of five new
+    // buttons arrives with nothing saying what they are, and a child who has
+    // just been answered reads a new row as another question. It names the
+    // *actions* rather than the buttons, because clapping and blowing are
+    // things a child already knows how to do — the lesson is that doing them
+    // at the genie's drawing works.
+    //
+    // Written, not spoken: no recording exists for it, and the device's own
+    // Arabic synthesis is off throughout this project. It arrives with the
+    // buttons and leaves with them.
+    const playHint = el('p', {
+      className: 'hud__caption effects__hint',
+      text: 'جرّبها! صفّق · صفّر · انفخ · اصرخ',
+    });
     this.resources.add(
       context.bus.on('guide:phase', ({ phase }) => {
         const playable = phase === 'drawing' || phase === 'admiring';
         effects.classList.toggle('effects--visible', playable);
+        // With the buttons, never without them: a caption for controls that
+        // are not on screen is an instruction to press nothing.
+        playHint.classList.toggle('effects__hint--visible', playable);
+        // And the invitation to ask steps aside while the genie is drawing.
+        // Asking is not on offer then — `listenInStudio` holds the ears until
+        // the shape is finished — so leaving «قل: ارسم لي قطة» on screen
+        // invites the child to speak into a microphone nothing is holding.
+        if (playable) mic.classList.remove('mic--visible');
       }),
     );
 
@@ -149,7 +171,7 @@ export class StudioScreen implements Screen {
       el('header', { className: 'hud__bar' }, [back]),
       line,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [heard, mic, effects, choices]),
+      el('footer', { className: 'hud__footer' }, [heard, mic, playHint, effects, choices]),
     ]);
   }
 

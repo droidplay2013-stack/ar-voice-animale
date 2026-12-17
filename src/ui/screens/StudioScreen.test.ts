@@ -78,3 +78,61 @@ describe('the studio HUD', () => {
     expect(micText(root)).toContain('ارسم');
   });
 });
+
+/**
+ * The seconds after a shape appears.
+ *
+ * Five new buttons arriving with nothing said about them is, to a child who
+ * has just been answered, another question. And the invitation to speak is a
+ * lie while the genie is drawing, because the ears are deliberately shut then.
+ */
+describe('the studio HUD once there is something to play with', () => {
+  const hint = (root: HTMLElement): HTMLElement =>
+    root.querySelector('.effects__hint') as HTMLElement;
+  const bar = (root: HTMLElement): HTMLElement => root.querySelector('.effects') as HTMLElement;
+
+  it('says nothing about the toys while the genie is still being asked', () => {
+    const { root, bus } = mount();
+
+    bus.emit('guide:phase', { phase: 'waiting' });
+
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(false);
+    expect(bar(root).classList.contains('effects--visible')).toBe(false);
+  });
+
+  it('names what the child can do, with the buttons and never without', () => {
+    const { root, bus } = mount();
+
+    bus.emit('guide:phase', { phase: 'drawing' });
+
+    expect(bar(root).classList.contains('effects--visible')).toBe(true);
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(true);
+    // The actions, not the buttons: these are things a child already knows how
+    // to do, and the lesson is that doing them here works.
+    expect(hint(root).textContent).toContain('صفّق');
+    expect(hint(root).textContent).toContain('انفخ');
+  });
+
+  it('stops inviting the child to ask while the genie is drawing', () => {
+    const { root, bus } = mount();
+    bus.emit('voice:listening-changed', { listening: true });
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+
+    bus.emit('guide:phase', { phase: 'drawing' });
+
+    // The ears are held shut until the shape is finished, so the chip would be
+    // inviting the child to speak into a microphone nothing is holding.
+    expect(mic(root).classList.contains('mic--visible')).toBe(false);
+  });
+
+  it('takes the toys away when the genie asks again', () => {
+    const { root, bus } = mount();
+    bus.emit('guide:phase', { phase: 'admiring' });
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(true);
+
+    bus.emit('guide:phase', { phase: 'waiting' });
+
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(false);
+    expect(bar(root).classList.contains('effects--visible')).toBe(false);
+  });
+});
