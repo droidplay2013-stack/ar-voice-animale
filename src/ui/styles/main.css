@@ -286,17 +286,43 @@ body {
   font-weight: 700;
 }
 
-/* The dog's chip is pressable, so it has to look pressable and reset the
-   browser's button styling the rest of the chip never had to. */
+/* The chip is pressable, so it has to look pressable and reset the browser's
+   button styling the rest of the chip never had to.
+
+   **`pointer-events` is the important line.** `.screen--overlay` is
+   `pointer-events: none` so that taps fall through to the canvas, and every
+   real control in the HUD opts back in — the back button, the clip buttons,
+   the answer tiles, the toys. This one did not, from the day it stopped being
+   a caption and became a button. It was a `<button>` with a click handler that
+   could not be clicked at all: the tap went past it to the canvas, which in AR
+   is the handler that moves the scene. Nothing in jsdom can catch that, so the
+   screens' own buttons are walked against this file in `overlayTaps.test.ts`. */
 .mic--button {
-  border: 0;
+  pointer-events: auto;
+  /* The back button's standard, and the reason for it: a finger aimed by a
+     four-year-old. The padding alone left this about 30px tall. */
+  min-height: 44px;
   font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
+/* **Asleep, this had nothing coloured in it at all**: muted grey text, a muted
+   grey dot and a near-black pill with no border — which reads as a disabled
+   label, and was reported as one («لون سكني لا يعمل»). It is the one way back
+   into listening, so it is lit like the answer tiles beside it rather than
+   like the caption it used to be. */
 .mic--button:not(.mic--heard) {
-  color: var(--text-muted);
+  border: 1px solid rgba(255, 214, 150, 0.32);
+  background: rgba(18, 30, 46, 0.82);
+  color: var(--text);
+  font-weight: 700;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.mic--button:active {
+  transform: scale(0.96);
+  background: rgba(255, 183, 101, 0.24);
 }
 
 /* Not listening: the recording light goes out rather than the chip vanishing,
