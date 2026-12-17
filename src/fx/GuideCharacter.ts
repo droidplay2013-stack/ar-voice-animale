@@ -50,6 +50,22 @@ const DANCE_TILT = 0.22;
 const BOB_SPEED = 1.35;
 
 /**
+ * How far a full blast of breath pushes, leans and lifts the genie.
+ *
+ * Several times the dance's own sway on purpose. Breath was the one effect a
+ * child could not see working: it scattered the dust, and after a correct
+ * answer the dust is a small cloud orbiting behind a bright solid letter, so
+ * the most physical thing in the game read as nothing at all. Being visibly
+ * blown about is what makes it breath rather than a button.
+ */
+const WIND_PUSH = 0.055;
+const WIND_LEAN = 0.5;
+const WIND_LIFT = 0.03;
+/** How fast the lean follows the breath. Quick to take, slower to recover. */
+const WIND_TAKE = 9;
+const WIND_SETTLE = 3.4;
+
+/**
  * "فوفو" — the game's host, designed to stand in a real room.
  *
  * ### Shape: a genie, not a balloon
@@ -134,6 +150,9 @@ export class GuideCharacter implements Disposable {
   /** Where the hands are reaching, in the billboard's own space. */
   private readonly reach = new Vector3();
   private reaching = false;
+  /** How hard the wind is blowing, and how much of it the body has taken up. */
+  private windTarget = 0;
+  private wind = 0;
 
   constructor(options: GuideCharacterOptions = {}) {
     // Kept small on purpose: the guide presents the show, it is not the show.
@@ -520,6 +539,28 @@ export class GuideCharacter implements Disposable {
   }
 
   /**
+   * How hard the child is blowing, 0 to 1.
+   *
+   * The genie is pushed downwind, leans into the push and is lifted off its
+   * float, and its sparkles stream past it. Chased rather than assigned, in
+   * both directions: breath through a microphone jumps frame to frame, and a
+   * character that jumps with it reads as a glitch. It takes the wind about
+   * three times faster than it recovers from it, which is what makes letting
+   * go look like relief rather than a rewind.
+   *
+   * Nothing has to be switched off: pass zero, or stop calling it, and the
+   * genie drifts back to its ordinary float.
+   */
+  setWind(strength: number): void {
+    this.windTarget = Math.min(Math.max(strength, 0), 1);
+  }
+
+  /** How much wind the body has actually taken up, for tests and the panel. */
+  get windLean(): number {
+    return this.wind;
+  }
+
+  /**
    * Turns the guide to look at the viewer.
    *
    * Copying the camera's rotation — the usual billboard — is wrong for a
@@ -549,12 +590,23 @@ export class GuideCharacter implements Disposable {
       Math.sin(this.clock * BOB_SPEED) * BOB_HEIGHT +
       this.danceBounce * DANCE_HOP +
       Math.abs(Math.sin(this.danceClock * 3.1)) * this.danceEnergy * DANCE_SWAY_LIFT;
-    this.billboard.position.y = lift;
+    // Taken quickly and given back slowly, so a gust lands and then eases off.
+    const windChase = this.windTarget > this.wind ? WIND_TAKE : WIND_SETTLE;
+    this.wind += (this.windTarget - this.wind) * Math.min(delta * windChase, 1);
+
+    // A flutter on top of the push, so a held breath is a body being buffeted
+    // rather than one parked at an angle.
+    const buffet = this.wind > 0.01 ? Math.sin(this.clock * 13) * 0.18 * this.wind : 0;
+
+    this.billboard.position.y = lift + this.wind * WIND_LIFT;
     // A tilt from side to side, out of phase with the hop: a body that rises
     // and leans at the same instant reads as a spring, not a dancer.
     this.billboard.rotation.z =
-      Math.sin(this.danceClock * 1.55) * this.danceEnergy * DANCE_TILT;
-    this.billboard.position.x = Math.sin(this.danceClock * 1.55) * this.danceEnergy * DANCE_SWAY;
+      Math.sin(this.danceClock * 1.55) * this.danceEnergy * DANCE_TILT -
+      (this.wind + buffet) * WIND_LEAN;
+    this.billboard.position.x =
+      Math.sin(this.danceClock * 1.55) * this.danceEnergy * DANCE_SWAY +
+      (this.wind + buffet * 0.4) * WIND_PUSH;
     this.core.scale.setScalar(1 + Math.sin(this.clock * 1.9) * 0.017);
     this.halo.scale.setScalar(1 + Math.sin(this.clock * 1.9 + 0.6) * 0.03);
 
@@ -570,8 +622,11 @@ export class GuideCharacter implements Disposable {
 
     this.updateHands(delta);
 
-    this.sparkles.object3D.rotation.y = this.clock * 0.22;
+    // The sparkles stream when the wind is up: they are the only part of the
+    // genie that is already loose, so they are what shows the air moving.
+    this.sparkles.object3D.rotation.y = this.clock * (0.22 + this.wind * 2.6);
     this.sparkles.object3D.rotation.x = Math.sin(this.clock * 0.3) * 0.2;
+    this.sparkles.object3D.position.x = this.wind * WIND_PUSH * 1.8;
 
     this.updateBlink(delta);
 

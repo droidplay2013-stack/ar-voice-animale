@@ -232,6 +232,23 @@ export class EnglishScreen implements Screen {
       }),
     );
 
+    // **The one line that says the toys are toys.**
+    //
+    // Five buttons appeared the instant a letter was earned and nothing ever
+    // said what they were for, so the most physical part of the game went
+    // unfound: a child who has just been asked four questions reads a new row
+    // of buttons as a fifth question. It names the gestures rather than the
+    // buttons — clapping and blowing are things a child already knows how to
+    // do, and the point is that doing them here *works*.
+    //
+    // Written, not spoken: no recording exists for it, and the device's own
+    // Arabic synthesis is off throughout this project. It appears with the
+    // buttons and leaves with them.
+    const play = el('p', {
+      className: 'hud__caption effects__hint',
+      text: 'الحرف لك! صفّق · صفّر · انفخ · اصرخ',
+    });
+
     // Shown only once there is a shape to play with: during the question the
     // stone is not there yet, and letting a child inflate the *question* would
     // hand them a way to make a half-legible letter unmissable — and the
@@ -255,7 +272,18 @@ export class EnglishScreen implements Screen {
     this.resources.add(
       context.bus.on('guide:phase', ({ phase }) => {
         const playable = phase === 'correct' || phase === 'word' || phase === 'ready';
+        // **«Say the letter aloud» goes once the letter has been said.**
+        //
+        // The chip asks for an answer. It used to stay through the whole
+        // celebration, so a child who had just named the letter correctly was
+        // still being asked to name it — next to a row of buttons that had
+        // nothing to do with naming anything. It comes back with the next
+        // question, which is the next time it is true.
+        if (playable) mic.classList.remove('mic--visible', 'mic--heard');
         effects.classList.toggle('effects--visible', playable);
+        // With the buttons, never without them: a caption for controls that
+        // are not on screen is an instruction to press nothing.
+        play.classList.toggle('effects__hint--visible', playable);
         // The meter goes with them. While a question stands the microphone
         // belongs to speech recognition — Android will not let the two share
         // it — so the bar genuinely has nothing to show, and a flat bar left
@@ -283,7 +311,15 @@ export class EnglishScreen implements Screen {
       line,
       learned,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [heard, mic, meter, effects, next, choices]),
+      el('footer', { className: 'hud__footer' }, [
+        heard,
+        mic,
+        meter,
+        play,
+        effects,
+        next,
+        choices,
+      ]),
     ]);
   }
 

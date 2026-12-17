@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountTuningPanel } from './TuningPanel';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
+import { GameStateId } from '@/app/GameState';
 
 /** The slider for a named control, found by its label rather than its order. */
 function sliderFor(root: HTMLElement, label: string): HTMLInputElement {
@@ -225,5 +226,65 @@ describe('the open panel does not share the screen with the setting-up card', ()
     // Otherwise the class outlives the panel and the card it suppresses never
     // comes back — on the dev build, invisibly.
     expect(root.classList.contains('tuning-open')).toBe(false);
+  });
+});
+
+describe('the sizing panel keeps off the screens with nothing to size', () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.body.replaceChildren();
+  });
+
+  const away = (root: HTMLElement): boolean =>
+    root.querySelector('.tuning')?.classList.contains('tuning--away') ?? false;
+
+  it('is away before any state has been reported', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    // It mounts during boot, which is not a scene. Starting visible put a
+    // sliver of developer chrome over the first screen of the game.
+    expect(away(root)).toBe(true);
+  });
+
+  it('stays away on the start menu', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    bus.emit('state:changed', { from: GameStateId.Boot, to: GameStateId.Menu });
+
+    expect(away(root)).toBe(true);
+  });
+
+  it('comes out wherever there is a scene to size', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    for (const to of [
+      GameStateId.Preview,
+      GameStateId.Playing,
+      GameStateId.Drawing,
+      GameStateId.Party,
+      GameStateId.English,
+      GameStateId.Arabic,
+    ]) {
+      bus.emit('state:changed', { from: GameStateId.Menu, to });
+      expect(away(root), `away in ${to}`).toBe(false);
+    }
+  });
+
+  it('keeps the tuning, and the panel open, across a trip to the menu', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+    bus.emit('state:changed', { from: GameStateId.Boot, to: GameStateId.English });
+    (root.querySelector('.tuning__toggle') as HTMLButtonElement).click();
+
+    bus.emit('state:changed', { from: GameStateId.English, to: GameStateId.Menu });
+    bus.emit('state:changed', { from: GameStateId.Menu, to: GameStateId.English });
+
+    // Hidden, not unmounted: a size being watched must not be lost to a back
+    // button, and reopening the panel every time would make it unusable.
+    expect(away(root)).toBe(false);
+    expect(root.querySelector('.tuning')?.classList.contains('tuning--open')).toBe(true);
   });
 });

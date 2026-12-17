@@ -302,6 +302,13 @@ export class LetterQuizSession implements Disposable {
    */
   setBreath(strength: number): void {
     this.dust.gust(strength);
+    // **And the genie, which is the part a child can actually see.**
+    //
+    // The dust alone was not enough: after a correct answer it is a small
+    // cloud orbiting behind a bright solid letter, so the one effect that is
+    // pure physics read as the one effect that did nothing. A character
+    // leaning away from the breath cannot be missed.
+    this.guide.setWind(strength);
   }
 
   /** A whistle: the letter rises and stays up while it lasts. */

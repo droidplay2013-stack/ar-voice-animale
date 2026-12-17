@@ -5,6 +5,7 @@ import { ARABIC_LINES } from '@/config/arabicLines';
 import { ENGLISH_LINES } from '@/config/englishLines';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { GlyphGem } from '@/fx/GlyphGem';
+import { GuideCharacter } from '@/fx/GuideCharacter';
 import { GlyphHologram } from '@/fx/GlyphHologram';
 import { LetterDust } from '@/fx/LetterDust';
 import { LetterQuizSession, type QuizPhase } from './LetterQuizSession';
@@ -529,5 +530,40 @@ describe('shouting and clapping at the answer', () => {
     // Leaving the dial up would make the next reward appear already swollen.
     expect(session.shapeSwell).toBeCloseTo(1, 1);
     session.dispose();
+  });
+});
+
+describe('blowing', () => {
+  it('blows the genie as well as the dust', () => {
+    const gust = vi.spyOn(LetterDust.prototype, 'gust');
+    const wind = vi.spyOn(GuideCharacter.prototype, 'setWind');
+    const { session } = makeSession();
+    session.start();
+
+    session.setBreath(0.8);
+
+    // The dust alone was the whole effect, and after a correct answer the dust
+    // is a small cloud orbiting behind a bright solid letter — so the one
+    // effect that is pure physics read as the one that did nothing.
+    expect(gust).toHaveBeenCalledWith(0.8);
+    expect(wind).toHaveBeenCalledWith(0.8);
+    session.dispose();
+    gust.mockRestore();
+    wind.mockRestore();
+  });
+
+  it('lets both of them go together', () => {
+    const wind = vi.spyOn(GuideCharacter.prototype, 'setWind');
+    const { session } = makeSession();
+    session.start();
+
+    session.setBreath(1);
+    session.setBreath(0);
+
+    // Letting go has to reach the genie too, or it stays leaning into a wind
+    // that stopped.
+    expect(wind).toHaveBeenLastCalledWith(0);
+    session.dispose();
+    wind.mockRestore();
   });
 });

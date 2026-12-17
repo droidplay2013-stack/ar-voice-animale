@@ -152,3 +152,69 @@ describe('the row of letters already named', () => {
     expect(metLetters(root)).toEqual(['ج', 'س', 'ق']);
   });
 });
+
+/**
+ * What the footer says once the letter has been named.
+ *
+ * Two faults, one cause: the HUD knew the question was over and did not act on
+ * it. The chip went on asking for an answer that had already been given, and
+ * the five effect buttons arrived with nothing to say they were anything but a
+ * fifth question.
+ */
+describe('the footer after a correct answer', () => {
+  const mic = (root: HTMLElement): HTMLElement => root.querySelector('.mic') as HTMLElement;
+  const hint = (root: HTMLElement): HTMLElement =>
+    root.querySelector('.effects__hint') as HTMLElement;
+
+  it('stops asking for the letter once the letter has been said', () => {
+    const { root, bus } = mount();
+
+    bus.emit('voice:listening-changed', { listening: true });
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+
+    bus.emit('guide:phase', { phase: 'correct' });
+
+    // It asks for an answer. There is no longer a question.
+    expect(mic(root).classList.contains('mic--visible')).toBe(false);
+  });
+
+  it('asks again with the next question', () => {
+    const { root, bus } = mount();
+
+    bus.emit('voice:listening-changed', { listening: true });
+    bus.emit('guide:phase', { phase: 'correct' });
+    bus.emit('guide:phase', { phase: 'asking' });
+    bus.emit('voice:listening-changed', { listening: true });
+
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+  });
+
+  it('names the gestures when the toys appear, and not before', () => {
+    const { root, bus } = mount();
+
+    bus.emit('guide:phase', { phase: 'waiting' });
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(false);
+
+    bus.emit('guide:phase', { phase: 'correct' });
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(true);
+    // The gestures, not the buttons: these are things a child already knows how
+    // to do, and the lesson is that doing them here works.
+    for (const gesture of ['صفّق', 'صفّر', 'انفخ']) {
+      expect(hint(root).textContent).toContain(gesture);
+    }
+  });
+
+  it('takes the line away with the buttons it describes', () => {
+    const { root, bus } = mount();
+
+    bus.emit('guide:phase', { phase: 'correct' });
+    bus.emit('guide:phase', { phase: 'asking' });
+
+    // A caption for controls that are not on screen is an instruction to press
+    // nothing.
+    expect(hint(root).classList.contains('effects__hint--visible')).toBe(false);
+    expect(
+      root.querySelector('.effects')?.classList.contains('effects--visible'),
+    ).toBe(false);
+  });
+});

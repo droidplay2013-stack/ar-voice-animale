@@ -971,6 +971,12 @@ body {
   overscroll-behavior: contain;
 }
 
+/* Nothing to tune, nothing on screen. Hidden rather than removed, so an open
+   panel and its sliders survive a trip back to the menu. */
+.tuning--away {
+  display: none;
+}
+
 .tuning--open .tuning__body {
   display: flex;
 }
@@ -1111,11 +1117,36 @@ body {
    something that does nothing stops trusting the buttons.
    --------------------------------------------------------------------------- */
 
+/* The line that says the toys are toys. Sized and coloured like the buttons'
+   own labels rather than like the genie's speech, because it is a caption for
+   the row below it and not another thing being said to the child. */
+.effects__hint {
+  align-self: center;
+  display: none;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.effects__hint--visible {
+  display: block;
+  animation: toast-in 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .effects__hint--visible {
+    animation: none;
+  }
+}
+
 .effects {
   display: flex;
   justify-content: center;
   gap: 12px;
-  margin-bottom: 10px;
+  /* The footer spaces its own rows; this added a second gap under the only
+     row that already had the caption above it. */
+  margin-bottom: 0;
   opacity: 0;
   visibility: hidden;
   transform: translateY(8px);

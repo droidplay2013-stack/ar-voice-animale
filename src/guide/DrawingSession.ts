@@ -189,6 +189,8 @@ export class DrawingSession implements Disposable {
    */
   setBreath(strength: number): void {
     this.dust.gust(strength);
+    // The same gesture as the quiz's, so it means the same thing in both.
+    this.guide.setWind(strength);
   }
 
   /** How far a whistle is holding the shape up, for tests and the panel. */

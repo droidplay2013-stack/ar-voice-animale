@@ -1,5 +1,6 @@
 import type { GameEventBus } from '@/app/GameContext';
 import { DisposableStore, type Disposable } from '@/core/Disposable';
+import { GameStateId } from '@/app/GameState';
 
 /**
  * Sliders for the sizes that can only be judged by looking at them.
@@ -247,6 +248,33 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   };
   paint(false);
 
+  /**
+   * **Out of sight wherever there is nothing to tune.**
+   *
+   * It is mounted once on the overlay layer and lives there for the whole
+   * session, so it sat over the start menu as well — a sliver of developer
+   * chrome across a screen whose whole job is three large buttons. Every
+   * control in it sizes something in a 3D scene, and on the menu there is no
+   * scene: the panel is not merely untidy there, it is inert.
+   *
+   * Hidden rather than unmounted, so a tuning being watched survives a trip
+   * back to the menu and is still there, open, on the way in again.
+   */
+  const SCENE_STATES = new Set<string>([
+    GameStateId.Preview,
+    GameStateId.Scanning,
+    GameStateId.Playing,
+    GameStateId.Drawing,
+    GameStateId.Party,
+    GameStateId.English,
+    GameStateId.Arabic,
+  ]);
+  resources.add(
+    bus.on('state:changed', ({ to }) => {
+      panel.classList.toggle('tuning--away', !SCENE_STATES.has(to));
+    }),
+  );
+
   const onToggle = (): void => {
     const open = panel.classList.toggle('tuning--open');
     paint(open);
@@ -259,6 +287,7 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   header.addEventListener('click', onToggle);
   resources.addFn(() => header.removeEventListener('click', onToggle));
 
+  panel.classList.add('tuning--away');
   panel.append(header, body);
   root.appendChild(panel);
   resources.addFn(() => {

@@ -422,3 +422,67 @@ describe('singing', () => {
   });
 
 });
+
+/**
+ * **Breath, which is the one effect a child could not see working.**
+ *
+ * It scattered the dust and nothing else, and after a correct answer the dust
+ * is a small cloud orbiting behind a bright solid letter — so the most physical
+ * thing in the game read as the thing that did nothing. The genie being blown
+ * about is what makes it breath rather than a button.
+ */
+describe('the genie in the wind', () => {
+  /** Runs a steady breath for a while, at a frame rate the device can hit. */
+  function blow(guide: GuideCharacter, strength: number, seconds = 1): void {
+    guide.setWind(strength);
+    for (let t = 0; t < seconds; t += 1 / 60) guide.update(1 / 60);
+  }
+
+  it('stands still until something blows', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+    guide.update(1 / 60);
+
+    expect(guide.windLean).toBe(0);
+    guide.dispose();
+  });
+
+  it('is pushed and leans away from a breath', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+
+    blow(guide, 1);
+
+    const billboard = billboardOf(guide);
+    expect(guide.windLean).toBeGreaterThan(0.9);
+    // Pushed downwind and tipped over by it: a body that only slid would read
+    // as being dragged, and one that only tipped as bowing.
+    expect(billboard.position.x).toBeGreaterThan(0.03);
+    expect(billboard.rotation.z).toBeLessThan(-0.2);
+    guide.dispose();
+  });
+
+  it('answers a gentle breath more gently than a hard one', () => {
+    const soft = new GuideCharacter({ sparkleCount: 8 });
+    const hard = new GuideCharacter({ sparkleCount: 8 });
+
+    blow(soft, 0.25);
+    blow(hard, 1);
+
+    // A dial, not a switch. Breath through a microphone is a quantity, and the
+    // child blowing harder has to be worth something.
+    expect(soft.windLean).toBeLessThan(hard.windLean * 0.5);
+    soft.dispose();
+    hard.dispose();
+  });
+
+  it('settles back on its own when the breath stops', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+    blow(guide, 1);
+
+    blow(guide, 0, 3);
+
+    // Nothing has to be switched off: letting go of the button is enough.
+    expect(guide.windLean).toBeLessThan(0.02);
+    expect(Math.abs(billboardOf(guide).rotation.z)).toBeLessThan(0.02);
+    guide.dispose();
+  });
+});
