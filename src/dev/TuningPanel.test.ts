@@ -145,3 +145,85 @@ describe('TuningPanel', () => {
     expect(root.querySelector('.tuning')).not.toBeNull();
   });
 });
+
+/**
+ * **Opening it has to be undoable.**
+ *
+ * The panel grows downward from a capped height with its header pinned, so the
+ * way out is always on screen — but only if the header looks like a way out. It
+ * read the same in both states, which is how an open panel came to look
+ * permanent.
+ */
+describe('the sizing panel can be shut again', () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.body.replaceChildren();
+  });
+
+  const toggle = (root: HTMLElement): HTMLButtonElement =>
+    root.querySelector('.tuning__toggle') as HTMLButtonElement;
+
+  it('starts closed, and says so', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    expect(root.querySelector('.tuning')?.classList.contains('tuning--open')).toBe(false);
+    expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('offers a visible way out once it is open', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    toggle(root).click();
+
+    expect(root.querySelector('.tuning')?.classList.contains('tuning--open')).toBe(true);
+    expect(toggle(root).getAttribute('aria-expanded')).toBe('true');
+    // The close mark, not the gear. Without it the only control that shuts the
+    // panel is indistinguishable from a title.
+    expect(toggle(root).textContent).toContain('✕');
+  });
+
+  it('shuts on the second press, and says that too', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+
+    toggle(root).click();
+    toggle(root).click();
+
+    expect(root.querySelector('.tuning')?.classList.contains('tuning--open')).toBe(false);
+    expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
+    expect(toggle(root).textContent).toContain('⚙');
+  });
+});
+
+describe('the open panel does not share the screen with the setting-up card', () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.body.replaceChildren();
+  });
+
+  it('marks the layer while it is open, and unmarks it when shut', () => {
+    const { bus, root } = setup();
+    mountTuningPanel(bus, root);
+    const toggle = root.querySelector('.tuning__toggle') as HTMLButtonElement;
+
+    toggle.click();
+    expect(root.classList.contains('tuning-open')).toBe(true);
+
+    toggle.click();
+    expect(root.classList.contains('tuning-open')).toBe(false);
+  });
+
+  it('leaves no mark behind when the panel goes away open', () => {
+    const { bus, root } = setup();
+    const panel = mountTuningPanel(bus, root);
+    (root.querySelector('.tuning__toggle') as HTMLButtonElement).click();
+
+    panel.dispose();
+
+    // Otherwise the class outlives the panel and the card it suppresses never
+    // comes back — on the dev build, invisibly.
+    expect(root.classList.contains('tuning-open')).toBe(false);
+  });
+});

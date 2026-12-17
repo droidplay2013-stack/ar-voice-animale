@@ -13,6 +13,22 @@
   --bad: #ff7b7b;
   --radius: 22px;
   --font: 'Tajawal', 'Segoe UI', system-ui, sans-serif;
+
+  /* **One scale for what sits above what.** Three things used to share
+     `z-index: 10` and the bottom of the screen — the toasts, the sizing panel
+     and the whole HUD footer — so which of them a child saw was decided by
+     document order. Named, spaced, and in the order they interrupt: the game,
+     then the interface, then a tool an adult opened, then a message about the
+     game itself, which must never be the thing that is covered. */
+  --layer-stage: 0;
+  --layer-ui: 1;
+  --layer-tool: 20;
+  --layer-toast: 30;
+
+  /* The strip at the top of the screen kept clear for notices. Declared here
+     rather than hard-coded into the toast, because the HUD reserves exactly
+     this much above the guide's line so the two can never collide. */
+  --notice-strip: 58px;
 }
 
 * {
@@ -43,7 +59,7 @@ body {
 .stage-layer {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: var(--layer-stage);
 }
 
 .stage__canvas {
@@ -54,7 +70,7 @@ body {
 
 .ui-layer {
   position: relative;
-  z-index: 1;
+  z-index: var(--layer-ui);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -237,7 +253,10 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 0 0 10px;
+  /* No margin: `.hud__footer` already puts 10px between its rows, and a
+     bottom margin here made every gap in the stack 20px — which pushed the
+     answer buttons down towards the edge of the screen for no reason. */
+  margin: 0;
   padding: 6px 14px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.32);
@@ -317,7 +336,7 @@ body {
   align-items: center;
   gap: 8px;
   width: min(260px, 70%);
-  margin: 0 auto 10px;
+  margin: 0 auto;
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.2s ease, visibility 0.2s;
@@ -522,10 +541,13 @@ body {
 /* The guide's words, tucked under the top bar and kept small.
    The animal is the subject of the frame and stands in the middle of it, so a
    caption anywhere lower covers the very thing the child is looking at. */
+/* Below the notice strip, always. The line is what the genie is saying and a
+   toast is what the game is reporting; they are different voices, and the one
+   place they must not be is the same place. */
 .guide-line {
   align-self: center;
   max-width: min(76vw, 24rem);
-  margin: 8px 0 0;
+  margin: var(--notice-strip) 0 0;
   padding: 0 14px;
   border-radius: 14px;
   background: rgba(12, 22, 35, 0.72);
@@ -600,14 +622,25 @@ body {
 
 /* ---- toasts ---- */
 
+/* **At the top, not the bottom.** A toast used to appear 20px above the
+   bottom edge, which in every AR mode is exactly where the answer buttons,
+   the microphone chip and the sound meter are — so «انقر على الأرض
+   لتحريك المشهد» landed on top of the four letters it was asking the
+   child to choose between. The top strip holds nothing but the back button and
+   the frame counter, both of them off to the sides.
+
+   Above everything, because a toast is how the game reports that the camera
+   was refused or the session failed: a notice that something else can cover is
+   not a notice. */
 .toast-layer {
   position: fixed;
   inset-inline: 0;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  top: calc(env(safe-area-inset-top) + 60px);
   display: flex;
   justify-content: center;
+  padding: 0 12px;
   pointer-events: none;
-  z-index: 10;
+  z-index: var(--layer-toast);
 }
 
 .toast {
@@ -647,9 +680,6 @@ body {
 
 /* ---- ar hud ---- */
 
-/* "Move the phone slowly": shown until the device has found the room, and
-   again whenever it loses it. Fades rather than pops, because tracking can
-   flicker for a frame or two and a blinking banner reads as a fault. */
 /* ---- the one instruction while the scene is being put down ---- */
 
 /* Centred in the empty middle of the screen, which is where a child looking
@@ -877,12 +907,35 @@ body {
 
 /* ---- development tuning panel (never in a production build) ---- */
 
+/* **It has to be closable, and it has to be out of the way.**
+   
+   Two faults, one position. It was anchored to the bottom inline-start corner,
+   which is where the answer buttons, the microphone chip and the meter live —
+   so an open panel sat on the game. And with eight sliders, a microphone
+   readout, a transcript and a reset it grew taller than a phone: the panel
+   grows upward from a fixed bottom edge, so its own header — the only way to
+   shut it — went off the top of the screen and could not be reached.
+
+   Now it hangs from the top inline-end corner, under the frame counter, down
+   the side of the screen that holds nothing. Its height is capped short of the
+   footer, and the body scrolls inside it, so the header is on screen at every
+   length the panel can reach. */
 .tuning {
   position: fixed;
-  inset-block-end: 12px;
-  inset-inline-start: 12px;
-  z-index: 10;
-  width: min(15rem, 62vw);
+  top: calc(env(safe-area-inset-top) + 60px);
+  inset-inline-end: 12px;
+  z-index: var(--layer-tool);
+  display: flex;
+  flex-direction: column;
+  /* Short of the footer by design: the sliders are for watching the scene
+     change while they move, so the scene and its controls have to stay
+     visible. A tool that covers what it is tuning is useless. */
+  max-height: min(62vh, calc(100vh - 230px));
+  /* `dvh` where it exists: on a phone outside an AR session `vh` counts the
+     strip the address bar is sitting on, so a panel sized to fit would still
+     run past the bottom of what can actually be seen. */
+  max-height: min(62dvh, calc(100dvh - 230px));
+  width: min(12rem, 48vw);
   border-radius: 16px;
   background: rgba(8, 14, 22, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -892,7 +945,9 @@ body {
   overflow: hidden;
 }
 
+/* Never scrolls away: it is the only way out of the panel. */
 .tuning__toggle {
+  flex: 0 0 auto;
   width: 100%;
   padding: 9px 12px;
   border: none;
@@ -910,10 +965,31 @@ body {
   padding: 0 12px 12px;
   flex-direction: column;
   gap: 10px;
+  /* The panel is capped, so the overflow goes here rather than off the screen.
+     `contain` keeps a dragged slider from scrolling the page behind it. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .tuning--open .tuning__body {
   display: flex;
+}
+
+/* **While the panel is open, the setting-up card stands down.**
+   
+   The panel hangs down the inline-end side and the card is centred: across the
+   width of a phone the two cannot both be placed without touching, whatever
+   either is narrowed to. So one of them gives way, and it is the card — an
+   adult who has just opened the sizing panel is tuning the scene, not being
+   told how to put it down, and the card leaves of its own accord seconds
+   later anyway.
+
+   This is the only rule in the stylesheet where the game reacts to a
+   development tool. It earns its place by being the alternative to an
+   instruction and a slider printed over each other. */
+.tuning-open .coach {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tuning__row {

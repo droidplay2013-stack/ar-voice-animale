@@ -93,7 +93,7 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   const header = document.createElement('button');
   header.type = 'button';
   header.className = 'tuning__toggle';
-  header.textContent = 'الأحجام ⚙';
+  header.setAttribute('aria-expanded', 'false');
 
   const body = document.createElement('div');
   body.className = 'tuning__body';
@@ -233,15 +233,38 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   );
   resources.add(bus.on('voice:not-understood', () => note('؟ لم يُفهم')));
 
+  /**
+   * Says which state it is in, rather than only what it is.
+   *
+   * It read «الأحجام ⚙» in both states, so an open panel offered no
+   * visible way to shut it: the one control that closes it looked like a title.
+   * The close mark is the whole fix — with the header now pinned and on screen
+   * at every height the panel can reach, there is always something to press.
+   */
+  const paint = (open: boolean): void => {
+    header.textContent = open ? 'الأحجام ✕' : 'الأحجام ⚙';
+    header.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  paint(false);
+
   const onToggle = (): void => {
-    panel.classList.toggle('tuning--open');
+    const open = panel.classList.toggle('tuning--open');
+    paint(open);
+    // Marked on the layer that holds both the panel and the screen, so the
+    // setting-up card can stand down while the panel is over its half of the
+    // screen. See `.tuning-open .coach` in the stylesheet for why one of the
+    // two has to.
+    root.classList.toggle('tuning-open', open);
   };
   header.addEventListener('click', onToggle);
   resources.addFn(() => header.removeEventListener('click', onToggle));
 
   panel.append(header, body);
   root.appendChild(panel);
-  resources.addFn(() => panel.remove());
+  resources.addFn(() => {
+    panel.remove();
+    root.classList.remove('tuning-open');
+  });
 
   // Publish once so a stored tuning is applied to the world that just started,
   // not only after the first slider is touched.
