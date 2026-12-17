@@ -92,6 +92,7 @@ class FakeEngine {
 }
 
 const RESTART_DELAY_MS = 120;
+const ANSWER_DELAY_MS = 600;
 const HANDOVER_MS = 250;
 const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 
@@ -362,6 +363,52 @@ describe('WebSpeechRecognizer', () => {
 
     engine?.hear('ارسم لي قطة');
     expect(heard).toEqual(['ارسم لي قطة']);
+
+    ears.dispose();
+  });
+
+  it('waits for the answer instead of reopening over the child\'s last word', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    settle();
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(1);
+
+    // Chrome settles the utterance and ends the session, which is one tone.
+    // Reopening 120 ms later is a second, and the guide answering a moment
+    // after that aborts the session it just opened for a third — a burst over
+    // the child's own last word, none of which means anything.
+    engine?.hear('ارسم لي قطة');
+    engine?.stop();
+    vi.advanceTimersByTime(RESTART_DELAY_MS + 20);
+    expect(engine?.starts).toBe(1);
+
+    // The guide answers inside the pause and takes the floor: no tone at all.
+    ears.setQuiet(true);
+    vi.advanceTimersByTime(ANSWER_DELAY_MS);
+    expect(engine?.starts).toBe(1);
+
+    // And one tone when the line ends, where it means «your turn».
+    ears.setQuiet(false);
+    vi.advanceTimersByTime(HANDOVER_MS + 20);
+    expect(engine?.starts).toBe(2);
+
+    ears.dispose();
+  });
+
+  it('comes back on its own if nothing answers', () => {
+    const ears = makeRecognizer();
+    ears.start();
+    settle();
+    const engine = FakeEngine.last;
+
+    engine?.hear('ارسم لي قطة');
+    engine?.stop();
+
+    // The pause is a pause, not a latch. An app that does not answer gets its
+    // ears back without being asked.
+    vi.advanceTimersByTime(ANSWER_DELAY_MS + 20);
+    expect(engine?.starts).toBe(2);
 
     ears.dispose();
   });

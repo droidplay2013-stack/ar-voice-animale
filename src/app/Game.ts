@@ -1644,8 +1644,17 @@ export class Game implements Disposable {
       // hears the phone, and Android charges a tone for the listening session
       // that hears it. It was a bare pass-through here because nothing was
       // listening.
-      speak: (text, callbacks) =>
-        this.speech.speak(text, {
+      speak: (text, callbacks) => {
+        // **Quiet the moment the line is asked for, not when the sound
+        // starts.** A clip has to be fetched and decoded before it plays, and
+        // ending the listening session costs a tone of its own on Android —
+        // so quieting in `onStart` lands that tone under the genie's first
+        // syllable, which is the beep heard «عند بدء التحدث». Asked for
+        // here instead, it falls in the gap before the voice, where it reads
+        // as the game letting go rather than interrupting.
+        this.studioTalkingNow = true;
+        this.studioEars?.setQuiet(true);
+        return this.speech.speak(text, {
           onStart: () => {
             this.studioTalkingNow = true;
             this.studioEars?.setQuiet(true);
@@ -1660,7 +1669,8 @@ export class Game implements Disposable {
             this.listenInStudio();
             callbacks.onEnd();
           },
-        }),
+        });
+      },
       onOffer: (offer) =>
         this.context.bus.emit('guide:offer', {
           offer: offer.map((drawable) => ({

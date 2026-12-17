@@ -106,6 +106,26 @@ const RESTART_DELAY_MS = 120;
 const HANDOVER_MS = 250;
 
 /**
+ * How long to wait before reopening after an utterance the app will answer.
+ *
+ * **Two of the four tones a turn used to cost were spent on nothing.** Chrome
+ * ends the session once it settles an utterance, which is one tone; the restart
+ * 120 ms later is a second; and the guide, answering what was just heard, quiets
+ * the ears a moment after that, which aborts the session it just opened for a
+ * third. The child hears a burst over their own last word and none of it means
+ * anything.
+ *
+ * So a settled utterance with words in it buys a pause instead of a restart.
+ * The guide's answer lands inside it and disarms the timer, and the only tone
+ * left in the turn is the one after the line ends, where it reads as «your
+ * turn». Long enough for a recorded clip to be asked for, short enough that a
+ * child who speaks again hears the game come back.
+ *
+ * Nothing is lost if the app does not answer: the pause ends and the ears open.
+ */
+const ANSWER_DELAY_MS = 600;
+
+/**
  * How many empty rounds before it stops trying.
  *
  * **This number is how many tones a child hears for saying nothing**, and that
@@ -150,6 +170,8 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   private wanted = false;
   private running = false;
   private emptyRounds = 0;
+  /** An utterance was settled and the app is probably about to answer it. */
+  private justHeard = false;
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
   /** True while the phone is talking: no new session, and so no tone. */
@@ -356,6 +378,9 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       this.restartWanted = true;
       return;
     }
+    // The turn is over: whatever was said has been answered or dropped, and
+    // the next session is a fresh one.
+    this.justHeard = false;
     try {
       this.engine.start();
     } catch (error) {
@@ -387,6 +412,7 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       // ships the apology.
       if (!best.transcript.trim()) continue;
       this.emptyRounds = 0;
+      if (result?.isFinal) this.justHeard = true;
 
       const alternatives: string[] = [];
       for (let k = 0; k < (result?.length ?? 0); k++) {
@@ -463,7 +489,8 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       this.announceState();
       return;
     }
-    this.scheduleRestart();
+    // A turn the app is about to answer: see `ANSWER_DELAY_MS`.
+    this.scheduleRestart(this.justHeard ? ANSWER_DELAY_MS : RESTART_DELAY_MS);
   }
 
   private scheduleRestart(delay = RESTART_DELAY_MS): void {
