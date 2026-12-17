@@ -114,7 +114,16 @@ export function getEnglishLetter(letter: string): EnglishLetter | undefined {
 export const ENGLISH_QUIZ = {
   letters: ENGLISH_LETTERS.map((entry) => ({
     letter: entry.letter,
+    // The bare character, because this name is what the **guide says**: «هذا
+    // حرف B», and those lines are recorded under that exact text.
     name: entry.letter,
+    // And the way it is **heard** kept beside it, which this rebuilt copy used
+    // to drop. `name` and `letter` are then both one character, one character
+    // only ever matches exactly, and no engine writes a bare "b" for a child
+    // who said "bee" — so every letter in the mode was unanswerable out loud
+    // however clearly it was spoken. `entry.name` goes in because it is the
+    // real spoken name ("bee", "jay") that the display name replaced.
+    heard: [...(entry.heard ?? []), entry.name],
     word: `${entry.word} — ${entry.arabic}`,
     emoji: entry.emoji,
     ...(entry.motion ? { motion: entry.motion } : {}),

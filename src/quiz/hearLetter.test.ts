@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARABIC_LETTERS } from '@/config/arabic';
-import { ENGLISH_LETTERS } from '@/config/english';
+import { ENGLISH_LETTERS, ENGLISH_QUIZ } from '@/config/english';
 import { hearLetter } from './hearLetter';
 
 const CHOICES = ['ج', 'س', 'ق', 'ب'];
@@ -193,6 +193,32 @@ describe('how forgiving it is', () => {
 });
 
 describe('hearLetter in the English mode', () => {
+  it('hears every taught letter from the way it is actually said', () => {
+    // `ENGLISH_LETTERS` carries a `heard` list per letter — «بي», "bee", "be"
+    // — written for exactly this, and the spoken name beside it. The quiz is
+    // handed its own rebuilt copy of the letters, and that copy dropped the
+    // list and overwrote the name with the bare character. Both are one
+    // character long, and one character only ever matches exactly, so saying
+    // "bee" matched nothing and the whole mode was unanswerable out loud.
+    // Every taught letter, each on a question that offers it and the three
+    // that follow it — so this covers the collisions too, which are the next
+    // thing to go wrong once the names are back: "bee", "cee", "dee" and
+    // "eee" differ by one sound and the quiz puts them on the table together.
+    const deaf: string[] = [];
+    for (const [index, entry] of ENGLISH_LETTERS.entries()) {
+      const four = [0, 1, 2, 3].map(
+        (step) => ENGLISH_LETTERS[(index + step) % ENGLISH_LETTERS.length]?.letter as string,
+      );
+      for (const said of [entry.name, ...(entry.heard ?? [])]) {
+        if (hearLetter(said, four, ENGLISH_QUIZ.letters) !== entry.letter) {
+          deaf.push(`${entry.letter} on [${four.join('')}]: "${said}"`);
+        }
+      }
+    }
+    expect(deaf).toEqual([]);
+  });
+
+
   // The recogniser listens in Arabic, because that is the language the mode is
   // taught in and the one the child is speaking. A child saying "bee" is
   // transcribed «بي» — never `bee` — so the letter's English name is the one
