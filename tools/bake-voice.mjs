@@ -35,6 +35,8 @@ import { ARABIC_LINES } from '../src/config/arabicLines.ts';
 import { pronounce } from '../src/audio/pronounce.ts';
 import { ANIMAL_LINES } from '../src/config/animalLines.ts';
 import { REPLY_LINES } from '../src/config/replyLines.ts';
+import { INTRO_LINES, introLikeLine } from '../src/config/introLines.ts';
+import { ANIMALS, introLetterOf, introWordOf } from '../src/config/animals.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** What ships: recorded, then shaped. */
@@ -136,7 +138,19 @@ function everyLine() {
     ...Object.values(PARTY_LINES),
     ...Object.values(ANIMAL_LINES),
     ...Object.values(REPLY_LINES),
+    // The introduction. Every one of these was a string literal inside the
+    // three.js module that plays it, which the baker cannot load — so the whole
+    // opening of the animal mode played as silent text while the rest of the
+    // game spoke.
+    INTRO_LINES.greeting,
+    INTRO_LINES.ask,
+    INTRO_LINES.meet,
   ]);
+
+  // «ك مثل كلب!», one per animal that has a letter to be introduced by.
+  for (const animal of ANIMALS) {
+    lines.add(introLikeLine(introLetterOf(animal), introWordOf(animal)));
+  }
 
   // The English quiz. Its templates expand per letter exactly as the studio's
   // do — and the voice is a native English one, so the letter names and the

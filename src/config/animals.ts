@@ -148,3 +148,22 @@ export function findAnimalIdByAlias(word: string): string | undefined {
   const normalized = word.trim();
   return ANIMALS.find((animal) => animal.arabicAliases.includes(normalized))?.id;
 }
+
+/**
+ * The letter the genie asks for before this animal appears, and the word that
+ * answers it — «ك» and «كلب».
+ *
+ * Both are here, together, because three places have to agree on them: the
+ * introduction that says the line, the baker that records it, and the test that
+ * checks the bank covers it. When those drifted apart the failure was silent in
+ * the worst direction — the baker records a sentence the game never says, the
+ * game says one nobody recorded, and the genie goes quiet at the greeting.
+ */
+export function introLetterOf(animal: AnimalDefinition): string {
+  return animal.introLetter ?? animal.displayName.slice(-1);
+}
+
+/** «الكلب» names the animal; «كلب» is what a child calls it. */
+export function introWordOf(animal: AnimalDefinition): string {
+  return animal.displayName.replace(/^ال/, '');
+}

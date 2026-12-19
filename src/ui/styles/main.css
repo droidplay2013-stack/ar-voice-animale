@@ -525,6 +525,13 @@ body {
   gap: 8px;
 }
 
+/* Out of the way while the genie's question is up: the animal is not on the
+   table yet, so these are a row of controls for nothing. Hidden rather than
+   removed, so the row the model's own clips filled survives the question. */
+.hud__clips--away {
+  display: none;
+}
+
 /* Deliberately modest. These are controls around the edge of the scene, not
    part of it: at full size the row of them was competing with the animal for
    the frame. 34px still clears the ~24px minimum for a child's fingertip. */

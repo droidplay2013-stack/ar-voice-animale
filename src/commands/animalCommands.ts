@@ -19,6 +19,18 @@ import { CommandAction } from './Command';
  * `Bark` is deliberately absent from the dog's own clips: on this model it is
  * a sound and a generated jaw movement over whatever pose is held, not a
  * timeline clip, and `playClip` already knows that.
+ *
+ * **`Eat` is gone.** It pointed at `AnimalClip.Eat`, which this dog's timeline
+ * does not contain, so «كل» was answered with a bark and «لا أعرف هذه بعد» —
+ * an honest reply to a command that should never have been offered. A word in
+ * the vocabulary that the animal cannot do is a word that teaches a child the
+ * dog does not listen. Asked for directly: «احذف الحركة التي لا تعمل».
+ *
+ * `CommandAction.Eat` went with it, because every action in that enum has to
+ * be askable out loud and `config/config.test.ts` holds that rule. The slots
+ * it reached for — `AnimalClip.Eat`, `AnimalSound.Eat` — are animal vocabulary
+ * and stay: give a model an eating animation and the action, the phrases and
+ * the row here all come back together.
  */
 export const CLIP_FOR_COMMAND: Readonly<Partial<Record<CommandAction, AnimalClip>>> =
   Object.freeze({
@@ -29,7 +41,6 @@ export const CLIP_FOR_COMMAND: Readonly<Partial<Record<CommandAction, AnimalClip
     // did nothing whatsoever.
     [CommandAction.Stand]: AnimalClip.Idle,
     [CommandAction.Stop]: AnimalClip.Idle,
-    [CommandAction.Eat]: AnimalClip.Eat,
     [CommandAction.RollOver]: AnimalClip.RollOver,
     [CommandAction.ShakePaw]: AnimalClip.ShakePaw,
     [CommandAction.Bark]: AnimalClip.Bark,

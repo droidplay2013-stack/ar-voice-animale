@@ -16,10 +16,19 @@ import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
 import { DogMotion } from '@/animals/DogMotion';
 import { CommandLesson } from '@/animals/CommandLesson';
+import { letterChoices } from '@/animals/letterChoices';
+import { INTRO_LINES } from '@/config/introLines';
+import { hearLetter } from '@/quiz/hearLetter';
 import { JawGesture } from '@/animals/JawGesture';
 import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
 import { AudioManager, type Playback } from '@/audio/AudioManager';
-import { DEFAULT_ANIMAL_ID, getAnimalDefinition, type AnimalDefinition } from '@/config/animals';
+import {
+  DEFAULT_ANIMAL_ID,
+  getAnimalDefinition,
+  introLetterOf,
+  introWordOf,
+  type AnimalDefinition,
+} from '@/config/animals';
 import { gameConfig } from '@/config/gameConfig';
 import { GUIDE_LINES } from '@/config/guideLines';
 import { IntroShow } from '@/fx/IntroShow';
@@ -124,6 +133,16 @@ const PLACEMENT_PATIENCE_SECONDS = 12;
  * How long after the introduction's last line the ears open regardless, in
  * seconds beyond the line's own slot.
  */
+/**
+ * How long the genie waits for the letter before answering its own question.
+ *
+ * Thirty seconds is a long time to a four-year-old and is meant to be: the
+ * tiles are right there, and anything shorter would snatch the question away
+ * from a child who was still looking at it. The introduction is a welcome, not
+ * an examination — nobody is kept out of the mode for getting it wrong.
+ */
+const INTRO_PATIENCE_SECONDS = 30;
+
 const EARS_BACKSTOP_SECONDS = 2;
 
 const AR_INTRO_APPROACH = 0.3;
@@ -224,6 +243,10 @@ export class Game implements Disposable {
   private animator: AnimalAnimator | undefined;
   private jaw: JawGesture | undefined;
   private intro: IntroShow | undefined;
+  private introGiveUp: ReturnType<typeof setTimeout> | undefined;
+  /** The letter the genie is asking about, and the row it is offering. */
+  private introLetter: string | undefined;
+  private introOffer: readonly string[] = [];
   private studio: DrawingSession | undefined;
   private surfaces: HitTestManager | undefined;
   private light: LightSense | undefined;
@@ -505,6 +528,9 @@ export class Game implements Disposable {
     );
     this.resources.add(this.context.bus.on('ui:intro-requested', () => this.playIntro()));
     this.resources.add(
+      this.context.bus.on('ui:intro-answered', ({ letter }) => this.guessTheLetter(letter)),
+    );
+    this.resources.add(
       this.context.bus.on('ui:studio-ready', () => {
         this.studio?.republish();
         this.english?.republish();
@@ -670,14 +696,9 @@ export class Game implements Disposable {
       // empty room means the child arrives after the welcome is over, which
       // is the same rule the genie's own greeting already follows.
       if (this.mode !== 'ar') {
+        // The lesson follows from the show's own `onFinished`, on every
+        // platform: the dog cannot be talked to before it is there.
         this.playIntro();
-        // On a desktop there is no surface to choose and so no `revealStudio`
-        // to say this: the dog simply appeared and nothing ever told the child
-        // it listens, which is the whole mode.
-        if (this.content === 'animal' && !this.animalIntroduced) {
-          this.animalIntroduced = true;
-          this.beginAnimalLesson();
-        }
       } else if (this.placed) {
         // **The dog is late to its own scene.**
         //
@@ -779,8 +800,8 @@ export class Game implements Disposable {
 
     this.stageIntro();
 
-    const letter = this.definition.introLetter ?? this.definition.displayName.slice(-1);
-    const word = this.definition.displayName.replace(/^ال/, '');
+    const letter = introLetterOf(this.definition);
+    const word = introWordOf(this.definition);
     const animal = this.animal;
 
     animal.visible = false;
@@ -789,11 +810,93 @@ export class Game implements Disposable {
       letter,
       word,
       target: animal,
+      // **The question waits for an answer now.** It used to ask «ما هذا
+      // الحرف؟» and congratulate the child three and a half seconds later
+      // whichever way, having heard nothing — a question that answers itself,
+      // which teaches a child that answering is optional. Asked for directly:
+      // «يقول احزر ما هذا الحرف… وعندما احزر الحرف يبتهج».
+      onAsked: (asked) => this.askTheLetter(asked),
       onReveal: () => {
         animal.visible = true;
       },
-      onFinished: () => this.context.bus.emit('guide:intro-finished', {}),
+      onFinished: () => {
+        this.context.bus.emit('guide:intro-finished', {});
+        // **And only now the lesson.** It used to start at the same instant
+        // the show did, so the genie's introduction and the dog's first lesson
+        // talked over each other from the first second — and both of them
+        // taught «اجلس».
+        if (this.content === 'animal' && !this.animalIntroduced) {
+          this.animalIntroduced = true;
+          this.beginAnimalLesson();
+        }
+      },
     });
+  }
+
+  /**
+   * Holds the show at the question and gives the child a way to answer it.
+   *
+   * Two ways, deliberately. Out loud is the one the mode is about, and tiles
+   * are the one that always works: a refused microphone or a word the engine
+   * will not take would otherwise leave a child in front of a question with the
+   * animal locked behind it.
+   *
+   * And it gives up. Thirty seconds and the genie answers its own question
+   * rather than leaving a four-year-old stuck at a gate — the introduction is
+   * a welcome, not an examination.
+   */
+  private askTheLetter(letter: string): void {
+    const choices = letterChoices(letter);
+    this.introLetter = letter;
+    this.introOffer = choices;
+    this.context.bus.emit('guide:intro-asked', { letter, choices });
+    this.listenToChild();
+    const giveUp = setTimeout(() => this.answerTheLetter(letter), INTRO_PATIENCE_SECONDS * 1000);
+    this.introGiveUp = giveUp;
+    this.resources.addFn(() => clearTimeout(giveUp));
+  }
+
+  /** The letter was named. The genie rejoices and the animal arrives. */
+  private answerTheLetter(letter: string): void {
+    if (!this.intro?.isAsking) return;
+    if (this.introGiveUp) clearTimeout(this.introGiveUp);
+    this.introGiveUp = undefined;
+    // An empty row closes the question, the same way an empty offer closes the
+    // genie's in the studio: the tiles go, rather than going grey. A greyed
+    // tile still invites the press it is about to refuse.
+    this.context.bus.emit('guide:intro-asked', { letter, choices: [] });
+    this.intro.answer();
+  }
+
+  /**
+   * A tile was pressed, or a letter was named out loud.
+   *
+   * A wrong one asks again rather than saying so. «لا» to a four-year-old at
+   * the gate of a mode is a reason to stop pressing; the question coming back
+   * is a reason to look at the letter again, and nothing is lost by guessing.
+   */
+  private guessTheLetter(guess: string): void {
+    const asked = this.introLetter;
+    if (!asked || !this.intro?.isAsking) return;
+    if (guess === asked) {
+      this.answerTheLetter(asked);
+      return;
+    }
+    this.sayToChild(INTRO_LINES.ask);
+  }
+
+  /** The same guess, arriving as speech. Every reading, not just the top one. */
+  private answerTheLetterAloud(readings: readonly string[], transcript: string): void {
+    const asked = this.introLetter;
+    if (!asked) return;
+    const choices = this.introOffer.length > 0 ? this.introOffer : [asked];
+    for (const reading of readings.length > 0 ? readings : [transcript]) {
+      const heard = hearLetter(reading, choices, ARABIC_LETTERS);
+      if (heard) {
+        this.guessTheLetter(heard);
+        return;
+      }
+    }
   }
 
   /**
@@ -1174,7 +1277,7 @@ export class Game implements Disposable {
         { action: CommandAction.Jump, teach: ANIMAL_LINES.thenJump },
       ],
       lines: {
-        opening: ANIMAL_LINES.greeting,
+        opening: ANIMAL_LINES.playWith,
         // No spoken praise: the dog barks, the HUD says «جلس!», and the child
         // can see it sitting.
         nudge: ANIMAL_LINES.invite,
@@ -1300,6 +1403,13 @@ export class Game implements Disposable {
         // word, and half of «اجلس» is «اج» — which is nothing, until the
         // moment it briefly looks like something else.
         if (!result.isFinal) return;
+        // **While the genie is asking, every word is an answer to it.** The
+        // dog is not on the table yet, so there is nothing for a command to
+        // reach — and «كاف» is not a command in any case.
+        if (this.intro?.isAsking) {
+          this.answerTheLetterAloud(result.alternatives, result.transcript);
+          return;
+        }
         this.obey(result.alternatives);
       }),
     );
@@ -2273,12 +2383,9 @@ export class Game implements Disposable {
       this.english.object3D.visible = true;
       this.startEnglishAsking();
     }
-    // The dog is on the table now, which is the moment to say so — and to say
-    // the one thing a child cannot discover unaided: that it listens.
-    if (this.content === 'animal' && !this.animalIntroduced) {
-      this.animalIntroduced = true;
-      this.beginAnimalLesson();
-    }
+    // The lesson is not started here. The introduction runs first — the genie,
+    // the letter, the guess — and hands over from its own `onFinished`, which
+    // is the moment the dog is actually on the table to be talked to.
   }
 
   /**

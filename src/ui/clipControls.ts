@@ -11,7 +11,6 @@ export const CLIP_LABELS: Readonly<Record<string, string>> = {
   jump: 'قفز',
   bark: 'نباح',
   dance: 'رقص',
-  eat: 'أكل',
   'roll-over': 'تدحرج',
   'shake-paw': 'صافحني',
 };

@@ -16,8 +16,20 @@
  * scene they belong to.
  */
 export const ANIMAL_LINES = {
-  /** Said the moment the dog is put down on a real surface. */
-  greeting: 'انظر! هذا كلبي.',
+  /**
+   * The first thing said once the dog is actually there, and it names **both**
+   * ways of playing with it.
+   *
+   * It replaced «انظر! هذا كلبي.», which the introduction now does properly —
+   * the genie asks what the letter is, the child answers, «ك مثل كلب!», and the
+   * dog walks out of the dust. Announcing it again afterwards is introducing
+   * someone who has already shaken hands.
+   *
+   * The buttons are named here rather than saved for the give-up line, because
+   * a child whose microphone is refused should not have to fail twice over
+   * nine seconds each to be told there was another way all along.
+   */
+  playWith: 'كلّمه… أو اضغط الحركات في الأسفل!',
   /** The rule, in the fewest words that carry it. */
   invite: 'كلّمه بصوتك… هو يسمعك!',
   /** A sentence to repeat, because a rule alone is not a thing a child can do. */

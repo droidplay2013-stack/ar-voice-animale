@@ -155,11 +155,48 @@ export class ARScreen implements Screen {
       }),
     );
 
+    // **The letter the genie is asking about, as tiles.**
+    //
+    // Speaking it is the answer the mode is about, and this is the answer that
+    // always works. The animal is on the far side of this question, so a
+    // refused microphone, a noisy room or an accent the engine will not take
+    // must not be able to leave a child standing in front of it — and this is
+    // the mode where exactly that has gone wrong the most.
+    const guesses = el('nav', {
+      className: 'choices',
+      attrs: { 'aria-label': 'ما هذا الحرف؟' },
+    });
+    this.resources.add(
+      context.bus.on('guide:intro-asked', ({ choices }) => {
+        // An empty row is the question being over, not an error — the same
+        // signal the genie's offer uses in the studio.
+        guesses.replaceChildren(
+          ...choices.map((letter) => {
+            const tile = el(
+              'button',
+              {
+                className: 'choice',
+                attrs: { type: 'button', 'aria-label': letter },
+              },
+              [el('span', { className: 'choice__glyph', text: letter })],
+            );
+            const onPick = (): void => context.bus.emit('ui:intro-answered', { letter });
+            tile.addEventListener('click', onPick);
+            this.resources.addFn(() => tile.removeEventListener('click', onPick));
+            return tile;
+          }),
+        );
+        // The clip buttons stand down while the question is up: the dog is not
+        // there yet, so they are a row of controls for nothing.
+        clipBar.classList.toggle('hud__clips--away', choices.length > 0);
+      }),
+    );
+
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back]),
       guideLine,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [mic, status, clipBar]),
+      el('footer', { className: 'hud__footer' }, [mic, status, guesses, clipBar]),
     ]);
   }
 

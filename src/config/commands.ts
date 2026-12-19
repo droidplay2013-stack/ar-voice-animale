@@ -72,11 +72,6 @@ export const COMMAND_DEFINITIONS: readonly CommandDefinition[] = Object.freeze([
     feedback: 'يرقص!',
   },
   {
-    action: CommandAction.Eat,
-    phrases: ['كل', 'تناول الطعام'],
-    feedback: 'ياكل.',
-  },
-  {
     // Also what a whistle asks for, which is the gesture a dog is actually
     // trained with — and the one trick in the list a child will try first.
     action: CommandAction.RollOver,

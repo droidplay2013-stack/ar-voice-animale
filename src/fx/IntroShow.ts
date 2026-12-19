@@ -1,4 +1,5 @@
 import { Group, Vector3, type Camera, type Object3D } from 'three';
+import { INTRO_LINES, introLikeLine } from '@/config/introLines';
 import type { Disposable } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
 import { GuideCharacter, type GuideExpression } from './GuideCharacter';
@@ -29,6 +30,16 @@ export interface IntroRequest {
   readonly target?: Object3D;
   readonly onReveal?: () => void;
   readonly onFinished?: () => void;
+  /**
+   * **Stop after the question and wait to be told the child answered.**
+   *
+   * Without it the show asks «ما هذا الحرف؟» and congratulates the child three
+   * and a half seconds later whichever way, having heard nothing — a question
+   * that answers itself, which teaches a child that answering is optional.
+   * With it the letter hangs in the dust until `answer()` is called, and the
+   * genie's reply is a reply to something.
+   */
+  readonly onAsked?: (letter: string) => void;
 }
 
 interface Beat {
@@ -58,6 +69,8 @@ export class IntroShow implements Disposable {
   private beats: Beat[] = [];
   private nextBeat = 0;
   private clock = 0;
+  /** The rest of the show, held back until the child has answered. */
+  private held: ((from: number) => Beat[]) | undefined;
 
   constructor(logger: Logger, options: IntroShowOptions = {}) {
     this.logger = logger.child('IntroShow');
@@ -156,11 +169,11 @@ export class IntroShow implements Disposable {
     beats.push({ at: 0.2, run: () => this.dust.idle(1.2) });
 
     cursor = 0.9;
-    say('مرحباً! أنا فوفو.', 'happy');
+    say(INTRO_LINES.greeting, 'happy');
 
     // ---- the question -------------------------------------------------------
     cursor = 3.0;
-    say('ما هذا الحرف؟', 'asking');
+    say(INTRO_LINES.ask, 'asking');
     beats.push({
       at: cursor + 0.4,
       run: () => {
@@ -170,45 +183,111 @@ export class IntroShow implements Disposable {
       },
     });
 
-    // ---- the answer ---------------------------------------------------------
-    cursor = 6.4;
-    say(`أحسنت! ${request.letter}… أول حرف من`, 'excited');
-    beats.push({ at: cursor + 0.9, run: () => this.dust.formText(request.word, 1.5, 0.8) });
+    // ---- the answer, and everything after it --------------------------------
+    //
+    // Built as a function rather than appended, because when the show is
+    // waiting for the child this half does not belong to a time yet: it starts
+    // whenever they answer. `from` is the clock it is grafted onto.
+    const rest = (from: number): Beat[] => {
+      const after: Beat[] = [];
+      const push = (text: string, expression: GuideExpression, at: number): void => {
+        after.push({
+          at,
+          run: () => {
+            this.guide.setExpression(expression);
+            this.guide.setTalking(true);
+            this.options.onLine?.({ text, expression });
+            this.options.speak?.(text, { onStart: () => undefined, onEnd: () => undefined });
+          },
+        });
+        after.push({ at: at + lineDuration(text), run: () => this.guide.setTalking(false) });
+      };
 
-    // ---- the arrival --------------------------------------------------------
-    cursor = 9.4;
-    say('هيا نلتقي به!', 'excited');
+      // **«ك مثل كلب»** — the letter and the thing, in the one sentence that
+      // links them. It replaced «أحسنت! ك… أول حرف من», which is a sentence
+      // about spelling said to a child who cannot yet read: the point is not
+      // that the word begins with the letter, it is that the letter *is* the
+      // dog about to walk onto the table.
+      let mark = from + 0.2;
+      push(introLikeLine(request.letter, request.word), 'excited', mark);
+      after.push({ at: mark + 0.9, run: () => this.dust.formText(request.word, 1.5, 0.8) });
 
-    if (request.target) {
-      const target = request.target;
-      beats.push({ at: cursor + 0.7, run: () => this.dust.formShape(target, 1.7) });
-      // Revealed while the dust still holds the silhouette, so the swap is unseen.
-      beats.push({ at: cursor + 2.4, run: () => request.onReveal?.() });
-      beats.push({ at: cursor + 2.6, run: () => this.dust.disperse(1.1) });
-      cursor += 3.8;
+      mark = from + 3.2;
+      push(INTRO_LINES.meet, 'excited', mark);
+
+      if (request.target) {
+        const target = request.target;
+        after.push({ at: mark + 0.7, run: () => this.dust.formShape(target, 1.7) });
+        // Revealed while the dust still holds the silhouette, so the swap is unseen.
+        after.push({ at: mark + 2.4, run: () => request.onReveal?.() });
+        after.push({ at: mark + 2.6, run: () => this.dust.disperse(1.1) });
+        mark += 3.8;
+      } else {
+        after.push({ at: mark + 0.6, run: () => request.onReveal?.() });
+        after.push({ at: mark + 0.8, run: () => this.dust.disperse(0.8) });
+        mark += 1.6;
+      }
+
+      // **No parting instruction here.** It used to say «كلّمه الآن… جرّب أن
+      // تقول: اجلس!», and then `CommandLesson` opened by teaching «اجلس» as
+      // well: the same word twice, from two schedules that know nothing about
+      // each other. The lesson owns everything said to the child from the
+      // moment the animal is there, and this hands over to it.
+      after.push({ at: mark + 0.1, run: () => request.onFinished?.() });
+      // The guide is a host, not furniture: once the animal is there and the
+      // child has been handed over to it, staying would leave a face parked in
+      // the corner of every frame for the rest of the session.
+      after.push({ at: mark + 1.4, run: () => this.guide.hide(0.9) });
+      return after;
+    };
+
+    if (request.onAsked) {
+      // The letter is drawn and the show stops. `answer()` starts the rest.
+      const asked = request.onAsked;
+      beats.push({ at: cursor + lineDuration(INTRO_LINES.ask) + 1.6, run: () => asked(request.letter) });
+      this.held = rest;
     } else {
-      beats.push({ at: cursor + 0.6, run: () => request.onReveal?.() });
-      beats.push({ at: cursor + 0.8, run: () => this.dust.disperse(0.8) });
-      cursor += 1.6;
+      beats.push(...rest(6.2));
+      this.held = undefined;
     }
-
-    const farewell = 'كلّمه الآن… جرّب أن تقول: اجلس!';
-    say(farewell, 'happy');
-    beats.push({ at: cursor + 0.1, run: () => request.onFinished?.() });
-    // The guide is a host, not furniture: once the animal is there and the
-    // child has been handed over to it, staying would leave a face parked in
-    // the corner of every frame for the rest of the session.
-    beats.push({ at: cursor + lineDuration(farewell) + 0.5, run: () => this.guide.hide(0.9) });
 
     this.beats = beats;
     this.nextBeat = 0;
     this.clock = 0;
-    this.logger.info('intro started', { beats: beats.length, seconds: cursor.toFixed(1) });
+    this.logger.info('intro started', {
+      beats: beats.length,
+      waitsForAnAnswer: this.held !== undefined,
+    });
+  }
+
+  /** Whether the show is holding, waiting to be told the child answered. */
+  get isAsking(): boolean {
+    return this.held !== undefined;
+  }
+
+  /**
+   * The child named the letter. The genie rejoices and the animal arrives.
+   *
+   * Ignored unless the show is actually waiting for one, so a second answer —
+   * a press and a spoken word arriving together, which is exactly what an
+   * excited child produces — cannot start the arrival twice.
+   */
+  answer(): void {
+    const rest = this.held;
+    if (!rest) return;
+    this.held = undefined;
+    this.beats = [...this.beats.slice(this.nextBeat), ...rest(this.clock)].sort(
+      (one, other) => one.at - other.at,
+    );
+    this.nextBeat = 0;
   }
 
   stop(): void {
     this.beats = [];
     this.nextBeat = 0;
+    // Or a show stopped while it was asking would answer a question that is no
+    // longer on screen the next time anything called `answer()`.
+    this.held = undefined;
     this.guide.setTalking(false);
   }
 

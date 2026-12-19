@@ -92,6 +92,18 @@ export interface GameEvents {
   /** What the guide is saying right now, so it can be read as well as heard. */
   'guide:line': { text: string; expression: string };
   'guide:intro-finished': Record<string, never>;
+  /**
+   * The genie has drawn the letter and is waiting to be told what it is.
+   *
+   * `choices` is the letter plus three others, shuffled. The HUD shows them as
+   * tiles, because the spoken answer cannot be the only way in: a refused
+   * microphone, a noisy room or an accent the engine will not take would leave
+   * the child staring at a question with no way past it, and the animal is on
+   * the far side of it.
+   */
+  'guide:intro-asked': { letter: string; choices: readonly string[] };
+  /** The child named the letter the genie drew — by tile or out loud. */
+  'ui:intro-answered': { letter: string };
 
   // ---- the genie's studio --------------------------------------------------
   /** The child picked something for the genie to draw. */

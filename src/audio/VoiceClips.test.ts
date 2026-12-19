@@ -6,6 +6,8 @@ import { ENGLISH_LINES } from '@/config/englishLines';
 import { ARABIC_LETTERS } from '@/config/arabic';
 import { ARABIC_LINES } from '@/config/arabicLines';
 import { ANIMAL_LINES } from '@/config/animalLines';
+import { INTRO_LINES, introLikeLine } from '@/config/introLines';
+import { ANIMALS, introLetterOf, introWordOf } from '@/config/animals';
 import { REPLY_LINES } from '@/config/replyLines';
 import { PARTY_LINES } from '@/config/partyLines';
 import { VOICE_BASE, VOICE_CLIPS } from '@/config/voiceClips';
@@ -55,6 +57,17 @@ function everySpokenLine(): string[] {
 
 
 
+  // The introduction. These used to be string literals inside a three.js module
+  // the baker cannot load, so none of them were ever recorded and the whole
+  // greeting played as silent text. They live in `config/introLines.ts` now, and
+  // listing them here is what keeps them from drifting back out of the bank.
+  lines.add(INTRO_LINES.greeting);
+  lines.add(INTRO_LINES.ask);
+  lines.add(INTRO_LINES.meet);
+  for (const animal of ANIMALS) {
+    lines.add(introLikeLine(introLetterOf(animal), introWordOf(animal)));
+  }
+
   for (const drawable of DRAWABLES) {
     const specific = Object.hasOwn(GUIDE_LINES.replies, drawable.id)
       ? GUIDE_LINES.replies[drawable.id]
@@ -94,6 +107,17 @@ const AWAITING_THE_RECORDER: readonly string[] = [
   // falls back to its one scripted «لم أسمعك جيداً», which is what it
   // said before any of this — so the feature is mute, not broken.
   ...Object.values(REPLY_LINES),
+  // The dog lesson's opening, now that the introduction owns the greeting: the
+  // lesson no longer says «انظر! هذا كلبي» over the top of it.
+  ANIMAL_LINES.playWith,
+  // The introduction itself. Until these are baked the greeting is read, not
+  // heard — which is how it has always played, because the baker could not see
+  // these lines at all until they moved into their own module.
+  INTRO_LINES.greeting,
+  // `INTRO_LINES.ask` is **not** on this list: the quiz asks the same question
+  // in the same words, so that clip is already in the bank and plays here too.
+  INTRO_LINES.meet,
+  ...ANIMALS.map((animal) => introLikeLine(introLetterOf(animal), introWordOf(animal))),
 ];
 
 describe('the recorded voice', () => {

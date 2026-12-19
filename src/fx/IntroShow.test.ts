@@ -32,11 +32,77 @@ describe('IntroShow', () => {
     expect(lines.map((line) => line.text)).toEqual([
       'مرحباً! أنا فوفو.',
       'ما هذا الحرف؟',
-      'أحسنت! ك… أول حرف من',
+      // The letter and the thing, in the one sentence that links them. It was
+      // «أحسنت! ك… أول حرف من» — a sentence about spelling, said to a child who
+      // cannot read yet.
+      'ك مثل كلب!',
       'هيا نلتقي به!',
-      'كلّمه الآن… جرّب أن تقول: اجلس!',
     ]);
+    // And no parting instruction: `CommandLesson` owns everything said from
+    // the moment the animal is there, and it used to teach «اجلس» immediately
+    // after this said it too.
+    expect(lines.map((line) => line.text).join(' ')).not.toContain('اجلس');
     show.dispose();
+  });
+
+  describe('when it waits for the child to answer', () => {
+    it('stops after the question and says nothing more until told', () => {
+      const onAsked = vi.fn();
+      const { show, lines, onReveal } = createShow({ onAsked });
+
+      advance(show, 20);
+
+      // **A question that answers itself teaches that answering is optional.**
+      // Twenty seconds — more than twice the whole unheld show — and it is
+      // still waiting.
+      expect(lines.map((line) => line.text)).toEqual(['مرحباً! أنا فوفو.', 'ما هذا الحرف؟']);
+      expect(onAsked).toHaveBeenCalledWith('ك');
+      expect(onReveal).not.toHaveBeenCalled();
+      expect(show.isAsking).toBe(true);
+      show.dispose();
+    });
+
+    it('rejoices and brings the animal out once the child has it', () => {
+      const { show, lines, onReveal, onFinished } = createShow({ onAsked: vi.fn() });
+      advance(show, 20);
+
+      show.answer();
+      advance(show, 12);
+
+      expect(lines.map((line) => line.text)).toContain('ك مثل كلب!');
+      expect(onReveal).toHaveBeenCalled();
+      expect(onFinished).toHaveBeenCalled();
+      expect(show.isAsking).toBe(false);
+      show.dispose();
+    });
+
+    it('ignores a second answer, so the animal arrives once', () => {
+      const { show, onReveal } = createShow({ onAsked: vi.fn() });
+      advance(show, 20);
+
+      // A press and a spoken word landing together is what an excited child
+      // actually produces.
+      show.answer();
+      show.answer();
+      advance(show, 12);
+
+      expect(onReveal).toHaveBeenCalledTimes(1);
+      show.dispose();
+    });
+
+    it('cannot be answered after it has been stopped', () => {
+      const { show, onReveal } = createShow({ onAsked: vi.fn() });
+      advance(show, 20);
+
+      show.stop();
+      show.answer();
+      advance(show, 12);
+
+      // Or leaving the mode mid-question would bring a dog out over whatever
+      // came next.
+      expect(onReveal).not.toHaveBeenCalled();
+      show.dispose();
+    });
   });
 
   it('asks the question before the letter is drawn', () => {

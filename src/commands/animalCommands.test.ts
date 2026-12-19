@@ -38,13 +38,9 @@ describe('what a spoken command makes the animal do', () => {
     const dog = ANIMALS.find((animal) => animal.id === 'dog');
     for (const [action, clip] of Object.entries(CLIP_FOR_COMMAND)) {
       // Barking is a sound plus a generated jaw movement; `playClip` knows.
+      // It is the only exemption left: «كل» pointed at a clip this timeline
+      // has never had, and the command is gone rather than exempted.
       if (clip === AnimalClip.Bark) continue;
-      // And the one thing this dog is genuinely asked for and cannot do. The
-      // mapping is right — an animal with an eating animation would use it —
-      // but this model has none, so the game answers «كل» with a bark and a
-      // line saying so, rather than with nothing. Any *other* name appearing
-      // here is the bug this test exists for.
-      if (action === CommandAction.Eat) continue;
       expect(
         Object.hasOwn(dog?.clips ?? {}, clip as string),
         `${action} asks the dog for "${clip}", which it does not have`,
@@ -66,12 +62,24 @@ describe('what a spoken command makes the animal do', () => {
     }
   });
 
-  it('knows the dog cannot eat, so the honest answer is not optional', () => {
-    // Paired with the exemption above: if someone gives the dog an eating
-    // animation, this fails and the exemption goes.
+  it('asks for nothing in words that the dog cannot answer', () => {
+    // **The guard the deletion of «كل» turns into a rule.** Every phrase in the
+    // vocabulary has to reach something the dog can actually perform — a clip
+    // its own timeline contains, a bark, or a generated movement. A word that
+    // reaches nothing is answered with «لا أعرف هذه بعد», which is honest and
+    // is still a child learning that the dog does not listen.
     const dog = ANIMALS.find((animal) => animal.id === 'dog');
-    expect(CLIP_FOR_COMMAND[CommandAction.Eat]).toBe(AnimalClip.Eat);
-    expect(Object.hasOwn(dog?.clips ?? {}, AnimalClip.Eat)).toBe(false);
+    for (const definition of COMMAND_DEFINITIONS) {
+      const clip = CLIP_FOR_COMMAND[definition.action];
+      const performable =
+        clip === AnimalClip.Bark ||
+        (clip !== undefined && Object.hasOwn(dog?.clips ?? {}, clip as string)) ||
+        MOTION_FOR_COMMAND[definition.action] !== undefined;
+      expect(
+        performable,
+        `«${definition.phrases[0]}» asks for ${definition.action}, which this dog cannot do`,
+      ).toBe(true);
+    }
   });
 
   it('only ever asks for clips that exist', () => {
