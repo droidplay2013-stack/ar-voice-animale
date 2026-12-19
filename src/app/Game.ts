@@ -54,7 +54,8 @@ import { clearGlyphStencils } from '@/fx/ShapeSampler';
 import { VoiceAnswering } from '@/quiz/VoiceAnswering';
 import type { HearableLetter } from '@/quiz/hearLetter';
 import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
-import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
+import { chooseRecognition, createRecognizer } from '@/voice/createRecognizer';
+import type { SpeechRecognizer } from '@/voice/SpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
 import { isLeadIn } from '@/guide/leadIn';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
@@ -206,7 +207,7 @@ export class Game implements Disposable {
   /** Scratch for the child's position, so following allocates nothing. */
   private readonly childPosition = new Vector3();
   /** The dog's ears. Built with the session, opened only once there is a dog. */
-  private animalEars: WebSpeechRecognizer | undefined;
+  private animalEars: SpeechRecognizer | undefined;
   /** True while the guide's own voice is in the room. */
   private animalTalking = false;
   /** How long it has claimed to be talking, so a lost callback cannot deafen it. */
@@ -257,7 +258,7 @@ export class Game implements Disposable {
   private hasFloorOrigin = false;
   /** Whether the genie has begun talking, so becoming visible twice is harmless. */
   private studioTalking = false;
-  private studioEars: WebSpeechRecognizer | undefined;
+  private studioEars: SpeechRecognizer | undefined;
   /** Whether the genie's voice is playing right now, for the ear watchdog. */
   private studioTalkingNow = false;
   /** A shape has been drawn, so the next turn is the child's to ask for. */
@@ -383,6 +384,11 @@ export class Game implements Disposable {
     this.audio.unlock();
     this.speech.unlock();
     this.openMicrophone(content);
+    // Asked once, before anything listens: can the server transcribe for us, or
+    // does this session hear through the browser and its tone? Awaited here
+    // because every mode below builds its ears from the answer, and it is one
+    // local request — the AR session itself takes far longer.
+    await chooseRecognition(this.context.logger);
 
     const result = await this.ar.start();
     if (!result.ok) return result;
@@ -1054,7 +1060,7 @@ export class Game implements Disposable {
    * second way to answer, never the only one.
    */
   private startVoiceAnswering(letters: readonly HearableLetter[], locale: string): void {
-    const recognizer = new WebSpeechRecognizer(this.context.logger, {
+    const recognizer = createRecognizer(this.context.logger, {
       locale,
       interimResults: this.context.config.voice.interimResults,
       autoRestart: this.context.config.voice.autoRestart,
@@ -1077,7 +1083,9 @@ export class Game implements Disposable {
     // right for the child and wrong for whoever is holding the phone trying to
     // work out why it is deaf.
     this.resources.add(
-      recognizer.onRound((code) => this.context.bus.emit('voice:round', { code })),
+      recognizer.onRound?.((code) => this.context.bus.emit('voice:round', { code })) ?? {
+        dispose: () => undefined,
+      },
     );
 
     const voice = new VoiceAnswering(this.context.logger, recognizer, {
@@ -1328,7 +1336,7 @@ export class Game implements Disposable {
     this.logger.warn('the guide never finished speaking; carrying on without it');
     this.talkingFor = 0;
     this.animalTalking = false;
-    this.animalEars?.setQuiet(false);
+    this.animalEars?.setQuiet?.(false);
     this.listenToChild();
   }
 
@@ -1352,11 +1360,11 @@ export class Game implements Disposable {
     // No new listening session while the phone is the thing making noise: it
     // costs a tone over the guide's own voice, and the engine would hear
     // «اجلس» out of the speaker and sit the dog down by itself.
-    this.animalEars?.setQuiet(true);
+    this.animalEars?.setQuiet?.(true);
     this.speech.speak(line, {
       onEnd: () => {
         this.animalTalking = false;
-        this.animalEars?.setQuiet(false);
+        this.animalEars?.setQuiet?.(false);
         // Now it is the child's turn, so this is the moment the ears open and
         // the system's listening tone finally means what it sounds like.
         this.listenToChild();
@@ -1382,7 +1390,7 @@ export class Game implements Disposable {
   }
 
   private startAnimalCommands(): void {
-    const recognizer = new WebSpeechRecognizer(this.context.logger, {
+    const recognizer = createRecognizer(this.context.logger, {
       locale: this.context.config.voice.locale,
       interimResults: this.context.config.voice.interimResults,
       autoRestart: this.context.config.voice.autoRestart,
@@ -1414,7 +1422,9 @@ export class Game implements Disposable {
       }),
     );
     this.resources.add(
-      recognizer.onRound((code) => this.context.bus.emit('voice:round', { code })),
+      recognizer.onRound?.((code) => this.context.bus.emit('voice:round', { code })) ?? {
+        dispose: () => undefined,
+      },
     );
     this.resources.add(
       recognizer.onStateChange((listening) =>
@@ -1768,16 +1778,16 @@ export class Game implements Disposable {
         // here instead, it falls in the gap before the voice, where it reads
         // as the game letting go rather than interrupting.
         this.studioTalkingNow = true;
-        this.studioEars?.setQuiet(true);
+        this.studioEars?.setQuiet?.(true);
         return this.speech.speak(text, {
           onStart: () => {
             this.studioTalkingNow = true;
-            this.studioEars?.setQuiet(true);
+            this.studioEars?.setQuiet?.(true);
             callbacks.onStart();
           },
           onEnd: () => {
             this.studioTalkingNow = false;
-            this.studioEars?.setQuiet(false);
+            this.studioEars?.setQuiet?.(false);
             // The genie has stopped and it is the child's turn, which is the
             // one moment in the mode when a tone means «your turn» rather than
             // noise over somebody speaking.
@@ -1898,7 +1908,7 @@ export class Game implements Disposable {
    * asking for what you want, which is the whole premise of the mode.
    */
   private startStudioEars(): void {
-    const recognizer = new WebSpeechRecognizer(this.context.logger, {
+    const recognizer = createRecognizer(this.context.logger, {
       locale: this.context.config.voice.locale,
       interimResults: this.context.config.voice.interimResults,
       autoRestart: this.context.config.voice.autoRestart,
@@ -1933,7 +1943,9 @@ export class Game implements Disposable {
       }),
     );
     this.resources.add(
-      recognizer.onRound((code) => this.context.bus.emit('voice:round', { code })),
+      recognizer.onRound?.((code) => this.context.bus.emit('voice:round', { code })) ?? {
+        dispose: () => undefined,
+      },
     );
     this.resources.add(
       recognizer.onStateChange((listening) =>
@@ -2075,7 +2087,7 @@ export class Game implements Disposable {
     // talks over the half the child is still saying. See `isLeadIn`.
     if (readings.some((reading) => isLeadIn(reading))) {
       this.context.logger.debug(`heard "${transcript}" and took it for an unfinished sentence`);
-      this.studioEars?.stillSpeaking();
+      this.studioEars?.stillSpeaking?.();
       return;
     }
     // Heard, and in none of the readings. Said as such — see `declineAloud`.

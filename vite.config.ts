@@ -3,6 +3,37 @@ import { defineConfig, type Plugin } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
 /**
+ * Mounts one of the `api/` functions during development.
+ *
+ * The same files that deploy as serverless functions, served here at the same
+ * paths, so the genie's mind and the game's ears can be developed and tested
+ * with `npm run dev` instead of only after a deployment. Keys are read from the
+ * *server* process's environment — never `VITE_`-prefixed, never in the bundle.
+ *
+ * Imported lazily so a syntax error in a proxy cannot stop the dev server from
+ * booting, and re-imported per request so edits take effect without a restart,
+ * exactly like the rest of the dev experience.
+ */
+function apiProxy(name: string, load: () => Promise<{ default: Handler }>): Plugin {
+  return {
+    name: `${name}-proxy`,
+    configureServer(server) {
+      server.middlewares.use(`/api/${name}`, (request, response, next) => {
+        void load()
+          .then((module) => module.default(request, response))
+          .catch((error: unknown) => {
+            server.config.logger.error(`[${name}-proxy] ${String(error)}`);
+            next();
+          });
+      });
+    },
+  };
+}
+
+/** What the `api/` functions export: a plain Node request handler. */
+type Handler = (request: unknown, response: unknown) => Promise<void>;
+
+/**
  * Mounts the guide proxy during development.
  *
  * The same `api/guide.js` that deploys as a serverless function, served here at
@@ -14,21 +45,7 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
  * from booting, and re-imported per request so edits take effect without a
  * restart, exactly like the rest of the dev experience.
  */
-function guideProxy(): Plugin {
-  return {
-    name: 'guide-proxy',
-    configureServer(server) {
-      server.middlewares.use('/api/guide', (request, response, next) => {
-        void import('./api/guide.js')
-          .then((module) => module.default(request, response))
-          .catch((error: unknown) => {
-            server.config.logger.error(`[guide-proxy] ${String(error)}`);
-            next();
-          });
-      });
-    },
-  };
-}
+
 
 /**
  * WebXR requires a secure context (https:// or localhost). Testing on a real
@@ -36,7 +53,11 @@ function guideProxy(): Plugin {
  * (which runs vite with `--mode https`).
  */
 export default defineConfig(({ mode }) => ({
-  plugins: [guideProxy(), ...(mode === 'https' ? [basicSsl()] : [])],
+  plugins: [
+    apiProxy('guide', () => import('./api/guide.js') as Promise<{ default: Handler }>),
+    apiProxy('listen', () => import('./api/listen.js') as Promise<{ default: Handler }>),
+    ...(mode === 'https' ? [basicSsl()] : []),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -1,0 +1,27 @@
+/**
+ * Types for the listening proxy.
+ *
+ * The proxy itself is plain JavaScript so it can be dropped into any serverless
+ * host without a build step; this file is what lets the vite dev middleware and
+ * the tests consume it with the rest of the project's strictness intact.
+ */
+
+export interface ListenResult {
+  /** What the service heard. Empty when it heard nothing in the clip. */
+  readonly text: string;
+  /** The language it thought it was, e.g. `ara`. Absent when not reported. */
+  readonly language?: string;
+  /** How sure it was of the language, 0 to 1. Absent when not reported. */
+  readonly confidence?: number;
+}
+
+export declare function withinRateLimit(address: string, now?: number): boolean;
+
+export declare function handleListen(
+  audio: Uint8Array | undefined,
+  type: string | undefined,
+  options?: { apiKey?: string; model?: string; fetch?: typeof fetch },
+): Promise<{ status: number; body: ListenResult | { error: string; detail?: string } }>;
+
+declare function handler(req: unknown, res: unknown): Promise<void>;
+export default handler;

@@ -56,6 +56,22 @@ export interface SpeechRecognizer extends Disposable {
   setQuiet?(quiet: boolean): void;
   stop(): void;
 
+  /**
+   * Optional: the child is still thinking, so do not give up on them yet.
+   *
+   * A provider that never gives up has nothing to implement.
+   */
+  stillSpeaking?(): void;
+
+  /**
+   * Optional: one listening round ended, with the code that ended it.
+   *
+   * Only the developer panel reads these, and only to tell «the child was not
+   * heard» from «the child said nothing» — two faults that look identical from
+   * outside and need different fixes.
+   */
+  onRound?(handler: (code: string) => void): Disposable;
+
   onResult(handler: (result: SpeechResult) => void): Disposable;
   onError(handler: (error: SpeechError) => void): Disposable;
   onStateChange(handler: (listening: boolean) => void): Disposable;

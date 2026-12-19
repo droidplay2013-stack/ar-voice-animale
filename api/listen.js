@@ -1,0 +1,176 @@
+/**
+ * The backend proxy that lets the game hear without the phone chiming.
+ *
+ * **This is the only place an ElevenLabs key may exist.** Every `VITE_*`
+ * variable is inlined into the public JavaScript bundle, so a key in the
+ * frontend is a published key — the same rule, and the same reason, as
+ * `api/guide.js`.
+ *
+ *   browser --POST (audio bytes)--> here --(ELEVENLABS_API_KEY)--> Scribe
+ *           <------------ {text, language} -------------------
+ *
+ * **Why this exists at all.** Android plays its listening earcon on every
+ * `SpeechRecognition.start()`, the page cannot mute it, and the service also
+ * ends an utterance on a *pause* rather than on a finished sentence — so «ارسم
+ * لي… نجمة» arrives in halves. Both are properties of that one service. A game
+ * that records its own audio never calls it: no tone, and the game decides
+ * where a sentence ends.
+ *
+ * Deliberately dependency-free and plain JavaScript, like its neighbour: it
+ * runs as a serverless function anywhere that speaks Node 20, and as vite dev
+ * middleware during development (see `vite.config.ts`), from this one file.
+ *
+ * A missing key is a 503, not a crash. The browser reads that once at startup
+ * and stays on the Web Speech path — the game is never worse off for this file
+ * being unconfigured, which is how it ships today.
+ */
+
+const ENDPOINT = 'https://api.elevenlabs.io/v1/speech-to-text';
+
+/** Scribe v2 is the documented default; `SCRIBE_MODEL` overrides it. */
+const DEFAULT_MODEL = 'scribe_v2';
+
+/**
+ * The most audio one request may carry.
+ *
+ * A child's answer is a word or a short sentence — two seconds of Opus is a few
+ * kilobytes. This is not a quality limit but a bill limit: an unbounded upload
+ * on someone else's key is the one mistake here that costs money rather than
+ * breaking.
+ */
+const MAX_AUDIO_BYTES = 512 * 1024;
+
+/** Requests one address may make in a window, mirroring the guide proxy. */
+const RATE_LIMIT = 60;
+const RATE_WINDOW_MS = 60_000;
+
+const buckets = new Map();
+
+export function withinRateLimit(address, now = Date.now()) {
+  const bucket = buckets.get(address);
+  if (!bucket || now - bucket.since > RATE_WINDOW_MS) {
+    buckets.set(address, { since: now, count: 1 });
+    return true;
+  }
+  if (bucket.count >= RATE_LIMIT) return false;
+  bucket.count++;
+  return true;
+}
+
+/**
+ * The whole proxy, as a function of its inputs.
+ *
+ * `audio` is the raw bytes and `type` their mime type. Pure enough to test
+ * without a socket or a key, like `handleGuide`.
+ */
+export async function handleListen(audio, type, options = {}) {
+  const apiKey = options.apiKey ?? process.env.ELEVENLABS_API_KEY;
+  if (!apiKey) {
+    // Not an error a child ever sees: the game stays on the browser's own
+    // recogniser. Said clearly because it is almost always a missing env var.
+    return { status: 503, body: { error: 'ELEVENLABS_API_KEY is not set on the server' } };
+  }
+  if (!audio || audio.length === 0) {
+    return { status: 400, body: { error: 'no audio' } };
+  }
+  if (audio.length > MAX_AUDIO_BYTES) {
+    return { status: 413, body: { error: 'audio too long' } };
+  }
+
+  const form = new FormData();
+  form.append('model_id', options.model ?? process.env.SCRIBE_MODEL ?? DEFAULT_MODEL);
+  // No language hint. The field name is not confirmed in the API reference, and
+  // a wrong field is a 400 on every request — while automatic detection is
+  // itself worth having: it reports what it thought it heard, which is the one
+  // signal that separates «the child was misheard» from «the child was not
+  // speaking Arabic at all».
+  form.append('file', new Blob([audio], { type: type || 'audio/webm' }), 'speech.webm');
+
+  const fetchImpl = options.fetch ?? fetch;
+  let response;
+  try {
+    response = await fetchImpl(ENDPOINT, {
+      method: 'POST',
+      headers: { 'xi-api-key': apiKey },
+      body: form,
+    });
+  } catch (error) {
+    // The phone is on a network that cannot reach ElevenLabs. The browser
+    // treats this exactly as it treats Chrome's own `network` error.
+    return { status: 502, body: { error: `cannot reach the service: ${String(error)}` } };
+  }
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    // Passed through rather than flattened: 401 is a wrong key and 402 or a
+    // quota message is a plan that cannot transcribe, and those need different
+    // answers from whoever is holding the phone.
+    return {
+      status: response.status,
+      body: { error: 'the service refused', detail: detail.slice(0, 400) },
+    };
+  }
+
+  let parsed;
+  try {
+    parsed = await response.json();
+  } catch {
+    return { status: 502, body: { error: 'the service did not answer in JSON' } };
+  }
+
+  const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
+  return {
+    status: 200,
+    body: {
+      text,
+      language: typeof parsed.language_code === 'string' ? parsed.language_code : undefined,
+      confidence:
+        typeof parsed.language_probability === 'number' ? parsed.language_probability : undefined,
+    },
+  };
+}
+
+/** Node request handler, for a serverless function or the dev middleware. */
+export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    // The startup probe. The browser asks once whether this path can hear at
+    // all, and picks its recogniser from the answer — so a deployment with no
+    // key never records audio it cannot transcribe.
+    const ready = Boolean(process.env.ELEVENLABS_API_KEY);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ready }));
+    return;
+  }
+  if (req.method !== 'POST') {
+    res.writeHead(405, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'POST only' }));
+    return;
+  }
+
+  const address =
+    req.headers['x-forwarded-for']?.split(',')[0]?.trim() ?? req.socket?.remoteAddress ?? 'unknown';
+  if (!withinRateLimit(address)) {
+    res.writeHead(429, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'too many requests' }));
+    return;
+  }
+
+  const audio = await readAudioBody(req);
+  const result = await handleListen(audio, req.headers['content-type']);
+  res.writeHead(result.status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(result.body));
+}
+
+/** Reads and caps the request body. Bytes, not text: this is audio. */
+async function readAudioBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    // Stopped at the limit rather than after it, so a runaway upload cannot
+    // fill this process's memory before it is refused.
+    if (size > MAX_AUDIO_BYTES) return Buffer.alloc(MAX_AUDIO_BYTES + 1);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}

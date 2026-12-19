@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger, LogLevel, MemorySink } from '@/core/Logger';
+import { SpeechErrorCode, type SpeechError, type SpeechResult } from './SpeechRecognizer';
+import { ScribeRecognizer } from './ScribeRecognizer';
+
+/**
+ * Hearing without the phone chiming.
+ *
+ * Two things are being checked, and the first is the whole point of the file:
+ * **a sentence is not cut at a pause.** Chrome settles an utterance whenever
+ * the room goes quiet, so «ارسم لي…» and then «نجمة» arrive as two fragments
+ * and the second is discarded. Here the game owns the boundary and waits long
+ * enough for a four-year-old to think.
+ *
+ * The second is that none of this can leave the game deaf: a refusal, a dead
+ * network or a browser that cannot record must be reported, not swallowed.
+ */
+const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
+
+/** The level the room is at, driven by each test. */
+let loudness = 0;
+
+class FakeRecorder {
+  static made: FakeRecorder[] = [];
+  state = 'inactive';
+  mimeType = 'audio/webm';
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+
+  constructor() {
+    FakeRecorder.made.push(this);
+  }
+
+  start(): void {
+    this.state = 'recording';
+  }
+
+  /**
+   * Mirrors the real ordering: the data arrives first, then the stop event.
+   *
+   * Worth being exact about. An earlier version of this fake delivered the
+   * chunk on `start` instead, and that passed every test but one — the one
+   * where a segment is begun and ended inside the same tick, which is what a
+   * genie finishing a line does.
+   */
+  stop(): void {
+    this.state = 'inactive';
+    this.ondataavailable?.({ data: new Blob(['audio']) });
+    this.onstop?.();
+  }
+}
+
+class FakeAnalyser {
+  fftSize = 1024;
+  getFloatTimeDomainData(into: Float32Array): void {
+    into.fill(loudness);
+  }
+}
+
+function installBrowser(): void {
+  const api = globalThis as Record<string, unknown>;
+  FakeRecorder.made = [];
+  api.MediaRecorder = FakeRecorder;
+  api.AudioContext = class {
+    createAnalyser(): FakeAnalyser {
+      return new FakeAnalyser();
+    }
+    createMediaStreamSource(): { connect(): void; disconnect(): void } {
+      return { connect: () => undefined, disconnect: () => undefined };
+    }
+    close(): Promise<void> {
+      return Promise.resolve();
+    }
+  };
+  api.navigator = {
+    mediaDevices: {
+      getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: () => undefined }] })),
+    },
+  };
+}
+
+/** Starts, and waits out the microphone promise so a segment is recording. */
+async function listening(ears: ScribeRecognizer): Promise<void> {
+  ears.start();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+}
+
+/** Moves the room on, in tenths of a second, at a given loudness. */
+function room(level: number, ms: number): void {
+  loudness = level;
+  vi.advanceTimersByTime(ms);
+}
+
+const SPEAKING = 0.2;
+const QUIET = 0.001;
+
+describe('hearing through the listening proxy', () => {
+  const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let sent: number;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    installBrowser();
+    loudness = QUIET;
+    sent = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        sent++;
+        return new Response(JSON.stringify({ text: 'اجلس', language: 'ara' }), { status: 200 });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (globalThis as Record<string, unknown>).MediaRecorder;
+    delete (globalThis as Record<string, unknown>).AudioContext;
+    if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator);
+  });
+
+  it('starts listening without ever starting a recognition session', async () => {
+    // The whole reason this exists: no `SpeechRecognition.start()`, so nothing
+    // for Android's service to chime about.
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    expect(ears.isListening).toBe(true);
+    expect(FakeRecorder.made).toHaveLength(1);
+    ears.dispose();
+  });
+
+  it('lets a child pause in the middle of a sentence', async () => {
+    // «ارسم لي…» ‹thinks› «نجمة». Chrome ends the sentence in that gap and
+    // throws the second half away. Four tenths of a second is a short think.
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    room(SPEAKING, 500);
+    room(QUIET, 400);
+    room(SPEAKING, 500);
+
+    expect(sent).toBe(0);
+    expect(FakeRecorder.made[0]?.state).toBe('recording');
+    ears.dispose();
+  });
+
+  it('sends the sentence once the child has plainly finished', async () => {
+    const ears = new ScribeRecognizer(silent());
+    const heard: SpeechResult[] = [];
+    ears.onResult((result) => heard.push(result));
+    await listening(ears);
+
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(sent).toBe(1);
+    expect(heard[0]?.transcript).toBe('اجلس');
+    // One reading, not five — and the one is not competing with four ordinary
+    // words that answer nothing, which is Chrome's failure mode.
+    expect(heard[0]?.alternatives).toEqual(['اجلس']);
+    ears.dispose();
+  });
+
+  it('keeps listening after a sentence, with no gap to speak into', async () => {
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(ears.isListening).toBe(true);
+    expect(FakeRecorder.made.length).toBeGreaterThan(1);
+    expect(FakeRecorder.made.at(-1)?.state).toBe('recording');
+    ears.dispose();
+  });
+
+  it('sends nothing at all for a quiet room', async () => {
+    // A child who says nothing costs nothing. On the browser's recogniser this
+    // same minute is a line of listening tones.
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    room(QUIET, 30_000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(sent).toBe(0);
+    ears.dispose();
+  });
+
+  it('does not transcribe the genie talking over itself', async () => {
+    // It would come back as a sentence the child never said, and the matcher
+    // would try to obey it — «جرّب أن تقول: اجلس» sitting the dog down by itself.
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    ears.setQuiet(true);
+    // The genie's line, then the gap after it. The gap matters: without it the
+    // segment simply never closes, and the test would pass for the wrong
+    // reason — which is how an earlier version of it did.
+    room(SPEAKING, 2000);
+    room(QUIET, 1200);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(sent).toBe(0);
+    ears.dispose();
+  });
+
+  it('listens again as soon as the genie stops', async () => {
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    ears.setQuiet(true);
+    ears.setQuiet(false);
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(sent).toBe(1);
+    ears.dispose();
+  });
+
+  it('says this path cannot work when the key is missing or refused', async () => {
+    // 503, 401 and 402 are a missing key, a wrong key and a plan that cannot
+    // transcribe. None is worth retrying, and the caller keeps the browser's
+    // recogniser instead of listening into a service that will not answer.
+    for (const status of [503, 401, 402]) {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'no' }), { status })));
+      const ears = new ScribeRecognizer(silent());
+      const errors: SpeechError[] = [];
+      ears.onError((error) => errors.push(error));
+      await listening(ears);
+
+      room(SPEAKING, 600);
+      room(QUIET, 1000);
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+
+      expect(errors.map((error) => error.code)).toContain(SpeechErrorCode.NotSupported);
+      ears.dispose();
+    }
+  });
+
+  it('reports a dead network rather than going quietly deaf', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('offline');
+      }),
+    );
+    const ears = new ScribeRecognizer(silent());
+    const errors: SpeechError[] = [];
+    ears.onError((error) => errors.push(error));
+    await listening(ears);
+
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(errors.map((error) => error.code)).toContain(SpeechErrorCode.Network);
+    ears.dispose();
+  });
+
+  it('reports a refused microphone, which used to look like a quiet child', async () => {
+    (globalThis as { navigator?: unknown }).navigator = {
+      mediaDevices: { getUserMedia: vi.fn(async () => Promise.reject(new Error('NotAllowed'))) },
+    };
+    const ears = new ScribeRecognizer(silent());
+    const errors: SpeechError[] = [];
+    ears.onError((error) => errors.push(error));
+    await listening(ears);
+
+    expect(errors.map((error) => error.code)).toContain(SpeechErrorCode.PermissionDenied);
+    ears.dispose();
+  });
+});

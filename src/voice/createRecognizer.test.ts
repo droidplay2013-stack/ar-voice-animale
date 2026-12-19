@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger, LogLevel, MemorySink } from '@/core/Logger';
+import { ScribeRecognizer } from './ScribeRecognizer';
+import { WebSpeechRecognizer } from './WebSpeechRecognizer';
+import { chooseRecognition, createRecognizer, forgetRecognitionChoice } from './createRecognizer';
+
+/**
+ * Which way the game hears.
+ *
+ * The property worth protecting is the one that makes this safe to ship half
+ * finished: **a deployment with no key behaves exactly as the game does
+ * today**. Every failure here — no proxy, no key, no network, a browser that
+ * cannot record — must end on the browser's own recogniser, not on silence.
+ */
+const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
+
+class FakeRecorder {
+  static supported = true;
+  state = 'inactive';
+  mimeType = 'audio/webm';
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  start(): void {
+    this.state = 'recording';
+  }
+  stop(): void {
+    this.state = 'inactive';
+    this.onstop?.();
+  }
+}
+
+function withBrowser(options: { records: boolean; mic: boolean }): void {
+  const api = globalThis as Record<string, unknown>;
+  if (options.records) api.MediaRecorder = FakeRecorder;
+  else delete api.MediaRecorder;
+  api.navigator = options.mic
+    ? { mediaDevices: { getUserMedia: vi.fn() } }
+    : { mediaDevices: {} };
+}
+
+describe('choosing how the game hears', () => {
+  const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  beforeEach(() => {
+    forgetRecognitionChoice();
+    (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition = class {
+      lang = '';
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 0;
+      start(): void {}
+      stop(): void {}
+      abort(): void {}
+      onresult = null;
+      onerror = null;
+      onend = null;
+      onstart = null;
+    };
+  });
+
+  afterEach(() => {
+    forgetRecognitionChoice();
+    delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
+    delete (globalThis as Record<string, unknown>).MediaRecorder;
+    if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator);
+    vi.unstubAllGlobals();
+  });
+
+  it('hears through the proxy when the server says it holds a key', async () => {
+    withBrowser({ records: true, mic: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ready: true }))));
+
+    expect(await chooseRecognition(silent())).toBe(true);
+    const ears = createRecognizer(silent(), { locale: 'ar-EG' });
+
+    expect(ears).toBeInstanceOf(ScribeRecognizer);
+    expect(ears.locale).toBe('ar-EG');
+    ears.dispose();
+  });
+
+  it('keeps the browser recogniser when no key is configured', async () => {
+    // The shipping state, and the one this whole design is built around.
+    withBrowser({ records: true, mic: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ready: false }))));
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    const ears = createRecognizer(silent());
+
+    expect(ears).toBeInstanceOf(WebSpeechRecognizer);
+    ears.dispose();
+  });
+
+  it('keeps the browser recogniser when no proxy is mounted at all', async () => {
+    withBrowser({ records: true, mic: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })));
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
+  });
+
+  it('keeps the browser recogniser when the network is down at startup', async () => {
+    withBrowser({ records: true, mic: true });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('offline');
+      }),
+    );
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
+  });
+
+  it('does not record on a browser that cannot, however configured', async () => {
+    // Asked before the key, so a browser with no MediaRecorder never gets as
+    // far as collecting audio it has no way to send.
+    withBrowser({ records: false, mic: true });
+    const asked = vi.fn(async () => new Response(JSON.stringify({ ready: true })));
+    vi.stubGlobal('fetch', asked);
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+    expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
+  });
+
+  it('does not record without a microphone to record from', async () => {
+    withBrowser({ records: true, mic: false });
+    const asked = vi.fn(async () => new Response(JSON.stringify({ ready: true })));
+    vi.stubGlobal('fetch', asked);
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
