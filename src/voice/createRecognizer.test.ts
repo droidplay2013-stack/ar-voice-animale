@@ -3,6 +3,7 @@ import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { FallingBackRecognizer } from './FallingBackRecognizer';
 import { WebSpeechRecognizer } from './WebSpeechRecognizer';
 import { chooseRecognition, createRecognizer, forgetRecognitionChoice } from './createRecognizer';
+import { writeHearingEngine } from './hearingPreference';
 
 /**
  * Which way the game hears.
@@ -60,6 +61,7 @@ describe('choosing how the game hears', () => {
 
   afterEach(() => {
     forgetRecognitionChoice();
+    writeHearingEngine('server');
     delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
     delete (globalThis as Record<string, unknown>).MediaRecorder;
     if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator);
@@ -124,6 +126,32 @@ describe('choosing how the game hears', () => {
     expect(await chooseRecognition(silent())).toBe(false);
     expect(asked).not.toHaveBeenCalled();
     expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
+  });
+
+  it('hears through the browser when the adult chose the phone', async () => {
+    // The whole point of the switch on the start page. Everything else here
+    // falls back to the browser because something *failed*; this one does it
+    // because somebody asked, and a working proxy must not override them.
+    withBrowser({ records: true, mic: true });
+    const asked = vi.fn(async () => new Response(JSON.stringify({ ready: true })));
+    vi.stubGlobal('fetch', asked);
+    writeHearingEngine('device');
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
+  });
+
+  it('spares the phone the readiness request it cannot act on', async () => {
+    // Not an optimisation: it is a network round trip before the first mode
+    // can open, on whatever connection the phone happens to have.
+    withBrowser({ records: true, mic: true });
+    const asked = vi.fn(async () => new Response(JSON.stringify({ ready: true })));
+    vi.stubGlobal('fetch', asked);
+    writeHearingEngine('device');
+
+    await chooseRecognition(silent());
+
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('does not record without a microphone to record from', async () => {

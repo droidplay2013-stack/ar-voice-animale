@@ -394,10 +394,12 @@ export class Game implements Disposable {
     this.audio.unlock();
     this.speech.unlock();
     this.openMicrophone(content);
-    // Asked once, before anything listens: can the server transcribe for us, or
-    // does this session hear through the browser and its tone? Awaited here
-    // because every mode below builds its ears from the answer, and it is one
-    // local request — the AR session itself takes far longer.
+    // Asked before anything listens: can the server transcribe for us, or does
+    // this mode hear through the browser and its tone? Asked again on every
+    // mode, not once per session, so a switch thrown on the start page takes
+    // effect and a key that died overnight is noticed. Awaited here because
+    // every mode below builds its ears from the answer, and it is one local
+    // request — the AR session itself takes far longer.
     await chooseRecognition(this.context.logger);
 
     const result = await this.ar.start();

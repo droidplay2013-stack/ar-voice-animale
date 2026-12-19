@@ -3,6 +3,7 @@ import { FallingBackRecognizer } from './FallingBackRecognizer';
 import { ScribeRecognizer } from './ScribeRecognizer';
 import { WebSpeechRecognizer, type WebSpeechOptions } from './WebSpeechRecognizer';
 import type { SpeechRecognizer } from './SpeechRecognizer';
+import { readHearingEngine } from './hearingPreference';
 
 /**
  * Which way the game hears: the phone's own recogniser, or one of its own.
@@ -15,13 +16,19 @@ import type { SpeechRecognizer } from './SpeechRecognizer';
  *   - `ScribeRecognizer` never chimes and lets a child finish a sentence, and
  *     costs a round trip, a key and a fraction of a cent an hour.
  *
- * The choice is made once, at startup, by asking the server whether it holds a
- * key. **A deployment with no key behaves exactly as the game does today** —
- * which is the property that makes this safe to ship unfinished.
+ * The choice is made before each mode opens: first the adult's setting, then,
+ * if it allows it, a question to the server about whether it holds a key.
+ * **A deployment with no key behaves exactly as the game does today** — which
+ * is the property that makes this safe to ship unfinished.
  */
 
 /**
- * Asked once, before anything listens. Cached, because every mode asks.
+ * The last answer, so `createRecognizer` need not be async.
+ *
+ * **Not a cache of the question.** `chooseRecognition` really asks again on
+ * every mode the child opens, which is what lets a choice made on the start
+ * page take effect without a reload — and what lets a key that died between
+ * two games be noticed before a child is waiting on it.
  *
  * Deliberately not a module-level promise: a test, and a page that reloads the
  * game without reloading the tab, both need to ask again.
@@ -29,6 +36,17 @@ import type { SpeechRecognizer } from './SpeechRecognizer';
 let decided: boolean | undefined;
 
 export async function chooseRecognition(logger: Logger, endpoint?: string): Promise<boolean> {
+  // **The adult's choice comes first, and short-circuits the probe.**
+  //
+  // Asking the server whether it holds a key is pointless when the answer
+  // cannot change anything — and it is a request, over whatever connection
+  // this phone has, before the first mode can start. See `hearingPreference`
+  // for why the choice is offered at all.
+  if (readHearingEngine() === 'device') {
+    decided = false;
+    logger.info('hearing through the browser, by choice', { chimes: true });
+    return decided;
+  }
   decided = await ScribeRecognizer.isConfigured(endpoint);
   logger.info(decided ? 'hearing through the listening proxy' : 'hearing through the browser', {
     chimes: !decided,

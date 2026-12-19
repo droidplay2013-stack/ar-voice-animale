@@ -408,6 +408,66 @@ body {
 /* Three facts about the device, as chips rather than a stacked list. It was a
    card tall enough to push itself off the bottom of a phone screen, where a
    parent could not read the one thing it exists to tell them. */
+/* The ASR switch on the start page.
+
+   Two cards rather than a sliding toggle. A toggle can only say «on» and
+   «off», and neither engine is the other's off — each has a cost the adult
+   needs to read before choosing, and a tooltip on a phone is a thing nobody
+   finds. The same width as the buttons above, so the page stays one column. */
+.asr {
+  width: min(360px, 100%);
+  margin-top: 14px;
+}
+
+.asr__heading {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.asr__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.asr__choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+  /* The menu is not an overlay layer, so this is not load-bearing today. It is
+     here because a card that looks pressable and is not cost this project a
+     week once, and because the menu may yet move onto a layer that turns taps
+     off for the whole surface. See `overlayTaps.test.ts` for the real guard. */
+  pointer-events: auto;
+}
+
+.asr__choice--on {
+  border-color: var(--accent, #7dd3fc);
+  background: rgba(125, 211, 252, 0.12);
+  color: var(--text, #f8fafc);
+}
+
+.asr__name {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.asr__detail {
+  font-size: 0.7rem;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;

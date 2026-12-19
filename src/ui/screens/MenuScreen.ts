@@ -3,6 +3,12 @@ import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
 import { el, type Screen } from '../Screen';
+import {
+  ENGINE_LABELS,
+  readHearingEngine,
+  writeHearingEngine,
+  type HearingEngine,
+} from '@/voice/hearingPreference';
 
 interface MenuEntry {
   readonly label: string;
@@ -74,6 +80,7 @@ export class MenuScreen implements Screen {
         el('p', { className: 'menu__subtitle', text: 'تعليم تفاعلي صوتي بالواقع المعزّز' }),
       ]),
       el('nav', { className: 'menu__buttons' }, buttons),
+      this.buildHearing(),
       this.buildStatus(context),
       this.buildCredits(),
     ]);
@@ -81,6 +88,68 @@ export class MenuScreen implements Screen {
 
   dispose(): void {
     this.resources.dispose();
+  }
+
+  /**
+   * Which recogniser to use, as a switch rather than a guess.
+   *
+   * **Here, and read at startup rather than watched.** `chooseRecognition`
+   * runs once per session, inside the tap that opens a mode — so a change made
+   * on this page applies to the next mode opened, which is the next thing the
+   * adult does anyway. Nothing has to listen for it, and a mode cannot have the
+   * ground moved under it mid-session.
+   *
+   * Below the buttons and above the device report, because that is the order it
+   * belongs in: the child's six buttons first, then the two things an adult
+   * came to this page for.
+   *
+   * Named in engineering terms on purpose — «سمّه بشكل علمي». A switch labelled
+   * «سريع» and «دقيق» would be a guess dressed as a fact; these name what runs
+   * and where, and either can be looked up.
+   */
+  private buildHearing(): HTMLElement {
+    const chosen = readHearingEngine();
+
+    const options: readonly HearingEngine[] = ['server', 'device'];
+    const buttons = options.map((engine) => {
+      const button = el(
+        'button',
+        {
+          className: 'asr__choice',
+          attrs: {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(engine === chosen),
+            'data-engine': engine,
+          },
+        },
+        [
+          el('span', { className: 'asr__name', text: ENGINE_LABELS[engine].name }),
+          el('span', { className: 'asr__detail', text: ENGINE_LABELS[engine].detail }),
+        ],
+      );
+      button.classList.toggle('asr__choice--on', engine === chosen);
+      const onClick = (): void => {
+        writeHearingEngine(engine);
+        // Repainted from the stored value rather than from `engine`, so what the
+        // adult sees is what was actually kept — a storage that refused the
+        // write must not leave a tick next to a setting that did not take.
+        const now = readHearingEngine();
+        for (const other of buttons) {
+          const its = other.getAttribute('data-engine');
+          other.classList.toggle('asr__choice--on', its === now);
+          other.setAttribute('aria-checked', String(its === now));
+        }
+      };
+      button.addEventListener('click', onClick);
+      this.resources.addFn(() => button.removeEventListener('click', onClick));
+      return button;
+    });
+
+    return el('div', { className: 'asr' }, [
+      el('p', { className: 'asr__heading', text: 'التعرّف الآلي على الكلام (ASR)' }),
+      el('div', { className: 'asr__choices', attrs: { role: 'radiogroup' } }, buttons),
+    ]);
   }
 
   /**
