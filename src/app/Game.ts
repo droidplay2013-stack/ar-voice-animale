@@ -805,11 +805,20 @@ export class Game implements Disposable {
     if (!this.intro) {
       this.intro = this.resources.add(
         new IntroShow(this.context.logger, {
-          // Speech is off by default — synthetic Arabic voices sound poor on
-          // most devices. The lines are read on screen instead.
-          ...(this.context.config.guide.speech
-            ? { speak: (text: string, callbacks: { onStart(): void; onEnd(): void }) => this.speech.speak(text, callbacks) }
-            : {}),
+          // **The flag was being applied twice, and the second one was wrong.**
+          // `config.guide.speech` gates the *device's* synthesiser, for lines a
+          // language model invented and nobody recorded — it says so where it
+          // is declared, and `SpeechVoice` is handed it for exactly that. Used
+          // here as well it withheld the whole voice, recordings included, so
+          // the genie met the dog in silence while saying the same five lines
+          // he says out loud in the quiz. All five are in the bank.
+          //
+          // Reported as «العب مع الكلب لا زال المساعد لا ينطق». Pass it always
+          // and let SpeechVoice choose: a recording if it has one, the device
+          // if the adult allowed it, and otherwise a pause of the right length
+          // so his mouth still moves for a line that is only on screen.
+          speak: (text: string, callbacks: { onStart(): void; onEnd(): void }) =>
+            this.speech.speak(text, callbacks),
           onLine: (line) => this.context.bus.emit('guide:line', line),
         }),
       );
@@ -2307,6 +2316,20 @@ export class Game implements Disposable {
     this.studio?.update(frame.delta, this.renderer.viewCamera);
     this.keepStudioListening();
     this.english?.update(frame.delta, this.renderer.viewCamera);
+    // **The party was built, put in the scene, started — and never ticked.**
+    // Nothing in the project called `PartySession.update`, so the genie's fade
+    // never advanced and he stayed invisible on his own dance floor, and the
+    // floor and the notes never saw a beat. Both halves of «فقرة الموسيقى
+    // والحفلة المساعد لا يظهر والأضواء لا تتحرك مع الموسيقى» are this one line.
+    //
+    // The pulse is read only while something is playing: `read()` returns the
+    // last pulse it made when there is no graph, and a stale beat driving the
+    // lights is worse than none — they would twitch to music that stopped.
+    this.party?.update(
+      frame.delta,
+      this.music.isPlaying ? this.music.read() : undefined,
+      this.renderer.viewCamera,
+    );
     // The ears, watched rather than assumed. See `VoiceAnswering.tick`: on the
     // server's silent ears a standing question means open ears, and nothing
     // else notices when they close.
