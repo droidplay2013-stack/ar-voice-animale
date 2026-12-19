@@ -55,8 +55,23 @@ const SILENCE_MS = 900;
  */
 const SPEECH_RMS = 0.012;
 
-/** The longest a segment may run before it is rotated, in milliseconds. */
-const MAX_SEGMENT_MS = 20_000;
+/**
+ * The longest a *silent* segment may run before it is rotated, in milliseconds.
+ *
+ * **This is the bill.** The recorder runs continuously, so a segment holds
+ * every second since the last one ended — which means a child who sits quietly
+ * for ten seconds and then says «اجلس» sends eleven seconds of audio to be
+ * transcribed, and is charged for eleven seconds to hear one word. Measured on
+ * a real account, transcription costs about three credits a second, so that
+ * difference is roughly eight answers' worth of quota spent on room tone.
+ *
+ * Rotating while the room is quiet keeps the sent clip near the length of what
+ * was actually said. Two and a half seconds is the balance: a rotation is a
+ * `stop` and a `start`, and speech beginning in that gap loses its first few
+ * milliseconds — a consonant, at worst. Rotating faster buys little and risks
+ * that more often; rotating slower pays for silence.
+ */
+const MAX_SILENT_MS = 2_500;
 
 /** How often the level is sampled, in milliseconds. */
 const WATCH_MS = 100;
@@ -327,9 +342,9 @@ export class ScribeRecognizer implements SpeechRecognizer {
       this.closeSegment();
       return;
     }
-    // A quiet room must not grow a segment for ever. Rotated and dropped,
-    // because nothing in it was said.
-    if (!this.heardSpeech && this.segmentFor >= MAX_SEGMENT_MS) {
+    // Nothing has been said in this segment, so it is only silence being paid
+    // for. Rotated and dropped.
+    if (!this.heardSpeech && this.segmentFor >= MAX_SILENT_MS) {
       this.discardSegment();
       this.segmentFor = 0;
       if (this.wanted) this.beginSegment();

@@ -191,6 +191,28 @@ describe('hearing through the listening proxy', () => {
     ears.dispose();
   });
 
+  it('does not pay to transcribe the silence before a word', async () => {
+    // The recorder runs continuously, so a segment holds every second since the
+    // last one ended. A child who sits quietly and then answers would send all
+    // of that quiet to be transcribed — about three credits a second, measured
+    // on a real account, which is a whole answer's worth of quota per second of
+    // nothing. Rotating while the room is quiet keeps the clip near the length
+    // of what was said.
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    room(QUIET, 10_000);
+    const rotations = FakeRecorder.made.length;
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    // Several short silent segments were dropped, not one long one sent.
+    expect(rotations).toBeGreaterThan(2);
+    expect(sent).toBe(1);
+    ears.dispose();
+  });
+
   it('does not transcribe the genie talking over itself', async () => {
     // It would come back as a sentence the child never said, and the matcher
     // would try to obey it — «جرّب أن تقول: اجلس» sitting the dog down by itself.
