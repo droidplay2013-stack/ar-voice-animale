@@ -83,7 +83,31 @@ const PHRASES: readonly (readonly [string, string])[] = [
   // why these were slow. A line marked all the way through puts the engine
   // into the deliberate register it uses for recitation, and a four-year-old
   // meeting a new character does not want to be recited to.
-  ['مرحباً! أنا فوفو، هيا نحزر الحروف.', 'مَرْحَباً! أَنا فُوفُو، هَيّا نَحْزِرُ الْحُروف.'],
+  //
+  // **And the line above said that while being marked all the way through.**
+  // Asked again as «مقدمة احزر الحرف أريد أن ينطقها بشكل أفضل», and this time
+  // measured rather than reasoned about: each wording was synthesised twice and
+  // read back through Scribe.
+  //
+  // | wording | takes | spread |
+  // | --- | --- | --- |
+  // | fully vowelled | 4.31s, 3.33s | ~1.0s |
+  // | vowelled on نَحزِر only | 3.52s, 4.12s | 0.60s |
+  // | an ellipsis after the name | 3.42s, 4.31s | 0.89s |
+  // | **marks only where the word needs one** | **3.00s, 3.15s** | **0.15s** |
+  //
+  // The spread is the finding, not the length. Every mark and every ellipsis
+  // makes the delivery *unstable* — the engine is being asked to perform, and
+  // what it performs differs from take to take. The fully vowelled line came
+  // back from Scribe as «مرحبًا. أنا فوفو.», with a full stop forced in after
+  // the greeting; none of the lighter wordings has one. A clip is baked once
+  // and then shipped forever, so a wording that only sometimes lands well is
+  // a wording that ships however it happened to land that day.
+  //
+  // What is left is the shadda on «هيّا», because that one is not decoration:
+  // without it the word can be read «هِيَ». It makes no measurable difference
+  // to the pace, and it is the only mark here that the word itself needs.
+  ['مرحباً! أنا فوفو، هيا نحزر الحروف.', 'مرحباً! أنا فوفو، هيّا نحزر الحروف.'],
   ['مرحباً! أنا فوفو، ماذا أرسم لك؟', 'مَرْحَباً! أَنا فُوفُو، ماذا أَرْسُمُ لَك؟'],
 
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
