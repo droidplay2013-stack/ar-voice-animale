@@ -136,11 +136,9 @@ describe('the light the stone throws', () => {
     (spill(gem).material as ShaderMaterial).uniforms;
 
   it('is drawn behind the stone, which no sorting would do for it', () => {
-    // While the letter is forming both surfaces are transparent and write no
-    // depth, so draw order is document order and nothing else. Over the stone
-    // this would wash the letter out instead of lighting the air around it.
-    // (The stone turns depth writing on once it is solid, which is the point at
-    // which this glow has faded to nothing — see the arrival test below.)
+    // Both surfaces are transparent and write no depth, so draw order is
+    // document order and nothing else. Over the stone this would wash the
+    // letter out instead of lighting the air around it.
     const gem = new GlyphGem();
 
     const order = gem.object3D.children.map((child) => child.name);
@@ -390,7 +388,6 @@ describe('the turn a snap asks for', () => {
   });
 });
 
-
 describe('the lean a breath asks for', () => {
   const tilt = (gem: GlyphGem): number => stone(gem).rotation.z;
 
@@ -458,149 +455,39 @@ describe('the lean a breath asks for', () => {
   });
 });
 
-describe('the way the stone forms', () => {
-  function uniforms(gem: GlyphGem): Record<string, { value: unknown }> {
-    return (stone(gem).material as ShaderMaterial).uniforms;
-  }
 
-  it('starts as nothing and grows into a whole letter', () => {
+describe('the stone as something the rest of the scene can answer to', () => {
+  it('reports how much of itself is there, for the shadow to follow', () => {
     const gem = new GlyphGem();
 
-    // Before it is shown there is no letter at all, not a faint one: the dust
-    // is still gathering and anything solid underneath would show through it.
-    expect(uniforms(gem)['uForm']!.value).toBe(0);
+    expect(gem.solidity).toBe(0);
 
     gem.show(0.5);
-    gem.update(0.3);
-    const partway = uniforms(gem)['uForm']!.value as number;
-
-    expect(partway).toBeGreaterThan(0);
-    expect(partway).toBeLessThan(1);
-
-    // And it finishes — a letter stuck half-crystallised is a broken letter,
-    // because the shader throws away every texel the front has not reached.
-    gem.update(2);
-    expect(uniforms(gem)['uForm']!.value).toBe(1);
-    gem.dispose();
-  });
-
-  it('crystallises again for the next letter, not only the first', () => {
-    const gem = new GlyphGem();
-
-    gem.show(0.5);
-    gem.update(2);
-    expect(uniforms(gem)['uForm']!.value).toBe(1);
-
-    // A child answers several letters in one sitting. If the ramp is not reset
-    // the second stone arrives already whole — the dust gathers and then the
-    // letter simply is there, which is the cross-fade this replaced.
-    gem.hide(0.2);
-    gem.show(0.5);
-
-    expect(uniforms(gem)['uForm']!.value).toBe(0);
-    gem.dispose();
-  });
-
-  it('does not run its clock while it is hidden', () => {
-    const gem = new GlyphGem();
-
-    // The quiz holds a gem for the whole session and the studio holds one
-    // between drawings. Neither should spend its forming on an empty screen.
-    gem.update(5);
-
-    expect(uniforms(gem)['uForm']!.value).toBe(0);
-    gem.dispose();
-  });
-});
-
-describe('the crystallisation front', () => {
-  /**
-   * Arithmetic, checked against the shader's own literals.
-   *
-   * The front is a threshold sliding down the glyph's distance field, and
-   * `smoothstep(front, front + band, thickness)` multiplies the letter's alpha.
-   * So where the band finishes decides whether the letter ever becomes solid —
-   * and the first version finished at -0.04 with a band of 0.1, straddling
-   * zero. Every texel thinner than 0.06 stayed part formed for good: the rim,
-   * the stroke tips, the serifs. The letter shipped faded and nothing here
-   * noticed, because these tests run no shader. This one reads the numbers.
-   */
-  const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
-
-  it('finishes below the thinnest part of the letter, not across it', () => {
-    const front = /float front = mix\((-?[\d.]+), (-?[\d.]+), uForm\);/.exec(source);
-    const band = /float band = (-?[\d.]+);/.exec(source);
-
-    expect(front).not.toBeNull();
-    expect(band).not.toBeNull();
-
-    const settled = Number(front![2]);
-    const width = Number(band![1]);
-
-    // At uForm 1 the whole band has to sit at or below zero, so that smoothstep
-    // returns exactly 1 for every thickness a drawn texel can have.
-    expect(settled + width).toBeLessThanOrEqual(0);
-  });
-
-  it('starts above the thickest part, so nothing shows before it begins', () => {
-    const front = /float front = mix\((-?[\d.]+), (-?[\d.]+), uForm\);/.exec(source);
-
-    // The distance field is a texture channel, so thickness never exceeds 1.
-    // A front below that at uForm 0 would leave the fattest core visible while
-    // the dust is still gathering — a letter peeking out of its own cloud.
-    expect(Number(front![1])).toBeGreaterThan(1);
-  });
-});
-
-describe('the letter becomes a thing, not a light', () => {
-  const glowUniforms = (gem: GlyphGem): Record<string, { value: unknown }> =>
-    (spill(gem).material as ShaderMaterial).uniforms;
-
-  it('flares as it arrives and lights nothing once it has', () => {
-    const gem = new GlyphGem();
-
-    gem.show(0.1);
-    gem.update(0.2);
-    const arriving = glowUniforms(gem)['uOpacity']!.value as number;
-
-    // A spreading glow in the air behind a thing says the thing is made of
-    // light, and over a camera feed that reads as a projection however well
-    // the surface is shaded. It belongs to the moment of crystallising.
+    gem.update(0.25);
+    const arriving = gem.solidity;
     expect(arriving).toBeGreaterThan(0);
+    expect(arriving).toBeLessThan(1);
 
-    gem.update(2);
-    expect(glowUniforms(gem)['uOpacity']!.value).toBe(0);
+    gem.update(1);
+    expect(gem.solidity).toBe(1);
+
+    gem.hide(0.5);
+    gem.update(1);
+    expect(gem.solidity).toBe(0);
     gem.dispose();
   });
 
-  it('never writes depth, however solid it gets', () => {
-    const gem = new GlyphGem();
-
-    // **This was tried the other way and it broke the letter.** The fourteen
-    // layers are offset along the quad's own -z, so which of them is nearest
-    // the child depends on which side of the desk the child is standing — and
-    // the material is DoubleSide precisely because they walk round it. From the
-    // far side the backmost layer is the nearest, writes depth first, and the
-    // front face is rejected behind it: the letter becomes a dark slab of its
-    // own interior. Filling the stack back first is the sort, and it only works
-    // while nothing writes depth.
-    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
-
-    gem.show(0.1);
-    gem.update(0.2);
-    gem.update(2);
-
-    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
-    gem.dispose();
-  });
-
-  it('closes its body as it finishes, so the camera stops showing through it', () => {
+  it('works out which way its sides face before it shades them', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
+    const shader = source.slice(source.indexOf('const GEM_FRAGMENT_SHADER'));
 
-    // Shader arithmetic, so no test can run it. A body the camera image shows
-    // through is half of why the letter read as a projection: whatever the
-    // shading does, something you can see through is not something sitting on
-    // the table. The glassiness has to be scaled by what is left to form.
-    expect(source).toMatch(/float body = mix\(1\.0,[^;]*uGlass \* forming\)/);
+    // Shader arithmetic, so no test can run it — but this much is structural.
+    // The gradient of the distance field is the only thing in here that knows
+    // which way a stroke's side is turned, and the wall branch returns early.
+    // Computed after that branch, as it was, the sides can only be shaded by
+    // depth, every side of a stroke comes out the same brightness, and fourteen
+    // layers of real extrusion buy parallax and no visible thickness.
+    expect(shader.indexOf('float dx =')).toBeLessThan(shader.indexOf('if (vLayer > 0.001)'));
+    expect(shader).toMatch(/vec3 wall = [^;]*facing/);
   });
 });

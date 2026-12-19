@@ -483,136 +483,38 @@ things, and both of them earn their place by having already happened:
 Both were falsified before being trusted — `half` put back, and a local named
 `mix` introduced into a shader that calls `mix()`.
 
-## How the letter arrives
+## A week spent turning the stone into something else, and turning it back
 
-Asked for as «أريد للحرف أن يتجسد بشكل أكثر جمالاً وواقعية».
+Kept because the attempt cost four rounds and the reasoning in it was wrong in
+a way that is easy to be wrong in again.
 
-It used to cross-fade: `uOpacity` from 0 to 1, the whole letter at once, over
-the dust that had just finished gathering. Nothing wrong with it, and nothing
-to it either — a letter that fades in is a picture being turned up, not a thing
-becoming solid.
+The stone cross-fades into being: `uOpacity` 0 to 1, the whole letter at once,
+over the dust that has just finished gathering. The thought was that this is
+thin — a letter that fades in is a picture being turned up — and that it could
+be made to *crystallise* instead, growing outward from the thick middle of each
+stroke, with a bright seam at the growing front and a view-dependent highlight
+in place of the fixed one.
 
-Now the shader gates on the glyph's own distance field. `uForm` drives a
-threshold that falls from above the thickest part of the stroke down past the
-thinnest, and every texel the front has not reached is discarded. So the letter
-grows outward from the fat middle of its strokes into the tips and the serifs,
-which is the order the same letter would grow in if it really were crystal —
-the thick parts of a crystal are the parts that are there first.
+Four things went wrong in turn, and all four are now in the record below:
 
-Two things ride along with it:
+1. The crystallisation threshold **straddled zero**, so the thin parts of every
+   letter — the anti-aliased rim, the stroke tips, the serifs — stayed part
+   formed for good. The letter was never fully opaque and read as faded.
+2. The new half-vector highlight **saturated over the flat interior**, where the
+   recovered normal is `(0, 0, 1)` and the quad faces the child, laying a white
+   veil over the colour gradient, the bevel and the rim together.
+3. A dark contour added to recover the lost definition read as **a shadow drawn
+   on the letter** rather than as relief, and was rejected.
+4. Reasoning that the real problem was the *material* — additive light on a
+   see-through body — the glass was removed: diffuse shading, an opaque body,
+   the halo faded out, `depthWrite` on. That turned the gem into a dull solid,
+   and `depthWrite` broke it outright (below). **The gem was what was wanted.**
 
-- **A bright seam at the front**, a gaussian in the distance field centred on
-  the threshold, fading out as the letter completes. It is what the heat of
-  forming would look like. It costs nothing once settled, because the term is
-  multiplied by `1 - uForm`.
-- **The halo rises with it.** The glow quad draws the finished shape, so at
-  full strength from the first frame it outlines the whole letter in the air
-  while the stone inside is still half a letter. It is dimmed by the forming.
+All of it was reverted to `704bb00`. The verdict that matters: the glassiness
+was not a flaw to be corrected. A cut stone appearing on a table is the whole
+point of this effect, and «حجر كريم» is what it was asked to be.
 
-The ramp resets in `show()`, uniform as well as field — the second letter of a
-session has to crystallise too, and a frame can be drawn between `show()` and
-the next `update()`.
-
-### Two ways it went pale first
-
-Reported as «تجسيم الحرف اصبح باهتا وغير واضح الملامح». Both faults came in with
-the crystallisation above, and both are worth keeping written down because a
-test could not see either one — these tests run no shader.
-
-**The front straddled zero.** `smoothstep(front, front + band, thickness)`
-multiplies the letter's alpha, so where the band *finishes* decides whether the
-letter ever becomes solid. It finished at `-0.04` with a band of `0.1`, which
-leaves `0.06` of it above zero. Every texel thinner than that stayed part formed
-permanently — and the texels thinner than that are the anti-aliased rim, the
-stroke tips and the serifs, which is to say the letter's whole outline. The
-letter was never fully opaque. The front now ends a full band below zero, and
-`GlyphGem.test.ts` reads the two literals out of the shader and checks the
-arithmetic, at both ends of the ramp.
-
-**The headlight washed the interior.** Inside a stroke the distance field is
-flat, so the normal recovered from its gradient is `(0, 0, 1)`; the quad faces
-the child; the half-vector lines up with it. `pow(dot, 42)` saturated to 1 over
-the entire letter and added a flat white veil, flattening the core-to-edge
-gradient, the bevel and the rim all at once. A highlight belongs on the part of
-a surface that is tilting — on a glyph that is the bevel alone — so it is now
-masked by the magnitude of the gradient.
-
-### Relief, not an outline
-
-The first answer to «نريد أن يصبح أكثر وضوحاً» was a dark contour hugging the
-inside of the outline. It was rejected — «لم يعجبني جعل ظلال للحروف» — and the
-rejection was right. A dark band added evenly all the way round a shape is an
-outline, and an outline is a property of a drawing. It made the letter easier
-to find and no more solid.
-
-What makes a raised letter look raised is a light with a direction, so that one
-side of every stroke is lit and the opposite side is shaded. Two places needed
-it:
-
-- **The bevel.** The bright band inside the outline was added evenly round the
-  whole silhouette. It is now multiplied by how far the recovered normal turns
-  towards the lamp, with a matching darkening where it turns away, so the band
-  has a top and a bottom instead of being a ring.
-- **The side walls.** Fourteen layers of real extrusion were being shaded by
-  depth alone, so every side of the letter was equally bright and the thickness
-  was invisible — a letter cannot look raised while all four sides of a stroke
-  are lit identically. The distance-field gradient points straight out of the
-  stroke, which is exactly the direction an extruded side faces, so it is the
-  one thing that can tell those walls which of them face the light. It is now
-  computed before the wall branch rather than after it, for that reason alone.
-
-The ground shadow stays. A shadow cast *by* the letter onto the table is what
-says it is above the table; the rejected contour was drawn *on* the letter,
-which says nothing.
-
-## Why none of that was enough: the material was light
-
-Reported twice — «شيء كأنه وهج ضوئي وليس شيء بارز», and then «هذا واقع معزز». The
-shading was not the problem. The material was, and the code said so plainly:
-
-- Every colour term was **added**: a fresnel rim, a travelling glint, a
-  specular, and an inner-bounce term standing for light rattling around inside
-  the stone.
-- The body was **part transparent** — `uGlass`, with the camera image showing
-  through the middle of every stroke.
-- There was a **spreading additive halo** behind it, added a few commits before
-  this to fix a different complaint.
-- `depthWrite: false`, with fourteen blended layers sorted by nothing but the
-  order they were filled.
-
-Additive light on a see-through body with a glow behind it *is* a hologram.
-That is the definition, not an approximation of one. No bevel work was going to
-argue an eye out of it, because the eye was reading the material, and the
-material was correct about what it was.
-
-A real object in a real room is the other thing entirely: it has a colour, the
-colour is **multiplied down** by how much light reaches each part of it, the
-side away from the light goes dark, and you cannot see through it. So the front
-face is now a lit surface — `albedo * (0.3 + facing * 0.85)`, an ambient floor
-and a diffuse term, where before there was a `* 0.82 + facing * 0.55` that could
-dim the letter to four fifths at its very darkest.
-
-And everything made of light is now gathered into one `spark` term, multiplied
-by `1 - uForm`:
-
-| | while forming | once formed |
-|---|---|---|
-| fresnel rim, glint, inner bounce, seam | full | **nothing** |
-| body | glass, `uGlass` | **opaque** |
-| halo behind it | full | **nothing** |
-| depth writing | off, so the layers blend | **on** |
-
-So the magic belongs to the arrival. The letter flares as it crystallises and
-settles into something that lights nothing — which is what objects in a room do.
-
-One bug came out of this, worth remembering. The halo's opacity was written
-inside `if (this.visibility !== this.target)`, which was right while it tracked
-only the fade. It tracks the forming now, and **the forming finishes after the
-fade does** — so left in there it froze at whatever brightness it had reached
-when the letter finished appearing, and the settled letter kept its halo for
-good. It is written every frame now.
-
-### And one thing in that change was simply wrong: `depthWrite`
+### The one that broke it outright: `depthWrite`
 
 Turned on for the settled letter, on the reasoning that an opaque stack should
 sort itself honestly rather than lean on the order it happens to be filled in.
@@ -621,13 +523,27 @@ It cannot, and the comment on the fill order said so already. The layers are
 offset along the quad's **own** -z, so which of them is nearest the child
 depends on which side of the letter the child is standing — and this material is
 `DoubleSide` precisely because they walk round the desk. From the far side the
-backmost layer is the *nearest*. It writes depth first, and the front face is
-then rejected behind it, so the letter becomes a dark slab of its own interior.
+backmost layer is the *nearest*. It writes depth first, the front face is
+rejected behind it, and the letter becomes a dark slab of its own interior.
 
-Reported as «لا زال لا يظهر شكل ولا يتجسد الحرف». Filling the stack back first
-*is* the sort, and it only works while nothing writes depth. The flag now
-carries that explanation where it is set, and a test asserts it stays false
-however solid the letter gets.
+Filling the stack back first *is* the sort, and it only works while nothing
+writes depth.
+
+### What was kept
+
+Two changes survived the revert, both of which only redistribute light that was
+already there:
+
+- **The extruded sides are lit directionally.** Shaded by depth alone, all four
+  sides of a stroke came out the same brightness, so fourteen layers of real
+  extrusion bought parallax and no visible thickness — a cut stone whose sides
+  are uniformly lit is a cut stone you cannot see the cut of. The distance-field
+  gradient points straight out of the stroke, which is the direction an extruded
+  side faces, so it is the one thing in the shader that can tell those sides
+  which of them face the light. It is computed before the wall branch for that
+  reason alone, and a test holds it there.
+- **The stone reports its fade** as `solidity`, for the shadow below.
+
 
 ## The floor goes dark
 
@@ -641,10 +557,10 @@ cloud of dust is a shadow cast by air, and nothing in the scene contradicted it
 loudly enough to notice — which is how a thing can look subtly unreal with every
 individual part of it correct.
 
-It is tied to `GlyphGem.solidity` now, which is the crystallisation ramp. As the
-letter gains its body the floor under it goes dark. A quarter strength remains
-while it is dust, because the dust is gathering *somewhere* and a cloud with no
-mark under it floats.
+It is tied to `GlyphGem.solidity` now, which is the stone's own fade. As the
+stone arrives the floor under it goes dark. A quarter strength remains while it
+is dust, because the dust is gathering *somewhere* and a cloud with no mark
+under it floats.
 
 `GlyphShadow` had no tests at all before this; it has three now.
 
