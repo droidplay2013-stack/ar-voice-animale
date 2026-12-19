@@ -258,6 +258,22 @@ export class GlyphGem implements Disposable {
       // Seen from both sides: a child walking round the desk must not find the
       // letter has vanished because they crossed its plane.
       side: DoubleSide,
+      /**
+       * **Never true, and it was tried.**
+       *
+       * Depth writing was turned on for the settled letter on the reasoning
+       * that an opaque stack should sort itself honestly rather than lean on
+       * the order it happens to be filled in. It cannot. The layers are offset
+       * along the quad's own -z, so which of them is nearest the child depends
+       * on which side of the letter the child is standing — and this material
+       * is DoubleSide precisely because they walk round the desk. From the far
+       * side the backmost layer is the *nearest*, writes depth first, and the
+       * front face is then rejected behind it: the letter turns into a dark
+       * slab of its own interior. Which is what it did.
+       *
+       * The stack is filled back first so the face lands last and on top. That
+       * is the sort, and it only works while nothing writes depth.
+       */
       depthWrite: false,
     });
 
@@ -416,7 +432,6 @@ export class GlyphGem implements Disposable {
     // of a session is already fully formed before it is visible, and every
     // letter after the first simply fades in as it used to.
     this.forming = 0;
-    this.material.depthWrite = false;
     // The uniform too, not just the field. The GPU reads the uniform, and a
     // frame can be drawn before the next update writes it — one frame of the
     // previous letter's finished stone, in the new letter's shape.
@@ -513,6 +528,18 @@ export class GlyphGem implements Disposable {
     this.material.uniforms['uOpacity']!.value = this.visibility * next;
   }
 
+  /**
+   * How much of the letter has crystallised: 0 while it is still dust, 1 solid.
+   *
+   * Read by the ground shadow, which has no other way to know. A thing that
+   * acquires mass acquires a shadow, and a full-strength shadow under a letter
+   * that is still half air is the kind of wrongness an eye catches without
+   * being able to say what it caught.
+   */
+  get solidity(): number {
+    return this.forming;
+  }
+
   jump(strength = 1): void {
     // Taken rather than added, so hammering the button cannot fling the letter
     // off the desk — an excited child will hammer it.
@@ -588,12 +615,6 @@ export class GlyphGem implements Disposable {
     if (this.target > 0 && this.forming < 1) {
       this.forming = Math.min(1, this.forming + delta / CRYSTALLISE);
       this.material.uniforms['uForm']!.value = this.forming;
-      // A finished letter writes depth. While it is forming it must not: the
-      // fourteen layers are blended back to front and depth would have the
-      // front face reject the glass behind it. Once the body is opaque that
-      // blending is doing nothing anyway, and depth is what lets the stack
-      // occlude itself honestly instead of relying on the order it was filled.
-      this.material.depthWrite = this.forming >= 1;
     }
 
     if (this.visibility !== this.target) {

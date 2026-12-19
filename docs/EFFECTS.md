@@ -612,6 +612,42 @@ fade does** — so left in there it froze at whatever brightness it had reached
 when the letter finished appearing, and the settled letter kept its halo for
 good. It is written every frame now.
 
+### And one thing in that change was simply wrong: `depthWrite`
+
+Turned on for the settled letter, on the reasoning that an opaque stack should
+sort itself honestly rather than lean on the order it happens to be filled in.
+
+It cannot, and the comment on the fill order said so already. The layers are
+offset along the quad's **own** -z, so which of them is nearest the child
+depends on which side of the letter the child is standing — and this material is
+`DoubleSide` precisely because they walk round the desk. From the far side the
+backmost layer is the *nearest*. It writes depth first, and the front face is
+then rejected behind it, so the letter becomes a dark slab of its own interior.
+
+Reported as «لا زال لا يظهر شكل ولا يتجسد الحرف». Filling the stack back first
+*is* the sort, and it only works while nothing writes depth. The flag now
+carries that explanation where it is set, and a test asserts it stays false
+however solid the letter gets.
+
+## The floor goes dark
+
+What makes a thing look real in a room is not how it is lit. It is that the
+room answers to it — and the one answer this scene can afford is the patch of
+shadow under the letter.
+
+That patch used to fade in on its own clock, so it was at full strength while
+the letter above it was still dust gathering into a shape. A shadow cast by a
+cloud of dust is a shadow cast by air, and nothing in the scene contradicted it
+loudly enough to notice — which is how a thing can look subtly unreal with every
+individual part of it correct.
+
+It is tied to `GlyphGem.solidity` now, which is the crystallisation ramp. As the
+letter gains its body the floor under it goes dark. A quarter strength remains
+while it is dust, because the dust is gathering *somewhere* and a cloud with no
+mark under it floats.
+
+`GlyphShadow` had no tests at all before this; it has three now.
+
 And the specular is a real one now. It was `pow(facing, 24.0)`: a highlight
 computed against a light fixed in the quad's own local space, which put it in
 the same place on the letter from every side of the table. That is the

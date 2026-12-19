@@ -460,7 +460,7 @@ export class DrawingSession implements Disposable {
     this.gem.update(delta);
     // The shadow is told where the stone is *after* the stone has moved, so it
     // never lags a frame behind the thing casting it.
-    this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell);
+    this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell, this.gem.solidity);
     this.gemShadow.update(delta);
 
     if (this.timer > 0) {

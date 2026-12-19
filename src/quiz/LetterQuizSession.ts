@@ -423,7 +423,7 @@ export class LetterQuizSession implements Disposable {
     this.guide.update(delta, camera);
     this.dust.update(delta);
     this.gem.update(delta);
-    this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell);
+    this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell, this.gem.solidity);
     this.gemShadow.update(delta);
     this.picture.update(delta, camera);
     this.cheers.update(delta);

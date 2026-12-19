@@ -49,6 +49,8 @@ export class GlyphShadow implements Disposable {
   private swell = 1;
   private target = 0;
   private fadeSeconds = 0.6;
+  /** How solid the thing above is: a shadow needs something to cast it. */
+  private solidity = 1;
   private readonly peak: number;
   /** 0 on the surface, 1 at the top of a hop: how much the shadow has faded. */
   private airborne = 0;
@@ -120,9 +122,15 @@ export class GlyphShadow implements Disposable {
    * — which is what a shadow does when its object leaves the ground, and the
    * only cue that says "off the surface" rather than "further away".
    */
-  followGem(lift: number, swell: number): void {
+  followGem(lift: number, swell: number, solidity = 1): void {
     this.lift = Math.max(lift, 0);
     this.swell = swell;
+    // A shadow is cast by something solid. While the letter is still dust
+    // gathering into a shape there is nothing there to block the light, so the
+    // shadow arrives with the body rather than ahead of it — and the moment the
+    // letter becomes solid is the moment the floor under it goes dark, which is
+    // the most ordinary and most convincing thing a real object does.
+    this.solidity = Math.min(Math.max(solidity, 0), 1);
     this.applyPose();
   }
 
@@ -150,14 +158,16 @@ export class GlyphShadow implements Disposable {
     if (this.visibility === this.target) {
       // Still nothing fading, but a hop changes how dark the shadow is, so the
       // early return cannot skip that.
-      this.material.opacity = this.visibility * this.peak * (1 - this.airborne * 0.55);
+      this.material.opacity =
+        this.visibility * this.peak * (1 - this.airborne * 0.55) * (0.25 + this.solidity * 0.75);
       return;
     }
     const step = delta / Math.max(this.fadeSeconds, 0.01);
     const difference = this.target - this.visibility;
     this.visibility =
       Math.abs(difference) <= step ? this.target : this.visibility + Math.sign(difference) * step;
-    this.material.opacity = this.visibility * this.peak * (1 - this.airborne * 0.55);
+    this.material.opacity =
+        this.visibility * this.peak * (1 - this.airborne * 0.55) * (0.25 + this.solidity * 0.75);
     this.mesh.visible = this.visibility > 0.002;
   }
 

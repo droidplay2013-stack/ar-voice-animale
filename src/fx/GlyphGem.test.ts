@@ -573,23 +573,23 @@ describe('the letter becomes a thing, not a light', () => {
     gem.dispose();
   });
 
-  it('writes depth once it is solid, and not while it is still glass', () => {
+  it('never writes depth, however solid it gets', () => {
     const gem = new GlyphGem();
 
-    // Fourteen layers blended back to front. Depth during the fade would have
-    // the front face reject the glass behind it.
+    // **This was tried the other way and it broke the letter.** The fourteen
+    // layers are offset along the quad's own -z, so which of them is nearest
+    // the child depends on which side of the desk the child is standing — and
+    // the material is DoubleSide precisely because they walk round it. From the
+    // far side the backmost layer is the nearest, writes depth first, and the
+    // front face is rejected behind it: the letter becomes a dark slab of its
+    // own interior. Filling the stack back first is the sort, and it only works
+    // while nothing writes depth.
     expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
 
     gem.show(0.1);
     gem.update(0.2);
-    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
-
     gem.update(2);
-    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(true);
 
-    // And back off for the next letter, which starts as glass again.
-    gem.hide(0.1);
-    gem.show(0.1);
     expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
     gem.dispose();
   });
