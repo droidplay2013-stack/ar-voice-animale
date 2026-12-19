@@ -136,9 +136,11 @@ describe('the light the stone throws', () => {
     (spill(gem).material as ShaderMaterial).uniforms;
 
   it('is drawn behind the stone, which no sorting would do for it', () => {
-    // Both surfaces are transparent and write no depth, so draw order is
-    // document order and nothing else. Over the stone this would wash the
-    // letter out instead of lighting the air around it.
+    // While the letter is forming both surfaces are transparent and write no
+    // depth, so draw order is document order and nothing else. Over the stone
+    // this would wash the letter out instead of lighting the air around it.
+    // (The stone turns depth writing on once it is solid, which is the point at
+    // which this glow has faded to nothing — see the arrival test below.)
     const gem = new GlyphGem();
 
     const order = gem.object3D.children.map((child) => child.name);
@@ -547,5 +549,58 @@ describe('the crystallisation front', () => {
     // A front below that at uForm 0 would leave the fattest core visible while
     // the dust is still gathering — a letter peeking out of its own cloud.
     expect(Number(front![1])).toBeGreaterThan(1);
+  });
+});
+
+describe('the letter becomes a thing, not a light', () => {
+  const glowUniforms = (gem: GlyphGem): Record<string, { value: unknown }> =>
+    (spill(gem).material as ShaderMaterial).uniforms;
+
+  it('flares as it arrives and lights nothing once it has', () => {
+    const gem = new GlyphGem();
+
+    gem.show(0.1);
+    gem.update(0.2);
+    const arriving = glowUniforms(gem)['uOpacity']!.value as number;
+
+    // A spreading glow in the air behind a thing says the thing is made of
+    // light, and over a camera feed that reads as a projection however well
+    // the surface is shaded. It belongs to the moment of crystallising.
+    expect(arriving).toBeGreaterThan(0);
+
+    gem.update(2);
+    expect(glowUniforms(gem)['uOpacity']!.value).toBe(0);
+    gem.dispose();
+  });
+
+  it('writes depth once it is solid, and not while it is still glass', () => {
+    const gem = new GlyphGem();
+
+    // Fourteen layers blended back to front. Depth during the fade would have
+    // the front face reject the glass behind it.
+    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
+
+    gem.show(0.1);
+    gem.update(0.2);
+    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
+
+    gem.update(2);
+    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(true);
+
+    // And back off for the next letter, which starts as glass again.
+    gem.hide(0.1);
+    gem.show(0.1);
+    expect((stone(gem).material as ShaderMaterial).depthWrite).toBe(false);
+    gem.dispose();
+  });
+
+  it('closes its body as it finishes, so the camera stops showing through it', () => {
+    const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
+
+    // Shader arithmetic, so no test can run it. A body the camera image shows
+    // through is half of why the letter read as a projection: whatever the
+    // shading does, something you can see through is not something sitting on
+    // the table. The glassiness has to be scaled by what is left to form.
+    expect(source).toMatch(/float body = mix\(1\.0,[^;]*uGlass \* forming\)/);
   });
 });

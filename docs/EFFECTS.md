@@ -565,6 +565,53 @@ The ground shadow stays. A shadow cast *by* the letter onto the table is what
 says it is above the table; the rejected contour was drawn *on* the letter,
 which says nothing.
 
+## Why none of that was enough: the material was light
+
+Reported twice — «شيء كأنه وهج ضوئي وليس شيء بارز», and then «هذا واقع معزز». The
+shading was not the problem. The material was, and the code said so plainly:
+
+- Every colour term was **added**: a fresnel rim, a travelling glint, a
+  specular, and an inner-bounce term standing for light rattling around inside
+  the stone.
+- The body was **part transparent** — `uGlass`, with the camera image showing
+  through the middle of every stroke.
+- There was a **spreading additive halo** behind it, added a few commits before
+  this to fix a different complaint.
+- `depthWrite: false`, with fourteen blended layers sorted by nothing but the
+  order they were filled.
+
+Additive light on a see-through body with a glow behind it *is* a hologram.
+That is the definition, not an approximation of one. No bevel work was going to
+argue an eye out of it, because the eye was reading the material, and the
+material was correct about what it was.
+
+A real object in a real room is the other thing entirely: it has a colour, the
+colour is **multiplied down** by how much light reaches each part of it, the
+side away from the light goes dark, and you cannot see through it. So the front
+face is now a lit surface — `albedo * (0.3 + facing * 0.85)`, an ambient floor
+and a diffuse term, where before there was a `* 0.82 + facing * 0.55` that could
+dim the letter to four fifths at its very darkest.
+
+And everything made of light is now gathered into one `spark` term, multiplied
+by `1 - uForm`:
+
+| | while forming | once formed |
+|---|---|---|
+| fresnel rim, glint, inner bounce, seam | full | **nothing** |
+| body | glass, `uGlass` | **opaque** |
+| halo behind it | full | **nothing** |
+| depth writing | off, so the layers blend | **on** |
+
+So the magic belongs to the arrival. The letter flares as it crystallises and
+settles into something that lights nothing — which is what objects in a room do.
+
+One bug came out of this, worth remembering. The halo's opacity was written
+inside `if (this.visibility !== this.target)`, which was right while it tracked
+only the fade. It tracks the forming now, and **the forming finishes after the
+fade does** — so left in there it froze at whatever brightness it had reached
+when the letter finished appearing, and the settled letter kept its halo for
+good. It is written every frame now.
+
 And the specular is a real one now. It was `pow(facing, 24.0)`: a highlight
 computed against a light fixed in the quad's own local space, which put it in
 the same place on the letter from every side of the table. That is the
