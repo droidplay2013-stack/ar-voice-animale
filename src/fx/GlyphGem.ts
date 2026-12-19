@@ -858,11 +858,14 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     // front is nothing but a falling threshold on it: at uForm 0 nothing is
     // past the front, at 1 everything is.
     //
-    // A little past 1 at the end, because a front sitting exactly at 0 leaves
-    // the thinnest texels of the outline — the anti-aliased rim — permanently
-    // half-formed, which reads as a letter with a chewed edge.
-    float front = (1.0 - uForm) * 1.08 - 0.04;
-    float band = 0.1;
+    // The front must finish a whole band *below* zero, not a little below it.
+    // At -0.04 with a band of 0.1 the ramp still straddled zero, so every texel
+    // thinner than 0.06 — the anti-aliased rim and every stroke tip and serif,
+    // which is to say the letter's whole outline — stayed permanently part
+    // formed. The letter never became fully opaque and read as faded with its
+    // features washed out, which is exactly what it was reported as.
+    float front = mix(1.15, -0.3, uForm);
+    float band = 0.14;
     float grown = smoothstep(front, front + band, thickness);
     if (grown < 0.01) discard;
     edgeMask *= grown;
@@ -934,9 +937,15 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     // carries on drawing nothing at all.
     vec3 halfway = normalize(lamp + toEye);
     float shine = pow(max(dot(surface, halfway), 0.0), 42.0);
-    // Strongest where the stone is thin and its bevel is turning hardest,
-    // which is where a cut edge actually flashes.
-    colour += vec3(1.0) * shine * (0.55 + rim * 0.9);
+
+    // **Only where the surface actually turns.** Inside a stroke the distance
+    // field is flat, so the recovered normal is (0, 0, 1), the quad faces the
+    // child, and the half-vector lines up with it: the highlight saturated and
+    // added a flat white veil over the entire letter, flattening the core-to-
+    // edge gradient, the bevel and the rim together. A highlight belongs on the
+    // part of a surface that is tilting; on a glyph that is the bevel alone.
+    float turn = clamp(length(vec2(dx, dy)) * 7.0, 0.0, 1.0);
+    colour += vec3(1.0) * shine * turn * 0.55;
 
     // The crystallisation front itself: a bright seam at the growing boundary,
     // doing what the heat of forming would do. It exists only while forming,
@@ -951,6 +960,17 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     // rather than a solid — which is exactly what it was supposed to stop being.
     colour += uCore * (0.45 + thickness * 0.5);
     colour *= 0.82 + facing * 0.55;
+
+    // A dark contour hugging the inside of the outline, with the bright bevel
+    // sitting just within it. Every additive term above pushes the thin region
+    // towards white, and white-on-a-camera-image is the one combination with no
+    // contrast to read a letterform by. Darkening the outermost sliver gives the
+    // eye a line to follow, so the shape of the letter — not just its glow — is
+    // what reaches the child. Drawn inside the silhouette on purpose: the
+    // distance field is zero everywhere outside the glyph, so there is nothing
+    // out there to draw an outline on without growing the quad.
+    float contour = 1.0 - smoothstep(0.0, 0.05, thickness);
+    colour *= 1.0 - contour * 0.55;
 
     // Glass thins in the middle, not at the rim: the edges of a real stone are
     // where it is least see-through, because you are looking through more of it.

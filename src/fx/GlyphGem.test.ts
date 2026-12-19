@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Color, InstancedMesh, Mesh, ShaderMaterial } from 'three';
 import { GlyphGem, JEWELS } from './GlyphGem';
@@ -506,5 +508,44 @@ describe('the way the stone forms', () => {
 
     expect(uniforms(gem)['uForm']!.value).toBe(0);
     gem.dispose();
+  });
+});
+
+describe('the crystallisation front', () => {
+  /**
+   * Arithmetic, checked against the shader's own literals.
+   *
+   * The front is a threshold sliding down the glyph's distance field, and
+   * `smoothstep(front, front + band, thickness)` multiplies the letter's alpha.
+   * So where the band finishes decides whether the letter ever becomes solid —
+   * and the first version finished at -0.04 with a band of 0.1, straddling
+   * zero. Every texel thinner than 0.06 stayed part formed for good: the rim,
+   * the stroke tips, the serifs. The letter shipped faded and nothing here
+   * noticed, because these tests run no shader. This one reads the numbers.
+   */
+  const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
+
+  it('finishes below the thinnest part of the letter, not across it', () => {
+    const front = /float front = mix\((-?[\d.]+), (-?[\d.]+), uForm\);/.exec(source);
+    const band = /float band = (-?[\d.]+);/.exec(source);
+
+    expect(front).not.toBeNull();
+    expect(band).not.toBeNull();
+
+    const settled = Number(front![2]);
+    const width = Number(band![1]);
+
+    // At uForm 1 the whole band has to sit at or below zero, so that smoothstep
+    // returns exactly 1 for every thickness a drawn texel can have.
+    expect(settled + width).toBeLessThanOrEqual(0);
+  });
+
+  it('starts above the thickest part, so nothing shows before it begins', () => {
+    const front = /float front = mix\((-?[\d.]+), (-?[\d.]+), uForm\);/.exec(source);
+
+    // The distance field is a texture channel, so thickness never exceeds 1.
+    // A front below that at uForm 0 would leave the fattest core visible while
+    // the dust is still gathering — a letter peeking out of its own cloud.
+    expect(Number(front![1])).toBeGreaterThan(1);
   });
 });

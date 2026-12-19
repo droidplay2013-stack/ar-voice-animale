@@ -513,6 +513,39 @@ The ramp resets in `show()`, uniform as well as field — the second letter of a
 session has to crystallise too, and a frame can be drawn between `show()` and
 the next `update()`.
 
+### Two ways it went pale first
+
+Reported as «تجسيم الحرف اصبح باهتا وغير واضح الملامح». Both faults came in with
+the crystallisation above, and both are worth keeping written down because a
+test could not see either one — these tests run no shader.
+
+**The front straddled zero.** `smoothstep(front, front + band, thickness)`
+multiplies the letter's alpha, so where the band *finishes* decides whether the
+letter ever becomes solid. It finished at `-0.04` with a band of `0.1`, which
+leaves `0.06` of it above zero. Every texel thinner than that stayed part formed
+permanently — and the texels thinner than that are the anti-aliased rim, the
+stroke tips and the serifs, which is to say the letter's whole outline. The
+letter was never fully opaque. The front now ends a full band below zero, and
+`GlyphGem.test.ts` reads the two literals out of the shader and checks the
+arithmetic, at both ends of the ramp.
+
+**The headlight washed the interior.** Inside a stroke the distance field is
+flat, so the normal recovered from its gradient is `(0, 0, 1)`; the quad faces
+the child; the half-vector lines up with it. `pow(dot, 42)` saturated to 1 over
+the entire letter and added a flat white veil, flattening the core-to-edge
+gradient, the bevel and the rim all at once. A highlight belongs on the part of
+a surface that is tilting — on a glyph that is the bevel alone — so it is now
+masked by the magnitude of the gradient.
+
+A third change is not a fix but an answer to the second half of the report, that
+the letter should be *clearer* once guessed than while it was dust: a dark
+contour hugging the inside of the outline, with the bright bevel just within it.
+Every additive term in this shader pushes the thin region towards white, and
+white over a camera image has no contrast to read a letterform by. The contour
+is drawn inside the silhouette on purpose — the distance field is zero
+everywhere outside the glyph, so there is nothing out there to draw on without
+growing the quad.
+
 And the specular is a real one now. It was `pow(facing, 24.0)`: a highlight
 computed against a light fixed in the quad's own local space, which put it in
 the same place on the letter from every side of the table. That is the
