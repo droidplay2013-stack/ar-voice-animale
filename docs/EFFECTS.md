@@ -537,14 +537,33 @@ gradient, the bevel and the rim all at once. A highlight belongs on the part of
 a surface that is tilting — on a glyph that is the bevel alone — so it is now
 masked by the magnitude of the gradient.
 
-A third change is not a fix but an answer to the second half of the report, that
-the letter should be *clearer* once guessed than while it was dust: a dark
-contour hugging the inside of the outline, with the bright bevel just within it.
-Every additive term in this shader pushes the thin region towards white, and
-white over a camera image has no contrast to read a letterform by. The contour
-is drawn inside the silhouette on purpose — the distance field is zero
-everywhere outside the glyph, so there is nothing out there to draw on without
-growing the quad.
+### Relief, not an outline
+
+The first answer to «نريد أن يصبح أكثر وضوحاً» was a dark contour hugging the
+inside of the outline. It was rejected — «لم يعجبني جعل ظلال للحروف» — and the
+rejection was right. A dark band added evenly all the way round a shape is an
+outline, and an outline is a property of a drawing. It made the letter easier
+to find and no more solid.
+
+What makes a raised letter look raised is a light with a direction, so that one
+side of every stroke is lit and the opposite side is shaded. Two places needed
+it:
+
+- **The bevel.** The bright band inside the outline was added evenly round the
+  whole silhouette. It is now multiplied by how far the recovered normal turns
+  towards the lamp, with a matching darkening where it turns away, so the band
+  has a top and a bottom instead of being a ring.
+- **The side walls.** Fourteen layers of real extrusion were being shaded by
+  depth alone, so every side of the letter was equally bright and the thickness
+  was invisible — a letter cannot look raised while all four sides of a stroke
+  are lit identically. The distance-field gradient points straight out of the
+  stroke, which is exactly the direction an extruded side faces, so it is the
+  one thing that can tell those walls which of them face the light. It is now
+  computed before the wall branch rather than after it, for that reason alone.
+
+The ground shadow stays. A shadow cast *by* the letter onto the table is what
+says it is above the table; the rejected contour was drawn *on* the letter,
+which says nothing.
 
 And the specular is a real one now. It was `pow(facing, 24.0)`: a highlight
 computed against a light fixed in the quad's own local space, which put it in

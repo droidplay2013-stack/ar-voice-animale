@@ -870,22 +870,16 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     if (grown < 0.01) discard;
     edgeMask *= grown;
 
-    // ---- the extruded side --------------------------------------------------
-    // Everything behind the front face is the *inside* of the stone: no bevel,
-    // no glint, no rim, just the core colour going dark with depth. Running the
-    // front face's shading on every layer lit the inside of the shape like an
-    // outside, and the stone read as a stack of cards rather than as one solid.
-    if (vLayer > 0.001) {
-      vec3 wall = uCore * (0.62 - vLayer * 0.4);
-      gl_FragColor = vec4(wall, edgeMask * uOpacity);
-      return;
-    }
-
     // The gradient of the thickness field is the direction the surface turns —
     // a bevel recovered from a flat picture. Sampled a texel or so away, which
     // is wide enough to be stable and tight enough to stay on the bevel.
     // Named texel, not step: GLSL has a builtin called step() and a local of
     // that name shadows it.
+    //
+    // Computed *before* the wall branch, because the wall needs it too. The
+    // gradient on a glyph points straight out of the stroke, which is the very
+    // direction the extruded side faces — so it is the one thing that tells
+    // the side walls which of them are turned towards the light.
     float texel = 0.006;
     float dx = texture2D(uMap, vUv + vec2(texel, 0.0)).g - texture2D(uMap, vUv - vec2(texel, 0.0)).g;
     float dy = texture2D(uMap, vUv + vec2(0.0, texel)).g - texture2D(uMap, vUv - vec2(0.0, texel)).g;
@@ -893,6 +887,25 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 light = normalize(vec3(-0.35, 0.6, 0.72));
     float facing = max(dot(normal, light), 0.0);
+    float away = max(-dot(normal, light), 0.0);
+
+    // ---- the extruded side --------------------------------------------------
+    // Everything behind the front face is the *inside* of the stone: no bevel,
+    // no glint, no rim, just the core colour going dark with depth. Running the
+    // front face's shading on every layer lit the inside of the shape like an
+    // outside, and the stone read as a stack of cards rather than as one solid.
+    //
+    // But not flat. Fourteen layers of real extrusion were being shaded by
+    // depth alone, so every side of the letter was the same brightness and the
+    // thickness was invisible — a letter cannot look raised when all four sides
+    // of a stroke are lit identically. Now the walls turned towards the light
+    // are bright and the ones turned away are dark, which is the whole of why
+    // a raised letter looks raised.
+    if (vLayer > 0.001) {
+      vec3 wall = uCore * (0.62 - vLayer * 0.4) * (0.5 + facing * 1.05);
+      gl_FragColor = vec4(wall, edgeMask * uOpacity);
+      return;
+    }
 
     // Deep in the middle where the stone is thick, bright at the edges where it
     // thins — which is how coloured glass actually reads.
@@ -907,7 +920,16 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     // the outline stops being where the colour ends and becomes a surface that
     // turns.
     float bevel = smoothstep(0.0, 0.09, thickness) * (1.0 - smoothstep(0.09, 0.26, thickness));
-    colour += mix(uEdge, vec3(1.0), 0.3) * bevel * 0.8;
+
+    // **Directional, not a ring.** The same band added evenly all the way round
+    // is an outline, and an outline is what a sticker has. Lit on the side that
+    // turns towards the lamp and shaded on the side that turns away, the band
+    // becomes an edge with a top and a bottom — which is what the eye reads as
+    // something standing up off the surface. Asked for as «أريد عند الإجابة عن
+    // الحرف أن الحرف يصبح شيء بارز وواضح», after a dark ring all round read as
+    // a shadow drawn on the letter rather than as relief.
+    colour += mix(uEdge, vec3(1.0), 0.45) * bevel * facing * 1.5;
+    colour *= 1.0 - bevel * away * 0.55;
 
     // One travelling glint, so the stone is never flat while the child stands
     // still. This one is on a clock and belongs to the stone.
@@ -960,17 +982,6 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     // rather than a solid — which is exactly what it was supposed to stop being.
     colour += uCore * (0.45 + thickness * 0.5);
     colour *= 0.82 + facing * 0.55;
-
-    // A dark contour hugging the inside of the outline, with the bright bevel
-    // sitting just within it. Every additive term above pushes the thin region
-    // towards white, and white-on-a-camera-image is the one combination with no
-    // contrast to read a letterform by. Darkening the outermost sliver gives the
-    // eye a line to follow, so the shape of the letter — not just its glow — is
-    // what reaches the child. Drawn inside the silhouette on purpose: the
-    // distance field is zero everywhere outside the glyph, so there is nothing
-    // out there to draw an outline on without growing the quad.
-    float contour = 1.0 - smoothstep(0.0, 0.05, thickness);
-    colour *= 1.0 - contour * 0.55;
 
     // Glass thins in the middle, not at the rim: the edges of a real stone are
     // where it is least see-through, because you are looking through more of it.
