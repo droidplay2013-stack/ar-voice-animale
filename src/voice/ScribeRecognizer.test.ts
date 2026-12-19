@@ -52,8 +52,13 @@ class FakeRecorder {
 
 class FakeAnalyser {
   fftSize = 1024;
+  constructor(private readonly context: { state: string }) {}
   getFloatTimeDomainData(into: Float32Array): void {
-    into.fill(loudness);
+    // **Silence while the context is suspended**, which is what a real one
+    // does and the whole reason this fake knows about the context at all. A
+    // fake that handed over the room's loudness regardless made a deaf
+    // recogniser look like a working one.
+    into.fill(this.context.state === 'running' ? loudness : 0);
   }
 }
 
@@ -62,11 +67,20 @@ function installBrowser(): void {
   FakeRecorder.made = [];
   api.MediaRecorder = FakeRecorder;
   api.AudioContext = class {
+    // **Suspended, like the real one.** Chrome starts a context suspended
+    // unless it was built inside a user gesture, and this one never is — it is
+    // built after `getUserMedia` resolves. A fake that started running hid the
+    // bug that made the whole class deaf.
+    state = 'suspended';
     createAnalyser(): FakeAnalyser {
-      return new FakeAnalyser();
+      return new FakeAnalyser(this);
     }
     createMediaStreamSource(): { connect(): void; disconnect(): void } {
       return { connect: () => undefined, disconnect: () => undefined };
+    }
+    async resume(): Promise<void> {
+      if (!contextResumes) return;
+      this.state = 'running';
     }
     close(): Promise<void> {
       return Promise.resolve();
@@ -74,7 +88,12 @@ function installBrowser(): void {
   };
   api.navigator = {
     mediaDevices: {
-      getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: () => undefined }] })),
+      getUserMedia: vi.fn(async () => {
+        // Counted, because *when* the microphone is asked for is itself a
+        // behaviour: asking while the genie is speaking cuts him off.
+        asked++;
+        return { getTracks: () => [{ stop: () => undefined }] };
+      }),
     },
   };
 }
@@ -90,6 +109,12 @@ function room(level: number, ms: number): void {
   loudness = level;
   vi.advanceTimersByTime(ms);
 }
+
+/** How many times the microphone has been asked for this test. */
+let asked = 0;
+
+/** Whether the browser lets the audio context run. See the fake above. */
+let contextResumes = true;
 
 const SPEAKING = 0.2;
 const QUIET = 0.001;
@@ -113,6 +138,8 @@ describe('hearing through the listening proxy', () => {
     installBrowser();
     loudness = QUIET;
     sent = 0;
+    asked = 0;
+    contextResumes = true;
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -138,6 +165,85 @@ describe('hearing through the listening proxy', () => {
 
     expect(ears.isListening).toBe(true);
     expect(FakeRecorder.made).toHaveLength(1);
+    ears.dispose();
+  });
+
+  it('wakes the audio context, or it would hear silence for ever', async () => {
+    // **The fault that made the whole class deaf.** Chrome starts an
+    // `AudioContext` suspended unless it was built inside a user gesture, and
+    // this one cannot be — it is built after `getUserMedia` resolves. An
+    // analyser on a suspended context reads silence, so every segment was
+    // thrown away as silence, nothing was ever sent, and the child spoke into a
+    // game that wrote nothing and answered nothing. «لا يتعرف على اجابتي ولا
+    // يكتبها».
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    room(SPEAKING, 500);
+    room(QUIET, 1200);
+    await Promise.resolve();
+
+    expect(sent).toBe(1);
+    ears.dispose();
+  });
+
+  it('says so when the browser will not let the context run', async () => {
+    // Deaf for this reason looks exactly like deaf for every other, and this is
+    // the one a tap on the screen fixes. The log is the only place that can
+    // tell the difference.
+    contextResumes = false;
+    const sink = new MemorySink();
+    const ears = new ScribeRecognizer(Logger.create(LogLevel.Warn, sink));
+    await listening(ears);
+
+    room(SPEAKING, 500);
+    room(QUIET, 1200);
+    await Promise.resolve();
+
+    expect(sent).toBe(0);
+    expect(sink.records.some((record) => record.message.includes('audio context'))).toBe(true);
+    ears.dispose();
+  });
+
+  it('does not take the microphone out from under the genie', async () => {
+    // **The fault this is for.** Android hands audio focus to whoever asks
+    // last, so the first `getUserMedia` of a session interrupts playback — and
+    // both modes ask while the genie is still speaking: the quiz reaches
+    // `waiting` under «ما هذا الحرف؟», the studio under its greeting. The first
+    // line of each mode was the one nobody ever heard. Reported as «في ارسم لي
+    // لا يقول المقدمة» and «دع المساعد يكمل الجمل التي يقولها».
+    const ears = new ScribeRecognizer(silent());
+    ears.setQuiet(true);
+
+    ears.start();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    // Nothing asked for, so nothing interrupted.
+    expect(asked).toBe(0);
+    expect(ears.isListening).toBe(false);
+
+    // And the moment he stops, it opens — the deferral is paid off, not
+    // dropped, or the child would have to press the chip to be heard at all.
+    ears.setQuiet(false);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(asked).toBe(1);
+    expect(ears.isListening).toBe(true);
+    ears.dispose();
+  });
+
+  it('opens the microphone once, however many times it is asked', async () => {
+    // `start()` is called again while the first permission prompt is still up —
+    // a phase change, the frame-loop watchdog. A second stream would leave a
+    // second audio context and a second interval running with nothing holding
+    // them.
+    const ears = new ScribeRecognizer(silent());
+    ears.start();
+    ears.start();
+    ears.start();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(asked).toBe(1);
     ears.dispose();
   });
 

@@ -102,6 +102,8 @@ export class ScribeRecognizer implements SpeechRecognizer {
 
   private wanted = false;
   private listening = false;
+  /** True while `getUserMedia` is in flight, so two calls cannot both open. */
+  private opening = false;
   private quiet = false;
   private disposed = false;
   /** Whether anything has been said inside the segment being recorded. */
@@ -158,6 +160,20 @@ export class ScribeRecognizer implements SpeechRecognizer {
   start(): void {
     if (this.disposed) return;
     this.wanted = true;
+    // **Never take the microphone while the phone is talking.**
+    //
+    // Android hands audio focus to whoever asks for it last, and asking for a
+    // capture stream interrupts playback: the first `getUserMedia` of a session
+    // lands on whichever line the genie happens to be saying and cuts it dead.
+    // Both modes ask at exactly the wrong moment — the quiz reaches `waiting`
+    // while «ما هذا الحرف؟» is still playing, the studio while the greeting is
+    // — so the first line of each was the one line nobody ever heard. Reported
+    // as «لا يقول المقدمة» and «دع المساعد يكمل الجمل التي يقولها».
+    //
+    // Only deferred, never dropped: `setQuiet(false)` opens it the moment the
+    // line ends, which is a fraction of a second later and costs nothing,
+    // because this recogniser makes no sound when it opens.
+    if (this.quiet) return;
     if (this.stream) {
       this.beginSegment();
       return;
@@ -191,8 +207,13 @@ export class ScribeRecognizer implements SpeechRecognizer {
       // while quiet, so anything said into this window is thrown away. Saying
       // «قل الحرف بصوتك» over the top of him was an invitation to be ignored.
       this.setListening(false);
-    } else if (this.wanted && this.stream) {
-      this.beginSegment();
+    } else if (this.wanted) {
+      // The line has ended. If `start()` was deferred above there is no stream
+      // yet, and this is where the deferral is paid off — without it the ears
+      // would stay shut for the whole turn and the child would have to press
+      // the chip to be heard at all.
+      if (this.stream) this.beginSegment();
+      else void this.open();
     }
   }
 
@@ -247,6 +268,12 @@ export class ScribeRecognizer implements SpeechRecognizer {
   }
 
   private async open(): Promise<void> {
+    // One at a time. `start()` can be called again while the first permission
+    // prompt is still up — a phase change, the frame-loop watchdog — and a
+    // second `getUserMedia` would leave a second stream, a second audio
+    // context and a second interval running with nothing holding them.
+    if (this.opening || this.stream) return;
+    this.opening = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -269,16 +296,41 @@ export class ScribeRecognizer implements SpeechRecognizer {
       analyser.fftSize = 1024;
       const source = context.createMediaStreamSource(stream);
       source.connect(analyser);
+      // **Resumed, or this whole class is deaf.**
+      //
+      // Chrome starts an `AudioContext` suspended unless it was built inside a
+      // user gesture, and this one cannot be: it is built after `getUserMedia`
+      // resolves, which is a task of its own. An analyser on a suspended
+      // context reads silence for ever — so `look` never marks speech, every
+      // segment is thrown away as silence, nothing is ever sent, and the child
+      // speaks into a game that writes nothing on the screen and answers
+      // nothing. Reported as «لا يتعرف على اجابتي ولا يكتبها».
+      //
+      // `MicLevel` learned this first and says so in the same words; the two
+      // are separate contexts and each has to resume its own.
+      await context.resume();
+      if (context.state !== 'running') {
+        // Said out loud rather than swallowed: deaf for this reason looks
+        // exactly like deaf for every other, and this is the one that can be
+        // fixed by tapping the screen.
+        this.logger.warn('the audio context will not run; nothing will be heard', {
+          state: context.state,
+        });
+      }
       this.context = context;
       this.analyser = analyser;
       this.source = source;
       this.samples = new Float32Array(analyser.fftSize);
 
       this.watch = setInterval(() => this.look(), WATCH_MS);
-      if (this.wanted) this.beginSegment();
+      // Not while he is talking: the quiet window can have opened during the
+      // permission prompt, and a segment begun inside it records the phone.
+      if (this.wanted && !this.quiet) this.beginSegment();
     } catch (error) {
       this.logger.warn('the microphone was refused', { error: String(error) });
       this.emitError(SpeechErrorCode.PermissionDenied, String(error));
+    } finally {
+      this.opening = false;
     }
   }
 

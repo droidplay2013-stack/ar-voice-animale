@@ -66,6 +66,35 @@ const PHRASES: readonly (readonly [string, string])[] = [
     'مَرْحَبًا يا صَديقي! مَا الَّذي نَرْسُمُهُ الْيَوْم؟',
   ],
 
+  // **He introduces himself in both modes, and the engine guessed both wrong.**
+  //
+  // Two faults at once, reported as «راعي النطق الصحيح للكلمات». The commas
+  // around «فوفو» are the finding above, applied: without them the engine
+  // swallows one of the two long vowels and he introduces himself as somebody
+  // else. They are in the spoken form only — the screen shows the plain line,
+  // as it does for every other entry here.
+  //
+  // And «الحرف» after «احزر» is the object of an imperative, so it takes a
+  // fatha. The catch-all at the bottom of this list puts a damma on every
+  // «حرف» it has not been told about, which is right after «هذا» and wrong
+  // here: *iḥziri l-ḥarfa*, not *iḥziri l-ḥarfu*.
+  [
+    'مرحباً! أنا فوفو… احزر الحرف معي!',
+    'مَرْحَبًا! أَنا، فُوفُو، اِحْزِرِ الْحَرْفَ مَعي!',
+  ],
+  [
+    'مرحباً! أنا فوفو… قل لي ماذا أرسم!',
+    'مَرْحَبًا! أَنا، فُوفُو، قُلْ لي ماذا أَرْسُم!',
+  ],
+
+  // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
+  // which is accusative. Said on every wrong answer, so the mistake was the
+  // one a child hears most often in the whole game.
+  [
+    'لا، ليس هذا الحرف. جرّب مرّة أخرى!',
+    'لا، لَيْسَ هٰذا الْحَرْفَ. جَرِّبْ مَرَّةً أُخْرى!',
+  ],
+
   // The party.
   ['شغّل الموسيقى لنرقص معاً!', 'شَغِّلِ الْمُوسيقى لِنَرْقُصَ مَعًا!'],
   ['هيا نرقص معاً!', 'هَيّا نَرْقُصُ مَعًا!'],

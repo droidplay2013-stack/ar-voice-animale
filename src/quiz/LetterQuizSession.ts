@@ -420,6 +420,17 @@ export class LetterQuizSession implements Disposable {
     if (this.timer <= 0) return;
     this.timer -= delta;
     if (this.timer > 0) return;
+    // **The pause is a floor, not a cue.**
+    //
+    // These beats used to fire on the clock alone, and the next beat says the
+    // next line — so «أحسنت! هذا حرف كاف», which runs about three seconds, was
+    // cut at 2.6 by the word that follows it. Asked for directly: «دع المساعد
+    // يكمل الجمل التي يقولها». The timer is left expired and re-checked next
+    // frame, so the beat lands the moment he stops rather than a frame later.
+    if (this.waitingOn) {
+      this.timer = Number.EPSILON;
+      return;
+    }
 
     if (this.phase === 'correct') {
       this.showWord();
@@ -595,40 +606,40 @@ export class LetterQuizSession implements Disposable {
       // No voice at all — the preview, and every test that does not care about
       // sound. The continuation still has to run, or a mode that is merely
       // mute becomes a mode that never asks anything.
+      this.waitingOn = undefined;
       onDone?.();
       return;
     }
+    let went = false;
+    const done = (): void => {
+      if (went) return;
+      went = true;
+      this.guide.setTalking(false);
+      if (this.waitingOn === done) this.waitingOn = undefined;
+      onDone?.();
+    };
+    // **Every line is registered, not only the ones something waits on.** The
+    // timed beats below read this to find out whether the genie is still
+    // speaking, and a line that did not register would be cut off by the next
+    // beat exactly as before. `once` because a provider may call back on both
+    // the clip and its fallback.
+    this.waitingOn = done;
+    this.waitedFor = 0;
     this.options.speak(line, {
       onStart: () => this.guide.setTalking(true),
-      onEnd: () => {
-        this.guide.setTalking(false);
-        onDone?.();
-      },
+      onEnd: done,
     });
   }
 
   /**
    * Says a line and does something once it has finished.
    *
-   * Guarded twice over, because the thing that follows a line is usually the
-   * whole rest of the mode: `once` so a provider that calls back on both the
-   * clip and its fallback cannot ask two questions, and `waitingOn` so a
-   * provider that never calls back cannot leave the child looking at a genie
-   * who greeted them and then stopped. The second guard is the one that
-   * matters — a lost `onEnd` used to be invisible, and here it would be a dead
-   * game.
+   * The guard against a provider that never calls back lives in `update`: a
+   * lost `onEnd` used to be invisible, and here it would be a dead game rather
+   * than a silent line.
    */
   private sayThen(line: string, then: () => void): void {
-    let went = false;
-    const once = (): void => {
-      if (went) return;
-      went = true;
-      this.waitingOn = undefined;
-      then();
-    };
-    this.waitingOn = once;
-    this.waitedFor = 0;
-    this.say(line, once);
+    this.say(line, then);
   }
 
   private setPhase(phase: QuizPhase): void {

@@ -497,6 +497,48 @@ describe('the guide speaking in the quiz', () => {
     session.dispose();
   });
 
+  it('lets the praise finish before it says what the letter begins', () => {
+    // **Measured, not guessed.** «أحسنت! هذا حرف كاف» runs about three seconds
+    // and the beat that follows it was fixed at 2.6, so the praise was cut off
+    // mid-word by the line about the word — every single time a child got one
+    // right. Asked for as «دع المساعد يكمل الجمل التي يقولها».
+    const spoken: string[] = [];
+    let finish = (): void => {};
+    const session = new LetterQuizSession(
+      silent(),
+      { letters: ENGLISH_QUIZ.letters, lines: ENGLISH_LINES },
+      {
+        speak: (line, callbacks) => {
+          spoken.push(line);
+          callbacks.onStart();
+          finish = callbacks.onEnd;
+        },
+      },
+    );
+
+    session.start();
+    finish(); // the greeting
+    const letter = session.currentLetter;
+    expect(letter).toBeDefined();
+    finish(); // the question
+
+    session.answer(letter!.letter);
+    const afterPraise = spoken.length;
+
+    // Far longer than the beat, and still speaking.
+    for (let i = 0; i < 60 * 5; i++) session.update(1 / 60);
+    expect(spoken).toHaveLength(afterPraise);
+    expect(session.currentPhase).toBe('correct');
+
+    // And the moment he stops, the word follows.
+    finish();
+    session.update(1 / 60);
+
+    expect(spoken.length).toBe(afterPraise + 1);
+    expect(session.currentPhase).toBe('word');
+    session.dispose();
+  });
+
   it('asks anyway when a line never reports that it ended', () => {
     // A lost `onEnd` used to be invisible. Now the whole mode waits on it, so
     // it has to be survivable: the watchdog asks the question rather than
