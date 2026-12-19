@@ -1350,9 +1350,10 @@ export class Game implements Disposable {
         // can see it sitting.
         nudge: ANIMAL_LINES.invite,
         giveUp: ANIMAL_LINES.useButtons,
-        // The same words as the nudge, and the right ones for both: «كلّمه
+        // The same words as the nudge, and the right ones for both: «تحدث إليه
         // بصوتك… هو يسمعك» is a hint halfway through and a send-off at the
-        // end. It is also already recorded, which the other two are not.
+        // end. It said «كلّمه» until the engine was caught saying «كلما»
+        // instead — see `audio/pronounce.ts` for why that word is gone.
         finale: ANIMAL_LINES.invite,
       },
       say: (line) => this.sayToChild(line),

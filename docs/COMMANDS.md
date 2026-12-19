@@ -161,7 +161,7 @@ Two faults in the mode, both found by playing it on a phone.
 
 **It said nothing.** A dog appeared on the table and the child was left to
 discover on their own that it listens, which nobody does. Three lines were
-added — «انظر! هذا كلبي.», «كلّمه بصوتك… هو يسمعك!», «جرّب أن تقول: اجلس» —
+added — «انظر! هذا كلبي.», «تحدث إليه بصوتك… هو يسمعك!», «جرّب أن تقول له: اجلس» —
 said one after another, and then silence for the rest of the session. That
 taught exactly one word of thirteen, and said nothing whatsoever to a child
 whose first attempt was not heard.
@@ -171,12 +171,22 @@ It now **teaches one command at a time and waits**
 
 | | |
 | --- | --- |
-| Opens with | «انظر! هذا كلبي.» |
-| Then asks for | «جرّب أن تقول: اجلس» — shortest word, best recognised |
+| Opens with | «انظر! هذا كلبي.», and the dog barks as he arrives |
+| Then | «يمكنك اللعب معه!» |
+| Then asks for | «جرّب أن تقول له: اجلس» — shortest word, best recognised |
 | On success | the dog barks and does it; no spoken praise over the top |
-| Then asks for | «الآن قل: تعال» — the one worth the whole mode |
-| Then | «والآن قل: اقفز» |
-| After that | «كلّمه بصوتك… هو يسمعك!» and silence: the child is playing |
+| Then asks for | «الآن قل له: تعال» — the one worth the whole mode |
+| Then | «والآن قل له: اقفز» |
+| After that | «تحدث إليه بصوتك… هو يسمعك!» and silence: the child is playing |
+
+Every prompt says **«له»**. A child told «جرّب أن تقول له: اجلس» and then «الآن
+قل: تعال» is being told to say the second one to nobody in particular, and the
+whole mode is about talking *to* the dog.
+
+And «كلّمه» is gone from the mode. Scribe read the shipped clip back as «كلما»:
+the engine was not mispronouncing the word, it was saying a different one. The
+dog's lines were the only ones in the game with no entry in `pronounce.ts`,
+which is what that cost. They all have one now.
 
 **Any recognised command advances it.** A child told «اجلس» who says «تعال»
 has made the discovery the lesson exists to produce; a tutor that insisted on

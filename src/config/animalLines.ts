@@ -29,15 +29,15 @@ export const ANIMAL_LINES = {
    * a child whose microphone is refused should not have to fail twice over
    * nine seconds each to be told there was another way all along.
    */
-  playWith: 'كلّمه… أو اضغط الحركات في الأسفل!',
+  playWith: 'يمكنك اللعب معه!',
   /** The rule, in the fewest words that carry it. */
-  invite: 'كلّمه بصوتك… هو يسمعك!',
+  invite: 'تحدث إليه بصوتك… هو يسمعك!',
   /** A sentence to repeat, because a rule alone is not a thing a child can do. */
-  example: 'جرّب أن تقول: اجلس',
+  example: 'جرّب أن تقول له: اجلس',
   /** The second command, taught only once the first has actually worked. */
-  thenCome: 'الآن قل: تعال',
+  thenCome: 'الآن قل له: تعال',
   /** And the third, which is the one children ask for again. */
-  thenJump: 'والآن قل: اقفز',
+  thenJump: 'والآن قل له: اقفز',
   /**
    * Said when the microphone has plainly not been working, and then it stops
    * asking. A guide that keeps requesting a word the device cannot hear is the

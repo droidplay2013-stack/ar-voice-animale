@@ -124,6 +124,31 @@ const PHRASES: readonly (readonly [string, string])[] = [
   // cost a second of wobble; length is what decides, not the marks.
   ['انظر! هذا كلبي.', 'اُنْظُرْ! هٰذا كَلْبي.'],
 
+  // **The whole dog mode was baked from bare text.** Every line the genie says
+  // in the quiz has an entry here; not one of the dog's did, and «كلّمه» is
+  // what that cost. Scribe reads the shipped clip back as «كلما» — the engine
+  // is not mispronouncing the word, it is saying a different one. Reported as
+  // «كلمه ينطقها خطأ».
+  //
+  // Marking it does rescue it: «كَلِّمْهُ» comes back as «كلمه». But a word
+  // that needed rescuing once will need it again on the next voice or the next
+  // model, and there is a plainer verb that has never needed anything. «كلّمه»
+  // is gone from both lines it was in.
+  //
+  // The rest is the rewrite that was asked for — «أريد أن يقول شيء مثل هذا
+  // كلبي يمكنك اللعب معه… جرب أن تقول له: اجلس». It is also, measured, the
+  // steadiest wording of the three tried: «يمكنك اللعب معه» ran 1.66s twice and
+  // «جرّب أن تقول له: اجلس» 2.22s twice, to the hundredth.
+  //
+  // «له» is in all three prompts now, not just the first. A child told «جرّب أن
+  // تقول له: اجلس» and then «الآن قل: تعال» is being told to say the second one
+  // to nobody in particular, and the whole lesson is about talking *to* the dog.
+  ['يمكنك اللعب معه!', 'يُمْكِنُكَ اللَّعِبُ مَعَه!'],
+  ['تحدث إليه بصوتك… هو يسمعك!', 'تَحَدَّثْ إِلَيْهِ بِصَوْتِك… هو يَسْمَعُك!'],
+  ['جرّب أن تقول له: اجلس', 'جَرِّبْ أَنْ تَقولَ لَهُ: اِجْلِسْ'],
+  ['الآن قل له: تعال', 'الآنَ قُلْ لَهُ: تَعالْ'],
+  ['والآن قل له: اقفز', 'وَالآنَ قُلْ لَهُ: اِقْفِزْ'],
+
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
   // which is accusative. Said on every wrong answer, so the mistake was the
   // one a child hears most often in the whole game.
