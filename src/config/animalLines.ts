@@ -35,9 +35,21 @@ export const ANIMAL_LINES = {
   /** A sentence to repeat, because a rule alone is not a thing a child can do. */
   example: 'جرّب أن تقول له: اجلس',
   /** The second command, taught only once the first has actually worked. */
-  thenCome: 'الآن قل له: تعال',
-  /** And the third, which is the one children ask for again. */
-  thenJump: 'والآن قل له: اقفز',
+  /**
+   * The four moves the dog does well, offered as a choice.
+   *
+   * Said when the child has not acted and again as the send-off, which are the
+   * two moments a menu helps. The list is `animals/polishedMoves.ts`; this is
+   * the only place it is spoken, and the order is the same.
+   *
+   * It is four seconds and a half, which is long — a four-item list is. Of the
+   * forms measured it was the steadiest: «قل له: اجلس، قف، صافحني، أو تدحرج»
+   * swung 4.36s to 5.71s across two takes, and this one 4.31s to 4.68s.
+   */
+  fourMoves: 'جرب: اجلس، قوم، صافحني، تدحرج',
+  thenStand: 'الآن قل له: قوم',
+  thenShake: 'والآن قل له: صافحني',
+  thenRoll: 'وأخيراً قل له: تدحرج',
   /**
    * Said when the microphone has plainly not been working, and then it stops
    * asking. A guide that keeps requesting a word the device cannot hear is the

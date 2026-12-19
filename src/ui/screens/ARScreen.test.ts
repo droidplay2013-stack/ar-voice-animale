@@ -25,6 +25,8 @@ const tiles = (root: HTMLElement): HTMLElement[] => [
   ...root.querySelectorAll<HTMLElement>('.choices .choice'),
 ];
 const clips = (root: HTMLElement): HTMLElement => root.querySelector('.hud__clips') as HTMLElement;
+const caption = (root: HTMLElement): string =>
+  (root.querySelector('.mic__text') as HTMLElement).textContent ?? '';
 
 describe('the dog mode HUD', () => {
   it('shows no question until the genie asks one', () => {
@@ -81,5 +83,39 @@ describe('the dog mode HUD', () => {
 
     bus.emit('guide:intro-asked', { letter: 'ك', choices: [] });
     expect(clips(root).classList.contains('hud__clips--away')).toBe(false);
+  });
+
+  it('does not tell the child to talk to a dog that is not there yet', () => {
+    // Reported as «تظهر كلمة كلمه انا اسمعك في فقرة الترحيب وليس وقتها». The
+    // ears open after every line the genie says, the greeting included, and
+    // during the greeting the dog is still inside the dust — the thing being
+    // asked for is the name of a letter.
+    const { root, bus } = mount();
+    bus.emit('guide:intro-started', undefined as never);
+    bus.emit('voice:listening-changed', { listening: true });
+
+    expect(caption(root)).not.toContain('كلّمه');
+    expect(caption(root)).toContain('أجب بصوتك');
+  });
+
+  it('names the dog once the genie has handed him over', () => {
+    const { root, bus } = mount();
+    bus.emit('guide:intro-started', undefined as never);
+    bus.emit('guide:intro-finished', undefined as never);
+    bus.emit('voice:listening-changed', { listening: true });
+
+    expect(caption(root)).toContain('كلّمه');
+  });
+
+  it('repaints the caption when the phase ends with the ears already open', () => {
+    // The phase and the ears move independently, so the chip has to be
+    // repainted on both — not only when the ears change. Without it the child
+    // keeps reading «أجب بصوتك» at a dog that has already arrived.
+    const { root, bus } = mount();
+    bus.emit('guide:intro-started', undefined as never);
+    bus.emit('voice:listening-changed', { listening: true });
+    bus.emit('guide:intro-finished', undefined as never);
+
+    expect(caption(root)).toContain('كلّمه');
   });
 });

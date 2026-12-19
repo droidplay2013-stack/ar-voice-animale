@@ -175,9 +175,33 @@ It now **teaches one command at a time and waits**
 | Then | «يمكنك اللعب معه!» |
 | Then asks for | «جرّب أن تقول له: اجلس» — shortest word, best recognised |
 | On success | the dog barks and does it; no spoken praise over the top |
-| Then asks for | «الآن قل له: تعال» — the one worth the whole mode |
-| Then | «والآن قل له: اقفز» |
+| Then asks for | «الآن قل له: قوم» |
+| Then | «والآن قل له: صافحني» |
+| Then | «وأخيراً قل له: تدحرج» |
+| If it stalls | «جرب: اجلس، قوم، صافحني، تدحرج» — the whole menu, spoken |
 | After that | «تحدث إليه بصوتك… هو يسمعك!» and silence: the child is playing |
+
+### The four it teaches, and why only four
+
+Asked for: «الحركات المتقنة للكلب هي الجلوس والوقوف والمصافحة والتدحرج … ومن ثم
+نضع الباقي كخيارات اضافية».
+
+Those four are the ones the model animates cleanly. The rest — «مشي», «ركض» and
+the generated motions — still work and still have buttons, but the lesson no
+longer names them and the bar draws them dimmed and dashed (`hud__clip--extra`),
+behind the four. The bar used to be whatever order the clips happened to load
+in, so the two tricks the dog does best could sit at the far end past «مشي».
+
+The four live in one place, `animals/polishedMoves.ts`, with the prompt **on the
+move** — so a move cannot arrive mute — and the bar's order comes from
+`orderClipButtons` there rather than from a line inside the screen.
+
+**«قف» was telling the dog to stop.** The first draft of the standing prompt
+said «الآن قل له: قف», and a test that runs each prompt's last word through the
+real `parseCommand` caught it: «قف» parses to `Stop`, not `Stand`. The genie
+would have taught a child a word that makes the dog stop moving, every time,
+and nothing on screen would have explained why. It says «قوم» now, and «قم» was
+added to `Stand`'s phrases — it had matched nothing at all.
 
 Every prompt says **«له»**. A child told «جرّب أن تقول له: اجلس» and then «الآن
 قل: تعال» is being told to say the second one to nobody in particular, and the
@@ -204,10 +228,9 @@ The schedule has no timers of its own: `tick` is driven from the frame loop and
 stopped while the phone is talking, so every wait above is tested without
 waiting for any of it.
 
-**Three of these lines are not recorded yet** — «الآن قل: تعال», «والآن قل:
-اقفز» and «لا بأس!…». They appear on screen and are silent until
-`npm run bake:voice` is run with an ElevenLabs key; `VoiceClips.test.ts` lists
-them by name and fails the moment one *is* recorded, so the list empties itself.
+**Every line the lesson teaches is recorded.** `polishedMoves.test.ts` fails if
+a taught move has no clip — a move that arrives mute looks exactly like a game
+that crashed, and for the whole of this project's life nothing checked.
 
 **The mode was stealing its own microphone.** `openMicrophone` had been
 widened to cover the animal, on the reasoning that both the spoken commands

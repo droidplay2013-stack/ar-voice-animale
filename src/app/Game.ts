@@ -16,6 +16,7 @@ import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
 import { DogMotion } from '@/animals/DogMotion';
 import { AliveClock } from '@/animals/AliveClock';
+import { POLISHED_MOVES } from '@/animals/polishedMoves';
 import { CommandLesson } from '@/animals/CommandLesson';
 import { letterChoices } from '@/animals/letterChoices';
 import { INTRO_LINES } from '@/config/introLines';
@@ -1336,24 +1337,36 @@ export class Game implements Disposable {
    */
   private beginAnimalLesson(): void {
     const lesson = new CommandLesson({
-      steps: [
-        // Sit first: the shortest word, the most reliably recognised, and the
-        // one every child already knows to say to a dog.
-        { action: CommandAction.Sit, teach: ANIMAL_LINES.example },
-        // Then the one worth the whole mode — the dog actually comes over.
-        { action: CommandAction.Come, teach: ANIMAL_LINES.thenCome },
-        { action: CommandAction.Jump, teach: ANIMAL_LINES.thenJump },
-      ],
+      // **The four the dog does well, and only those.**
+      //
+      // It used to teach sit, come and jump. Two of those three are moves the
+      // model has no animation for — they are generated motion, and they read
+      // as a mesh being moved rather than a dog deciding to move. So a child
+      // was being sent by name to the weakest things in the mode while the two
+      // tricks it does best, the paw and the roll, had buttons and no mention.
+      //
+      // Asked for as «الحركات المتقنة للكلب هي الجلوس والوقوف والمصافحة
+      // والتدحرج… ومن ثم نضع الباقي كخيارات إضافية». Nothing was taken away:
+      // come, jump and dance keep their buttons. They are simply not what the
+      // genie puts in a child's mouth.
+      //
+      // The list is `animals/polishedMoves.ts`, shared with the button bar and
+      // the spoken menu so the three cannot drift apart.
+      steps: POLISHED_MOVES.map((move) => ({ action: move.action, teach: move.teach })),
       lines: {
         opening: ANIMAL_LINES.playWith,
         // No spoken praise: the dog barks, the HUD says «جلس!», and the child
         // can see it sitting.
-        nudge: ANIMAL_LINES.invite,
+        // **The menu, not the encouragement.** «تحدث إليه بصوتك» tells a child
+        // that speaking works, which they have just tried; what they are
+        // missing at that moment is *what to say*. The four are named here.
+        nudge: ANIMAL_LINES.fourMoves,
         giveUp: ANIMAL_LINES.useButtons,
-        // The same words as the nudge, and the right ones for both: «تحدث إليه
-        // بصوتك… هو يسمعك» is a hint halfway through and a send-off at the
-        // end. It said «كلّمه» until the engine was caught saying «كلما»
-        // instead — see `audio/pronounce.ts` for why that word is gone.
+        // The send-off is the encouragement rather than the menu: by here the
+        // child has been walked through all four and knows what to say, and
+        // what is left to tell them is that it goes on working. It said «كلّمه»
+        // until the engine was caught saying «كلما» instead — see
+        // `audio/pronounce.ts` for why that word is gone.
         finale: ANIMAL_LINES.invite,
       },
       say: (line) => this.sayToChild(line),

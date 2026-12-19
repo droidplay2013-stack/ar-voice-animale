@@ -28,7 +28,7 @@ export const COMMAND_DEFINITIONS: readonly CommandDefinition[] = Object.freeze([
   },
   {
     action: CommandAction.Stand,
-    phrases: ['قوم', 'انهض', 'وقوف'],
+    phrases: ['قوم', 'قم', 'انهض', 'وقوف'],
     feedback: 'وقف!',
   },
   {

@@ -149,6 +149,20 @@ const PHRASES: readonly (readonly [string, string])[] = [
   ['الآن قل له: تعال', 'الآنَ قُلْ لَهُ: تَعالْ'],
   ['والآن قل له: اقفز', 'وَالآنَ قُلْ لَهُ: اِقْفِزْ'],
 
+  // The four the dog does well — «الحركات المتقنة للكلب هي الجلوس والوقوف
+  // والمصافحة والتدحرج». Three new prompts and the menu that names all four.
+  //
+  // **«قوم», not «قف».** The first draft said «قف», which is the natural word
+  // for *stand* and is this game's word for **stop** — `config/commands.ts`
+  // gives it to CommandAction.Stop, so the genie would have told a child to say
+  // a word that makes the dog stop moving, and the child would have watched it
+  // do nothing. Caught by `polishedMoves.test.ts`, which runs every prompt
+  // through the real parser for exactly this.
+  ['الآن قل له: قوم', 'الآنَ قُلْ لَهُ: قُومْ'],
+  ['والآن قل له: صافحني', 'وَالآنَ قُلْ لَهُ: صافِحْني'],
+  ['وأخيراً قل له: تدحرج', 'وَأَخيراً قُلْ لَهُ: تَدَحْرَجْ'],
+  ['جرب: اجلس، قوم، صافحني، تدحرج', 'جَرِّبْ: اِجْلِسْ، قُومْ، صافِحْني، تَدَحْرَجْ'],
+
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
   // which is accusative. Said on every wrong answer, so the mistake was the
   // one a child hears most often in the whole game.

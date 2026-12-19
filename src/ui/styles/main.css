@@ -693,6 +693,20 @@ body {
   gap: 8px;
 }
 
+/**
+ * The moves the dog does less well.
+ *
+ * Kept and reachable — nothing was taken away — but quieter than the four it
+ * does properly, so a child's eye lands on «جلوس» and «صافحني» before it lands
+ * on «ركض». Dimmer and without the filled background, which is the difference
+ * between a button offered and a button available.
+ */
+.hud__clip--extra {
+  opacity: 0.68;
+  background: transparent;
+  border-style: dashed;
+}
+
 /* Out of the way while the genie's question is up: the animal is not on the
    table yet, so these are a row of controls for nothing. Hidden rather than
    removed, so the row the model's own clips filled survives the question. */

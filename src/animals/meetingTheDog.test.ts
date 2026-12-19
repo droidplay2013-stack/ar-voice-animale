@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CommandAction } from '@/commands/Command';
 import { ANIMAL_LINES } from '@/config/animalLines';
+import { POLISHED_MOVES } from './polishedMoves';
 import { IntroShow, type IntroLine } from '@/fx/IntroShow';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { CommandLesson } from './CommandLesson';
@@ -33,10 +33,9 @@ function meet(): {
   const say = (line: string): void => void lines.push(line);
 
   const lesson = new CommandLesson({
-    steps: [
-      { action: CommandAction.Sit, teach: ANIMAL_LINES.example },
-      { action: CommandAction.Come, teach: ANIMAL_LINES.thenCome },
-    ],
+    // The real four, not a fixture pair: a lesson built here that teaches a
+    // move the game no longer does proves the halves compose and nothing else.
+    steps: POLISHED_MOVES.map((move) => ({ action: move.action, teach: move.teach })),
     lines: {
       opening: ANIMAL_LINES.playWith,
       nudge: ANIMAL_LINES.invite,

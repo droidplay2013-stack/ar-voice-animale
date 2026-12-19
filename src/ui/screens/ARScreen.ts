@@ -1,6 +1,7 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { COMMAND_BUTTONS, createClipButton, createCommandButton } from '../clipControls';
+import { orderClipButtons } from '@/animals/polishedMoves';
 import { el, type Screen } from '../Screen';
 import { createArCoach } from '../arCoach';
 
@@ -104,12 +105,42 @@ export class ARScreen implements Screen {
       // to save a tone it cannot mute. On the server's ears nothing closed and
       // nothing needs pressing: the dog is simply being talked to right now,
       // and «wait» is the honest word for that.
+      // **«كلّمه» is wrong until there is a him.** The ears open after every
+      // line the genie says, the greeting included — and during the greeting
+      // the dog is still inside the dust and the thing being asked for is the
+      // name of a letter. A child read «كلّمه… أنا أسمعك» and was being told to
+      // talk to something that was not on the table yet. Reported as «تظهر
+      // كلمة كلّمه أنا أسمعك في فقرة الترحيب وليس وقتها».
       micText.textContent = listening
-        ? 'كلّمه… أنا أسمعك 🎤'
+        ? introRunning
+          ? 'أجب بصوتك… أنا أسمعك 🎤'
+          : 'كلّمه… أنا أسمعك 🎤'
         : reopens
           ? 'لحظة…'
-          : 'اضغط ليسمعك الكلب 👆';
+          : introRunning
+            ? 'اضغط لتجيب 👆'
+            : 'اضغط ليسمعك الكلب 👆';
     };
+
+    /** True from the genie's first word until he hands the dog over. */
+    let introRunning = false;
+    this.resources.add(
+      context.bus.on('guide:intro-started', () => {
+        introRunning = true;
+        showListening(listeningNow, reopensNow);
+      }),
+    );
+    this.resources.add(
+      context.bus.on('guide:intro-finished', () => {
+        introRunning = false;
+        showListening(listeningNow, reopensNow);
+      }),
+    );
+
+    // Remembered, because the chip has to be repainted when the phase changes
+    // and not only when the ears do — the two move independently.
+    let listeningNow = false;
+    let reopensNow = false;
     this.resources.add(
       context.bus.on('voice:availability', ({ available }) => {
         // Nothing at all is said about a device that cannot hear: the movement
@@ -120,9 +151,11 @@ export class ARScreen implements Screen {
       }),
     );
     this.resources.add(
-      context.bus.on('voice:listening-changed', ({ listening, reopens }) =>
-        showListening(listening, reopens ?? false),
-      ),
+      context.bus.on('voice:listening-changed', ({ listening, reopens }) => {
+        listeningNow = listening;
+        reopensNow = reopens ?? false;
+        showListening(listening, reopens ?? false);
+      }),
     );
     this.resources.add(
       context.bus.on('voice:partial', ({ transcript }) => {
@@ -148,14 +181,24 @@ export class ARScreen implements Screen {
     this.resources.add(
       context.bus.on('assets:ready', ({ actions }) => {
         status.textContent = 'جرّب الحركات:';
+        // **The four the dog does well, first.** The bar used to be whatever
+        // order the clips happened to load in, followed by the generated ones,
+        // so the two tricks it does best could sit at the far end past «مشي»
+        // and «ركض» — and the genie never named them either. The rest are kept
+        // and offered after, marked as the extras they are.
+        const { polished, extras } = orderClipButtons(actions);
         clipBar.replaceChildren(
-          ...actions.map((clip) =>
+          ...polished.map((clip) =>
             createClipButton(context, clip, (fn) => this.resources.addFn(fn)),
           ),
+          ...extras.map((clip) =>
+            createClipButton(context, clip, (fn) => this.resources.addFn(fn), 'extra'),
+          ),
           // And the moves the model has no animation for, which are the three
-          // a child asks to see twice.
+          // a child asks to see twice. Extras by the same measure: generated
+          // motion is the part that reads as a mesh being moved.
           ...COMMAND_BUTTONS.map((entry) =>
-            createCommandButton(context, entry, (fn) => this.resources.addFn(fn)),
+            createCommandButton(context, entry, (fn) => this.resources.addFn(fn), 'extra'),
           ),
         );
       }),

@@ -34,9 +34,10 @@ export function createCommandButton(
   context: GameContext,
   entry: { readonly action: string; readonly label: string },
   onDispose: (fn: () => void) => void,
+  rank: 'primary' | 'extra' = 'primary',
 ): HTMLElement {
   const button = el('button', {
-    className: 'hud__clip',
+    className: rank === 'extra' ? 'hud__clip hud__clip--extra' : 'hud__clip',
     text: entry.label,
     attrs: { type: 'button' },
   });
@@ -58,9 +59,10 @@ export function createClipButton(
   context: GameContext,
   clip: string,
   onDispose: (fn: () => void) => void,
+  rank: 'primary' | 'extra' = 'primary',
 ): HTMLElement {
   const button = el('button', {
-    className: 'hud__clip',
+    className: rank === 'extra' ? 'hud__clip hud__clip--extra' : 'hud__clip',
     text: CLIP_LABELS[clip] ?? clip,
     attrs: { type: 'button' },
   });
