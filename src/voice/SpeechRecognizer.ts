@@ -47,6 +47,22 @@ export interface SpeechRecognizer extends Disposable {
   /** BCP-47 locale, e.g. `ar-SA`. */
   readonly locale: string;
 
+  /**
+   * Optional: whether opening the ears makes a sound the child can hear.
+   *
+   * **This is a user-interface fact, not an implementation detail.** Android
+   * sounds its listening tone on every session the browser's recogniser opens,
+   * and the page cannot mute it — so every design that rations listening, from
+   * press-to-talk to the silent-round budget, exists to spend fewer tones. A
+   * provider that records its own audio makes no sound at all, and all of that
+   * rationing becomes a cost with nothing bought: the child is asked to press
+   * a button to avoid a tone that was never going to play.
+   *
+   * Absent means «assume it chimes», which is the safe reading: it keeps the
+   * rationing on for any ears that have not said otherwise.
+   */
+  readonly chimes?: boolean;
+
   start(): void;
   /**
    * Optional: hold back any restart while the phone itself is talking.

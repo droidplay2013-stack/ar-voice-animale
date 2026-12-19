@@ -17,6 +17,16 @@ export interface ListenResult {
 
 export declare function withinRateLimit(address: string, now?: number): boolean;
 
+/** Whether the configured key actually works, asked of the service and cached. */
+export declare function keyWorks(options?: {
+  apiKey?: string;
+  now?: number;
+  fresh?: boolean;
+  fetch?: typeof fetch;
+}): Promise<boolean>;
+
+export declare function forgetReadiness(): void;
+
 export declare function handleListen(
   audio: Uint8Array | undefined,
   type: string | undefined,

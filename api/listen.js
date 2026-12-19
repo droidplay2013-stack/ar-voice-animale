@@ -130,13 +130,57 @@ export async function handleListen(audio, type, options = {}) {
   };
 }
 
+/**
+ * Whether the key in the environment actually works — asked of the service.
+ *
+ * **A set variable is not a working key.** A key revoked at the dashboard but
+ * left in `.env` answered «ready» to the browser, which then recorded every
+ * answer a child gave and had all of them refused: a game that hears nothing at
+ * all, which is strictly worse than the chiming it replaced. That is the one
+ * failure this whole design was supposed to make impossible.
+ *
+ * `/v1/user/subscription` is free and does not touch the transcription quota,
+ * so this costs a request and no credits. Cached for a few minutes, because
+ * every session start asks and a revoked key does not come back on its own.
+ */
+const READINESS_TTL_MS = 5 * 60_000;
+let readiness = { at: 0, ready: false };
+
+export async function keyWorks(options = {}) {
+  const apiKey = options.apiKey ?? process.env.ELEVENLABS_API_KEY;
+  if (!apiKey) return false;
+
+  const now = options.now ?? Date.now();
+  if (!options.fresh && now - readiness.at < READINESS_TTL_MS) return readiness.ready;
+
+  const fetchImpl = options.fetch ?? fetch;
+  let ready = false;
+  try {
+    const response = await fetchImpl('https://api.elevenlabs.io/v1/user/subscription', {
+      headers: { 'xi-api-key': apiKey },
+    });
+    ready = response.ok;
+  } catch {
+    // Cannot reach the service at startup. Said «not ready», so the game keeps
+    // the recogniser that needs no network beyond Google's.
+    ready = false;
+  }
+  readiness = { at: now, ready };
+  return ready;
+}
+
+/** Forgets the cached answer, so the next ask really asks. */
+export function forgetReadiness() {
+  readiness = { at: 0, ready: false };
+}
+
 /** Node request handler, for a serverless function or the dev middleware. */
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     // The startup probe. The browser asks once whether this path can hear at
     // all, and picks its recogniser from the answer — so a deployment with no
     // key never records audio it cannot transcribe.
-    const ready = Boolean(process.env.ELEVENLABS_API_KEY);
+    const ready = await keyWorks();
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ready }));
     return;

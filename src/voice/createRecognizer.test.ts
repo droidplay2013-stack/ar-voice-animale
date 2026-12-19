@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
-import { ScribeRecognizer } from './ScribeRecognizer';
+import { FallingBackRecognizer } from './FallingBackRecognizer';
 import { WebSpeechRecognizer } from './WebSpeechRecognizer';
 import { chooseRecognition, createRecognizer, forgetRecognitionChoice } from './createRecognizer';
 
@@ -73,7 +73,10 @@ describe('choosing how the game hears', () => {
     expect(await chooseRecognition(silent())).toBe(true);
     const ears = createRecognizer(silent(), { locale: 'ar-EG' });
 
-    expect(ears).toBeInstanceOf(ScribeRecognizer);
+    // Not a bare Scribe: a Scribe with the browser behind it, in case the
+    // key is revoked while a child is in the middle of playing.
+    expect(ears).toBeInstanceOf(FallingBackRecognizer);
+    expect((ears as FallingBackRecognizer).usingFallback).toBe(false);
     expect(ears.locale).toBe('ar-EG');
     ears.dispose();
   });

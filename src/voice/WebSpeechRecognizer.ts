@@ -333,6 +333,14 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   }
 
   /**
+   * It chimes, and that is the fact the whole rationing above is built on.
+   *
+   * Android plays its listening tone on every session this opens. Nothing in
+   * this class can stop it — see the note on `emptyRounds`.
+   */
+  readonly chimes = true;
+
+  /**
    * Whether the game should consider the microphone open.
    *
    * Deliberately what was *asked for* rather than whether the engine happens to

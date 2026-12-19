@@ -1,4 +1,5 @@
 import type { Logger } from '@/core/Logger';
+import { FallingBackRecognizer } from './FallingBackRecognizer';
 import { ScribeRecognizer } from './ScribeRecognizer';
 import { WebSpeechRecognizer, type WebSpeechOptions } from './WebSpeechRecognizer';
 import type { SpeechRecognizer } from './SpeechRecognizer';
@@ -54,8 +55,15 @@ export function scribeIsReady(): boolean {
  * signature means the game asks for *hearing* and does not care which.
  */
 export function createRecognizer(logger: Logger, options: WebSpeechOptions = {}): SpeechRecognizer {
-  if (scribeIsReady()) {
-    return new ScribeRecognizer(logger, options.locale ? { locale: options.locale } : {});
-  }
-  return new WebSpeechRecognizer(logger, options);
+  if (!scribeIsReady()) return new WebSpeechRecognizer(logger, options);
+
+  // Wrapped, not bare. The startup check catches a key that is already dead;
+  // this catches one that dies while a child is in the middle of playing —
+  // a revoked key or a spent month — by hearing the other way instead of
+  // hearing nothing, which is strictly worse than the tone it replaced.
+  return new FallingBackRecognizer(
+    logger,
+    new ScribeRecognizer(logger, options.locale ? { locale: options.locale } : {}),
+    () => new WebSpeechRecognizer(logger, options),
+  );
 }

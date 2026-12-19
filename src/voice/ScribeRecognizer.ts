@@ -141,6 +141,16 @@ export class ScribeRecognizer implements SpeechRecognizer {
     return typeof MediaRecorder !== 'undefined' && Boolean(navigator?.mediaDevices?.getUserMedia);
   }
 
+  /**
+   * Silent, which is the entire reason this class exists.
+   *
+   * It records its own audio and sends it to the server, so no recognition
+   * service is ever started and no tone is ever played. Every piece of
+   * rationing the game does to save tones should switch itself off when it
+   * sees this.
+   */
+  readonly chimes = false;
+
   get isListening(): boolean {
     return this.listening;
   }

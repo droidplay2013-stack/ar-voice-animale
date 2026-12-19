@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handleListen, withinRateLimit } from '../../api/listen.js';
+import { forgetReadiness, handleListen, keyWorks, withinRateLimit } from '../../api/listen.js';
 
 /**
  * The proxy that holds the ElevenLabs key.
@@ -99,6 +99,58 @@ describe('the listening proxy', () => {
     const result = await handleListen(AUDIO, 'audio/webm', { apiKey: 'k', fetch: service });
 
     expect(result.status).toBe(502);
+  });
+
+  it('calls a set-but-revoked key not ready, rather than ready', async () => {
+    // **A set variable is not a working key.** A key revoked at the dashboard
+    // but left in `.env` used to answer «ready», and the game then recorded
+    // every answer a child gave and had all of them refused — hearing nothing
+    // at all, which is worse than the chiming it replaced.
+    forgetReadiness();
+    const service = vi.fn(async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
+
+    expect(await keyWorks({ apiKey: 'revoked', fetch: service, fresh: true })).toBe(false);
+    expect(service).toHaveBeenCalledOnce();
+  });
+
+  it('calls a working key ready', async () => {
+    forgetReadiness();
+    const service = vi.fn(
+      async () => new Response(JSON.stringify({ tier: 'free' }), { status: 200 }),
+    ) as unknown as typeof fetch;
+
+    expect(await keyWorks({ apiKey: 'good', fetch: service, fresh: true })).toBe(true);
+  });
+
+  it('asks nothing at all when no key is set', async () => {
+    forgetReadiness();
+    const service = vi.fn() as unknown as typeof fetch;
+
+    expect(await keyWorks({ apiKey: '', fetch: service })).toBe(false);
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it('does not ask on every session start', async () => {
+    // Every mode asks, and a revoked key does not come back on its own.
+    forgetReadiness();
+    const service = vi.fn(
+      async () => new Response(JSON.stringify({ tier: 'free' }), { status: 200 }),
+    ) as unknown as typeof fetch;
+
+    await keyWorks({ apiKey: 'good', fetch: service, now: 1000, fresh: true });
+    await keyWorks({ apiKey: 'good', fetch: service, now: 2000 });
+    await keyWorks({ apiKey: 'good', fetch: service, now: 3000 });
+
+    expect(service).toHaveBeenCalledOnce();
+  });
+
+  it('is not ready when the service cannot be reached at startup', async () => {
+    forgetReadiness();
+    const service = vi.fn(async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+
+    expect(await keyWorks({ apiKey: 'good', fetch: service, fresh: true })).toBe(false);
   });
 
   it('lets a child answer many times a minute, and stops a stuck client', () => {

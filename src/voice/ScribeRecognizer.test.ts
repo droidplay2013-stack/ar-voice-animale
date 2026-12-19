@@ -95,6 +95,16 @@ const SPEAKING = 0.2;
 const QUIET = 0.001;
 
 describe('hearing through the listening proxy', () => {
+  it('makes no sound when it opens, which is why it exists', () => {
+    // Not a detail of this class: the studio reads it to decide whether the
+    // child must press «اضغط وتكلّم» before being heard, and the whole point
+    // of recording our own audio is that no recognition service is started
+    // and no tone is played. See `studioTurn`.
+    const ears = new ScribeRecognizer(silent());
+    expect(ears.chimes).toBe(false);
+    ears.dispose();
+  });
+
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   let sent: number;
 
