@@ -5,7 +5,6 @@ import {
   CircleGeometry,
   Color,
   Group,
-  LinearFilter,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
@@ -16,6 +15,7 @@ import {
   type Camera,
   type Material,
 } from 'three';
+import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
 import { ParticleField } from './ParticleField';
 import { drawSunglasses } from './sunglasses';
@@ -366,8 +366,7 @@ export class GuideCharacter implements Disposable {
     const art = drawSunglasses();
     if (art) {
       const texture = new CanvasTexture(art.canvas);
-      texture.minFilter = LinearFilter;
-      texture.magFilter = LinearFilter;
+      filterForARMovement(texture);
       this.shadesTexture = texture;
       const lensWidth = radius * 1.72;
       const lenses = new Mesh(

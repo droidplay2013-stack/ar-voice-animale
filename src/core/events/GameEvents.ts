@@ -169,6 +169,7 @@ export interface GameEvents {
     guideHeight: number;
     spread: number;
     gemGlass: number;
+    gemGlow: number;
     stage: number;
     partyGuide: number;
   };

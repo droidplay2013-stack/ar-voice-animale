@@ -1,15 +1,17 @@
 import {
+  AdditiveBlending,
   CanvasTexture,
   Color,
   DoubleSide,
   Group,
-  LinearFilter,
   InstancedBufferAttribute,
   InstancedMesh,
+  Mesh,
   PlaneGeometry,
   ShaderMaterial,
   type Object3D,
 } from 'three';
+import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
 import { rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
 
@@ -63,6 +65,14 @@ export interface GlyphGemOptions {
  * a saturated dark heart with a much lighter, slightly shifted rim — because a
  * single flat colour lit from one side looks like plastic however bright it is.
  */
+/**
+ * How much wider than the letter the glow quad is.
+ *
+ * Wide enough that the light has somewhere to fall off into, and no wider:
+ * every pixel past the falloff is a fragment shaded to nothing.
+ */
+const GLOW_SPREAD = 2.2;
+
 /** How many copies are stacked to give the stone a side. */
 const GEM_LAYERS = 14;
 
@@ -156,6 +166,9 @@ export class GlyphGem implements Disposable {
   private readonly mesh: InstancedMesh;
   private readonly geometry: PlaneGeometry;
   private readonly material: ShaderMaterial;
+  private readonly glow: Mesh;
+  private readonly glowGeometry: PlaneGeometry;
+  private readonly glowMaterial: ShaderMaterial;
   private texture: CanvasTexture | undefined;
   private readonly height: number;
   private readonly maxWidth: number;
@@ -235,7 +248,56 @@ export class GlyphGem implements Disposable {
     // the stack reaches and culls it the moment the front face leaves the view.
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
+
+    // ---- the light it spills ------------------------------------------------
+    //
+    // **The letter was the brightest thing in the room and lit nothing.** It
+    // has a fresnel rim, which is light *on* its own edge, and a silhouette
+    // shadow, which is light it blocks — and between the two, nothing at all
+    // in the air around it. An eye reads a bright object with no spill as a
+    // picture of a bright object, which over a camera feed is exactly the
+    // failure this whole file was written to avoid.
+    //
+    // It is the genie's own trick, which has been proven here already: a cheap
+    // additive surface standing in for a bloom pass a mid-range phone cannot
+    // afford. One quad, drawn before the stack so it sits behind it.
+    this.glowMaterial = new ShaderMaterial({
+      uniforms: {
+        uMap: { value: null },
+        uTint: { value: new Color(options.edge ?? JEWELS[0]!.edge) },
+        uOpacity: { value: 0 },
+        uSpread: { value: GLOW_SPREAD },
+        uAmount: { value: 1 },
+      },
+      vertexShader: GLOW_VERTEX_SHADER,
+      fragmentShader: GLOW_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      blending: AdditiveBlending,
+    });
+    this.glowGeometry = new PlaneGeometry(1, 1);
+    this.glow = new Mesh(this.glowGeometry, this.glowMaterial);
+    this.glow.name = 'glyph-gem-glow';
+    this.glow.frustumCulled = false;
+    this.glow.visible = false;
+
+    // Order matters and sorting will not save us: both surfaces are
+    // transparent and write no depth, so whichever is added first is drawn
+    // first. The glow goes under the stone, never over it.
+    this.object3D.add(this.glow);
     this.object3D.add(this.mesh);
+  }
+
+  /**
+   * How much light the stone throws into the air, 1 being the built-in amount.
+   *
+   * A dial rather than a constant because it is the one part of this effect
+   * that can only be judged in a real room: a bright kitchen swallows it and a
+   * dim bedroom can be washed out by it. 0 removes it completely.
+   */
+  setGlow(amount: number): void {
+    this.glowMaterial.uniforms['uAmount']!.value = Math.max(amount, 0);
   }
 
   get isShowing(): boolean {
@@ -262,9 +324,15 @@ export class GlyphGem implements Disposable {
     this.currentRaster = raster;
     this.texture?.dispose();
     this.texture = new CanvasTexture(buildGemTexture(raster));
-    this.texture.minFilter = LinearFilter;
-    this.texture.magFilter = LinearFilter;
+    // Mipmapped and anisotropic, like every canvas texture here — see
+    // `textureQuality` for why that is not the default three shows you. It
+    // matters most on this one: a distance field is the one kind of texture
+    // that mipmaps *perfectly*, because the average of two distances is a
+    // distance, so the bevel the shader recovers from it survives the whole
+    // chain rather than softening down it.
+    filterForARMovement(this.texture);
     this.material.uniforms['uMap']!.value = this.texture;
+    this.glowMaterial.uniforms['uMap']!.value = this.texture;
 
     // The quad carries the whole canvas, but the glyph fills only part of it.
     // Sizing the quad to the requested height therefore makes the *letter* far
@@ -292,6 +360,9 @@ export class GlyphGem implements Disposable {
     const jewel = JEWELS[((index % JEWELS.length) + JEWELS.length) % JEWELS.length]!;
     (this.material.uniforms['uCore']!.value as Color).setHex(jewel.core);
     (this.material.uniforms['uEdge']!.value as Color).setHex(jewel.edge);
+    // The spill is the stone's own light, so it is the stone's own colour. A
+    // violet letter throwing amber light would read as two objects.
+    (this.glowMaterial.uniforms['uTint']!.value as Color).setHex(jewel.edge);
   }
 
   /**
@@ -477,6 +548,11 @@ export class GlyphGem implements Disposable {
         Math.abs(difference) <= step ? this.target : this.visibility + Math.sign(difference) * step;
       this.material.uniforms['uOpacity']!.value = this.visibility * this.roomLight;
       this.mesh.visible = this.visibility > 0.002;
+      // Faded with the stone, and dimmed by the room for the same reason the
+      // stone is: light thrown into a dim bedroom by an object that is itself
+      // dim is the contradiction an eye catches first.
+      this.glowMaterial.uniforms['uOpacity']!.value = this.visibility * this.roomLight;
+      this.glow.visible = this.mesh.visible;
     }
   }
 
@@ -492,6 +568,12 @@ export class GlyphGem implements Disposable {
     // last.
     const raised = this.lift + this.hovering * HOVER_HEIGHT;
     this.mesh.position.set(this.restX * ratio, this.restY * ratio + raised, 0);
+    // The spill follows the stone exactly, only wider, and sits a few
+    // millimetres behind it so the two never fight for the same pixel while
+    // the child walks round the desk.
+    const spread = grown * GLOW_SPREAD;
+    this.glow.scale.set(spread, spread, 1);
+    this.glow.position.set(this.restX * ratio, this.restY * ratio + raised, -0.004);
     // The shader offsets in the mesh's own space, which the scale above then
     // multiplies. Divided out so the depth stays the metres it claims to be
     // however swollen the stone is.
@@ -502,6 +584,8 @@ export class GlyphGem implements Disposable {
     this.mesh.dispose();
     this.geometry.dispose();
     this.material.dispose();
+    this.glowGeometry.dispose();
+    this.glowMaterial.dispose();
     this.texture?.dispose();
     this.object3D.removeFromParent();
   }
@@ -591,6 +675,79 @@ function distanceField(alpha: Float32Array, size: number): Float32Array {
   }
   return distance;
 }
+
+/**
+ * The light the stone throws into the air around it.
+ *
+ * Two parts added together, because one alone fails in a way the other does
+ * not:
+ *
+ *  - A **shaped halo**, from thirteen taps of the glyph's own coverage. This
+ *    is what ties the light to the letter: an alif glows like an alif, and a
+ *    child who moves the phone sees the glow turn with the stroke.
+ *  - A **broad falloff** from the centre. The halo alone is tight against the
+ *    silhouette and reads as a thicker letter rather than as light; the wash
+ *    is what puts the light in the air between the letter and the desk.
+ *
+ * Taps rather than a mip level. three transpiles these sources to GLSL ES 3.00
+ * and the explicit-level sampling functions are not reliably reachable the
+ * same way across drivers, and a glow that is simply missing on one phone is
+ * worse than one that costs twelve lookups on all of them.
+ */
+const GLOW_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const GLOW_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uTint;
+  uniform float uOpacity;
+  uniform float uSpread;
+  uniform float uAmount;
+
+  varying vec2 vUv;
+
+  void main() {
+    // This quad is uSpread times the stone's, so its own uv has to be mapped
+    // back onto the texture the stone samples. Outside 0..1 the texture clamps
+    // to its border, which the raster leaves empty — so the halo falls to
+    // nothing of its own accord and the quad has no visible edge.
+    vec2 base = (vUv - 0.5) * uSpread + 0.5;
+
+    float acc = texture2D(uMap, base).r * 1.4;
+    float weight = 1.4;
+    for (int ring = 1; ring <= 2; ring++) {
+      float radius = float(ring) * 0.045;
+      float ringWeight = 1.0 / float(ring);
+      for (int step = 0; step < 6; step++) {
+        float angle = (float(step) + float(ring) * 0.5) * 1.0472;
+        vec2 at = base + vec2(cos(angle), sin(angle)) * radius;
+        acc += texture2D(uMap, at).r * ringWeight;
+        weight += ringWeight;
+      }
+    }
+    // Raised to a fractional power so the halo spreads instead of hugging the
+    // stroke: a blur of a hard silhouette is still mostly hard.
+    float halo = pow(acc / weight, 0.6);
+
+    // The wash. Measured in this quad's own space, so it reaches nothing
+    // exactly where the quad ends whatever size the letter is.
+    vec2 fromCentre = (vUv - 0.5) * 2.0;
+    float wash = exp(-dot(fromCentre, fromCentre) * 3.1);
+
+    float light = halo * 0.62 + wash * 0.26;
+    if (light < 0.002) discard;
+
+    // Deliberately kept under the stone's own brightness. This is the air
+    // around a bright thing, not a second bright thing.
+    gl_FragColor = vec4(uTint * light * 0.9, light * uOpacity * uAmount);
+  }
+`;
 
 const GEM_VERTEX_SHADER = /* glsl */ `
   attribute float aLayer;

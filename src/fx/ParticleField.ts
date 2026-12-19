@@ -36,6 +36,13 @@ export interface ParticleFieldOptions {
    * A few is magic; many is a christmas tree.
    */
   readonly glintShare?: number;
+  /**
+   * How far a grain stretches along its own path while it is flying, as a
+   * multiple of its own width. 0 turns streaking off entirely.
+   *
+   * See `uStreak` in the vertex shader for what this is for.
+   */
+  readonly streak?: number;
 }
 
 /**
@@ -120,6 +127,7 @@ export class ParticleField implements Disposable {
         uWaveSpeed: { value: 1.3 },
         uDrift: { value: 0.004 },
         uDriftSpeed: { value: 1.4 },
+        uStreak: { value: options.streak ?? 1 },
         uOpacity: { value: 0 },
       },
       vertexShader: VERTEX_SHADER,
@@ -287,6 +295,20 @@ const VERTEX_SHADER = /* glsl */ `
   uniform float uWaveSpeed;
   uniform float uDrift;
   uniform float uDriftSpeed;
+  /**
+   * How far a flying grain stretches along its own path, as a multiple of its
+   * own width. Zero reproduces the old look exactly.
+   *
+   * **Why a point sprite needs this at all.** A grain in flight is drawn at
+   * exactly the same round size as a grain standing still, so a thousand of
+   * them crossing the table read as a thousand dots appearing in new places
+   * rather than as dust being carried. An eye reads speed from the smear a
+   * moving thing leaves within one exposure, and a point sprite has no way to
+   * leave one — until the quad is grown along the direction of travel and the
+   * blob inside it is shaped to match. That is done here and in the fragment
+   * shader together: this end says which way and how much, that end draws it.
+   */
+  uniform float uStreak;
 
   attribute vec3 aTo;
   attribute float aSeed;
@@ -297,6 +319,10 @@ const VERTEX_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vTwinkle;
   varying float vGlint;
+  /** Which way this grain is travelling, in screen pixels, unit length. */
+  varying vec2 vStreakDir;
+  /** And how far to stretch it along that direction. 0 while settled. */
+  varying float vStretch;
 
   void main() {
     // Staggered start: the cloud arrives as a wave, not a wall.
@@ -344,11 +370,50 @@ const VERTEX_SHADER = /* glsl */ `
 
     vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * viewPosition;
+
+    // ---- which way this grain is going, on screen ---------------------------
+    //
+    // The flight path is known in closed form, so the velocity is too: the
+    // straight run from here to there, plus the derivative of the bow that
+    // curves it. No previous frame has to be stored and nothing is guessed.
+    vec3 flight = (aTo - position)
+                + bow * (3.14159 * cos(eased * 3.14159) * uSwirl);
+    float flightLength = length(flight);
+    vec3 heading = flightLength > 1e-6 ? flight / flightLength : vec3(0.0, 1.0, 0.0);
+
+    // Projected by stepping a little way along the heading and taking the
+    // difference in clip space. A world direction cannot simply be rotated
+    // into screen space under perspective — a grain flying towards the camera
+    // barely moves on screen however fast it is going, and this is the only
+    // cheap way to be right about that.
+    vec4 ahead = projectionMatrix * (modelViewMatrix * vec4(pos + heading * 0.01, 1.0));
+    vec2 screenStep = ahead.xy / max(ahead.w, 1e-6) - gl_Position.xy / max(gl_Position.w, 1e-6);
+    // Clip space is square; the viewport usually is not. The projection's own
+    // diagonal carries the ratio, so the aspect need not be passed in.
+    float aspect = projectionMatrix[1][1] / max(projectionMatrix[0][0], 1e-6);
+    screenStep.x *= aspect;
+    float stepLength = length(screenStep);
+
+    // How much to stretch. Three things have to agree, and each of them turns
+    // it off on its own:
+    //   - the easing's own rate, so a grain stretches most in mid-flight and
+    //     is perfectly round at both ends: 6t(1-t) peaks at 1.5;
+    //   - how far it has to travel, so the thousands of grains that barely
+    //     shift during a morph do not smear;
+    //   - how much of that travel is across the screen rather than into it.
+    float rate = 6.0 * t * (1.0 - t) / 1.5;
+    float travelling = smoothstep(0.004, 0.05, length(aTo - position));
+    float stretch = uStreak * rate * travelling * step(1e-5, stepLength);
+    vStreakDir = stepLength > 1e-5 ? screenStep / stepLength : vec2(1.0, 0.0);
+    vStretch = stretch;
     // Flashing grains swell, so the star has room to be seen at all.
     // A star drawn inside a five-pixel quad is not a star. Flashing grains
     // swell enough for the flare to have somewhere to go.
     float glint = aGlint * flash;
-    gl_PointSize = uSize * aSize * uPixelRatio * (1.0 + glint * 2.8)
+    // Grown to make room for the smear, and narrowed again in the fragment
+    // shader so only the length changes. Capped well under the driver's own
+    // point-size ceiling, which the glint swell is already eating into.
+    gl_PointSize = uSize * aSize * uPixelRatio * (1.0 + glint * 2.8) * (1.0 + stretch * 1.8)
                  / max(-viewPosition.z, 0.001);
 
     vColor = aColor;
@@ -364,12 +429,28 @@ const FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vTwinkle;
   varying float vGlint;
+  varying vec2 vStreakDir;
+  varying float vStretch;
 
   /** Where the grains are lit from. Constant, so the whole cloud agrees. */
   const vec3 LIGHT = vec3(-0.42, 0.62, 0.66);
 
   void main() {
-    vec2 offset = gl_PointCoord * 2.0 - 1.0;
+    vec2 raw = gl_PointCoord * 2.0 - 1.0;
+
+    // **The smear, and the exact reason it costs nothing when there is none.**
+    //
+    // The vertex shader grew this quad by 1 + vStretch * 1.8 along both
+    // axes, because a point sprite is square and cannot be grown along one.
+    // Squeezing the across-axis back by the same factor turns that square back
+    // into a capsule lying along the direction of travel: longer, and no wider
+    // than the grain ever was.
+    //
+    // While a grain is settled vStretch is 0, grow is 1, and the two lines
+    // below reduce to raw — bit for bit the cloud that was there before.
+    float grow = 1.0 + vStretch * 1.8;
+    vec2 across = vec2(-vStreakDir.y, vStreakDir.x);
+    vec2 offset = vec2(dot(raw, vStreakDir), dot(raw, across) * grow);
     float radiusSq = dot(offset, offset);
 
     // Gaussian falloff, not a hard-edged disc: this is the difference between

@@ -41,6 +41,14 @@ export interface Tuning {
   spread: number;
   /** How much can be seen through the drawn stone: 0 solid, 1 barely there. */
   gemGlass: number;
+  /**
+   * How much light the stone throws into the air, 1 being the built-in amount.
+   *
+   * A slider rather than a constant because it is the one part of that effect
+   * nobody can settle from a desk chair: a bright kitchen swallows it and a dim
+   * bedroom can be washed out by it. 0 removes it.
+   */
+  gemGlow: number;
   /** The party's dance floor, independent of everything else. */
   stage: number;
   /** The genie at the party, which is a different creature from the desk one. */
@@ -57,6 +65,7 @@ const DEFAULTS: Tuning = {
   guideHeight: 1,
   spread: 1,
   gemGlass: 0.25,
+  gemGlow: 1,
   stage: 1,
   partyGuide: 1,
 };
@@ -76,6 +85,7 @@ const CONTROLS: readonly Control[] = [
   { key: 'nebula', label: 'اتساع السديم', min: 0.3, max: 2.5 },
   { key: 'letters', label: 'حجم الحروف', min: 0.3, max: 3 },
   { key: 'gemGlass', label: 'شفافية الحجر', min: 0, max: 1 },
+  { key: 'gemGlow', label: 'توهّج الحرف', min: 0, max: 2 },
   { key: 'stage', label: 'حجم المسرح', min: 0.3, max: 3 },
   { key: 'partyGuide', label: 'حجم المساعد في الحفلة', min: 0.3, max: 3 },
   { key: 'particles', label: 'حجم الجزيئات', min: 0.3, max: 4 },

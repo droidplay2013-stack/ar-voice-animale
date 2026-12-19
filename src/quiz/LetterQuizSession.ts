@@ -294,6 +294,17 @@ export class LetterQuizSession implements Disposable {
     this.dust.setPixelRatio(ratio);
   }
 
+  /**
+   * How much light the letter throws into the air, 1 being the built-in amount.
+   *
+   * The only tuning dial this mode has, and the only one it needs: every size
+   * in the quiz is fixed by design, but how much glow a room can take is a
+   * property of the room. See `GlyphGem.setGlow`.
+   */
+  setGemGlow(amount: number): void {
+    this.gem.setGlow(amount);
+  }
+
   setRoomLight(intensity: number): void {
     // Everything the child can see, not only the genie. The stone is the
     // brightest thing on the screen and was the one object ignoring the room

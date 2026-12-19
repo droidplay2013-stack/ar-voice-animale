@@ -1,12 +1,12 @@
 import {
   CanvasTexture,
-  LinearFilter,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   type Group,
   type Vector3,
 } from 'three';
+import { filterForARMovement } from './textureQuality';
 import { Group as ThreeGroup } from 'three';
 import type { Disposable } from '@/core/Disposable';
 import type { GlyphRaster } from './ShapeSampler';
@@ -87,8 +87,7 @@ export class GlyphShadow implements Disposable {
 
     this.texture?.dispose();
     this.texture = new CanvasTexture(raster.canvas);
-    this.texture.minFilter = LinearFilter;
-    this.texture.magFilter = LinearFilter;
+    filterForARMovement(this.texture);
     this.material.alphaMap = this.texture;
     this.material.needsUpdate = true;
 

@@ -246,6 +246,7 @@ export class Game implements Disposable {
     guideHeight: 1,
     spread: 1,
     gemGlass: 0.25,
+    gemGlow: 1,
     stage: 1,
     partyGuide: 1,
   };
@@ -934,6 +935,11 @@ export class Game implements Disposable {
     // distance, so this slider is how that size is matched to a real desk.
     this.studio?.object3D.scale.setScalar(this.tuning.scene);
     this.studio?.setTuning(this.tuning);
+    // The quiz has no tuning surface of its own — it never needed one, every
+    // size in it is fixed. This one dial reaches it because the letter the
+    // glow is on is the thing the quiz is *about*, and a dial that cannot be
+    // judged where the effect is mostly seen is not a dial.
+    this.english?.setGemGlow(this.tuning.gemGlow);
     // The party has its own two dials, and no share of the studio's: a dance
     // floor on a carpet and a genie on a desk are not one composition.
     this.party?.setScale(this.tuning.stage, this.tuning.partyGuide);

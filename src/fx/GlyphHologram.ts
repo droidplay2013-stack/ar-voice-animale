@@ -3,13 +3,13 @@ import {
   CanvasTexture,
   Color,
   Group,
-  LinearFilter,
   Mesh,
   PlaneGeometry,
   ShaderMaterial,
   Vector3,
   type Camera,
 } from 'three';
+import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
 import { distanceField, rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
 
@@ -221,8 +221,7 @@ export class GlyphHologram implements Disposable {
     this.colour = new CanvasTexture(raster.canvas);
     this.depth = new CanvasTexture(depthCanvas);
     for (const texture of [this.colour, this.depth]) {
-      texture.minFilter = LinearFilter;
-      texture.magFilter = LinearFilter;
+      filterForARMovement(texture);
     }
     this.material.uniforms['uColour']!.value = this.colour;
     this.material.uniforms['uDepth']!.value = this.depth;

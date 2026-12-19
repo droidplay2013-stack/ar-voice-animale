@@ -337,6 +337,87 @@ a star drawn inside a five-pixel quad is not a star.
   overlapping grains: turned up too far, the core clips to white and the colour
   survives only at the edges.
 
+**Speed** is the fifth, and it was missing until it was not. A grain in flight
+was drawn at exactly the same round size as a grain standing still, so a
+thousand of them crossing a table read as a thousand dots appearing in new
+places rather than as dust being carried. An eye reads speed from the smear a
+moving thing leaves inside one exposure, and a point sprite has no way to leave
+one.
+
+So the vertex shader grows the quad along the direction of travel and the
+fragment shader squeezes it back across that direction, which turns a square
+into a capsule lying along the path — longer, and no wider than the grain ever
+was. Three things each turn it off on their own:
+
+- The easing's own rate, `6t(1-t)`, so a grain stretches most in mid-flight and
+  is perfectly round at both ends.
+- How far it has to travel, so the thousands of grains that barely shift during
+  a morph do not smear.
+- How much of that travel is *across* the screen rather than into it. The
+  direction is found by stepping a centimetre along the heading and taking the
+  difference in clip space, because a world direction cannot be rotated into
+  screen space under perspective: a grain flying at the camera barely moves on
+  screen however fast it is going.
+
+The heading itself is exact rather than remembered. The flight path is known in
+closed form — `mix(from, to, eased)` plus a bowed arc — so its derivative is
+too, and no previous frame has to be stored.
+
+While a grain is settled `vStretch` is 0 and the whole thing reduces, line for
+line, to the cloud that was there before. `uStreak: 0` removes it entirely.
+
+## Light in the air around the letter
+
+The stone had a fresnel rim, which is light *on* its own edge, and a silhouette
+shadow, which is light it blocks — and between the two, nothing at all in the
+air around it. An eye reads a bright object with no spill as a *picture* of a
+bright object, which over a camera feed is the one failure the whole stone was
+built to avoid.
+
+It is the genie's own trick, which had been proved in this project already: a
+cheap additive surface standing in for a bloom pass a mid-range phone cannot
+afford. One quad behind the stack, 2.2× the glyph, adding two things that each
+fail alone:
+
+- A **shaped halo**, from thirteen taps of the glyph's own coverage. This ties
+  the light to the letter: an alif glows like an alif.
+- A **broad wash** from the centre. The halo alone hugs the silhouette and
+  reads as a thicker letter; the wash is what puts light *between* the letter
+  and the desk.
+
+Taps rather than a mip level, because three transpiles these sources to GLSL ES
+3.00 and explicit-level sampling is not reliably reachable the same way across
+drivers — and a glow that is simply missing on one phone is worse than one that
+costs twelve lookups on all of them.
+
+Drawn before the stack, and no sorting would do that for it: both surfaces are
+transparent and write no depth, so draw order is document order. Over the stone
+it would wash the letter out rather than light the air around it. It takes the
+stone's own edge colour, fades with it, and dims with the room. **توهّج الحرف**
+in the sizing panel turns it from nothing to twice the built-in amount, because
+how much glow a room can take is a property of the room.
+
+## Why the letters stopped fizzing
+
+Every canvas texture in this project was set up the same way — `minFilter =
+LinearFilter`, which turns mipmapping off — because that is what the three
+examples show and nothing ever said it was wrong.
+
+It is wrong *here* specifically. The camera in this game is a phone in a child's
+hand, so a glyph rasterised at 256 texels is magnified when a child leans
+towards the table and minified the moment they lean back, and minifying with
+plain bilinear samples four texels out of hundreds. The edge of a letter crawled
+and sparkled with every small movement. It is the most AR-specific rendering
+fault in the project, because on a desktop — where the camera does not move — it
+never appears at all.
+
+`filterForARMovement` in `textureQuality.ts` is now the only place that decides,
+and `textureQuality.test.ts` scans `src/fx` to keep it the only one: mipmaps and
+anisotropy together, never one without the other, since mipmaps alone trade the
+crawl for a smear at a glancing angle and on a desk that is most angles. The
+distance field is the happiest of them — the average of two distances is a
+distance, so the bevel survives the whole chain intact.
+
 ## A trap worth knowing about
 
 GLSL has **no shadowing**: declaring the same name twice in one scope fails the

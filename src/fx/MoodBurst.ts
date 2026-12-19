@@ -3,12 +3,12 @@ import {
   CanvasTexture,
   Color,
   Group,
-  LinearFilter,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   type Texture,
 } from 'three';
+import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
 import { rasteriseGlyph } from './ShapeSampler';
 
@@ -195,8 +195,7 @@ export class MoodBurst implements Disposable {
     if (!raster) return undefined;
 
     const texture = new CanvasTexture(raster.canvas);
-    texture.minFilter = LinearFilter;
-    texture.magFilter = LinearFilter;
+    filterForARMovement(texture);
     this.textures.set(symbol, texture);
     return texture;
   }

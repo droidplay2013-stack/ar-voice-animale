@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ParticleField, particleProgress, smoothstep } from './ParticleField';
 
@@ -156,5 +159,57 @@ describe('ParticleField', () => {
     expect(field.isMorphing).toBe(false);
     expect(field.object3D.geometry.getAttribute('position').getX(0)).toBe(3);
     field.dispose();
+  });
+});
+
+/**
+ * The smear a flying grain leaves, and the two ways it can be got wrong.
+ *
+ * Nothing here renders: jsdom has no GL, and a test that builds the material
+ * and reads a pixel is not available at any price. What *is* available is the
+ * shader's own text, and the two mistakes worth guarding are both visible in
+ * it and invisible on screen:
+ *
+ *  - **Stretching the wrong axis.** Multiply the along-path coordinate instead
+ *    of the across-path one and every grain gets *fatter* while it flies. That
+ *    does not look like a bug; it looks like someone turned the dust up.
+ *  - **The two ends disagreeing.** The vertex shader grows the quad and the
+ *    fragment shader squeezes it back. They share one number. Change it in one
+ *    place and the dust is permanently too thin or too thick — again, not a
+ *    crash, just a cloud that is subtly wrong and stays that way.
+ */
+const SOURCE = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'ParticleField.ts'),
+  'utf8',
+);
+
+describe('the streak a flying grain leaves', () => {
+  it('is on by default, and can be turned off completely', () => {
+    const streaking = new ParticleField({ count: 8 });
+    const plain = new ParticleField({ count: 8, streak: 0 });
+
+    const uniform = (field: ParticleField): number =>
+      (field.object3D.material as unknown as { uniforms: Record<string, { value: number }> })
+        .uniforms['uStreak']!.value;
+
+    expect(uniform(streaking)).toBeGreaterThan(0);
+    // Zero is not «a bit less»: at zero the fragment shader's `grow` is exactly
+    // 1 and the maths reduces to what was there before streaking existed.
+    expect(uniform(plain)).toBe(0);
+    streaking.dispose();
+    plain.dispose();
+  });
+
+  it('stretches along the path and squeezes across it, not the other way round', () => {
+    expect(SOURCE).toContain('vec2(dot(raw, vStreakDir), dot(raw, across) * grow)');
+  });
+
+  it('grows the quad by exactly what the fragment shader divides back out', () => {
+    const grown = /gl_PointSize = [^;]*\* \(1\.0 \+ stretch \* ([\d.]+)\)/.exec(SOURCE)?.[1];
+    const squeezed = /float grow = 1\.0 \+ vStretch \* ([\d.]+);/.exec(SOURCE)?.[1];
+
+    expect(grown).toBeDefined();
+    expect(squeezed).toBeDefined();
+    expect(grown).toBe(squeezed);
   });
 });

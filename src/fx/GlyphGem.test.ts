@@ -56,11 +56,27 @@ describe('GlyphShadow', () => {
   });
 });
 
+/**
+ * The stone itself, found by name.
+ *
+ * **Not `children[0]`, which is what every one of these tests used to say.**
+ * The group gained the glow quad in front of the stack and ten tests started
+ * reading uniforms off a mesh that has none — the same mistake `GuideCharacter`
+ * records having made once already, which is why both meshes here are named.
+ */
+function stone(gem: GlyphGem): Mesh {
+  return gem.object3D.getObjectByName('glyph-gem') as Mesh;
+}
+
+/** And the light it throws, likewise. */
+function spill(gem: GlyphGem): Mesh {
+  return gem.object3D.getObjectByName('glyph-gem-glow') as Mesh;
+}
+
 describe('GlyphGem stones', () => {
   /** Reads the shader uniforms the way the GPU would, through the mesh. */
   function uniforms(gem: GlyphGem): Record<string, { value: unknown }> {
-    const mesh = gem.object3D.children[0] as Mesh;
-    return (mesh.material as ShaderMaterial).uniforms;
+    return (stone(gem).material as ShaderMaterial).uniforms;
   }
 
   it('cuts a different stone for each shape in turn', () => {
@@ -105,10 +121,74 @@ describe('GlyphGem stones', () => {
   });
 });
 
+/**
+ * The light the stone throws, and the three ways it stops being light.
+ *
+ * None of this can be seen in a test — there is no GL here — so what is
+ * checked is everything *around* the shader that decides whether the effect is
+ * light in the air or a second bright object: where it is drawn, what colour
+ * it is, and whether it can be turned off.
+ */
+describe('the light the stone throws', () => {
+  const glowUniforms = (gem: GlyphGem): Record<string, { value: unknown }> =>
+    (spill(gem).material as ShaderMaterial).uniforms;
+
+  it('is drawn behind the stone, which no sorting would do for it', () => {
+    // Both surfaces are transparent and write no depth, so draw order is
+    // document order and nothing else. Over the stone this would wash the
+    // letter out instead of lighting the air around it.
+    const gem = new GlyphGem();
+
+    const order = gem.object3D.children.map((child) => child.name);
+    expect(order.indexOf('glyph-gem-glow')).toBeLessThan(order.indexOf('glyph-gem'));
+    gem.dispose();
+  });
+
+  it('is the stone\'s own colour, whichever stone is cut', () => {
+    // A violet letter throwing amber light reads as two objects standing in
+    // the same place.
+    const gem = new GlyphGem();
+
+    for (let i = 0; i < JEWELS.length; i++) {
+      gem.setJewel(i);
+      const tint = (glowUniforms(gem)['uTint']!.value as Color).getHex();
+      expect(tint).toBe(JEWELS[((i % JEWELS.length) + JEWELS.length) % JEWELS.length]!.edge);
+    }
+    gem.dispose();
+  });
+
+  it('can be turned off completely, for a room it would wash out', () => {
+    const gem = new GlyphGem();
+
+    gem.setGlow(0);
+    expect(glowUniforms(gem)['uAmount']!.value).toBe(0);
+    // And never driven negative, which additive blending would turn into a
+    // hole in the camera feed rather than nothing at all.
+    gem.setGlow(-3);
+    expect(glowUniforms(gem)['uAmount']!.value).toBe(0);
+    gem.dispose();
+  });
+
+  it('goes dark with the stone rather than hanging in the air after it', () => {
+    const gem = new GlyphGem();
+
+    gem.show(0.1);
+    gem.update(0.2);
+    expect(glowUniforms(gem)['uOpacity']!.value).toBeGreaterThan(0);
+    expect(spill(gem).visible).toBe(true);
+
+    gem.hide(0.1);
+    gem.update(0.2);
+    expect(glowUniforms(gem)['uOpacity']!.value).toBe(0);
+    expect(spill(gem).visible).toBe(false);
+    gem.dispose();
+  });
+});
+
 describe('the stone reacting to the child', () => {
   /** The mesh carries the size and the hop; the group stays where it was put. */
   function mesh(gem: GlyphGem): Mesh {
-    return gem.object3D.children[0] as Mesh;
+    return stone(gem);
   }
 
   it('swells with the cheer and settles back down', () => {
@@ -215,7 +295,7 @@ describe('what the shadow is told', () => {
 describe('the stone has a side', () => {
   it('is a stack, not a single plane', () => {
     const gem = new GlyphGem();
-    const mesh = gem.object3D.children[0] as InstancedMesh;
+    const mesh = stone(gem) as InstancedMesh;
 
     // The bevel recovers a *lit* edge from a flat picture, which is most of
     // what says "carved" — but not depth. Moving the phone left the old stone
@@ -229,7 +309,7 @@ describe('the stone has a side', () => {
 
   it('draws back to front, with the face last', () => {
     const gem = new GlyphGem();
-    const mesh = gem.object3D.children[0] as InstancedMesh;
+    const mesh = stone(gem) as InstancedMesh;
     const layer = mesh.geometry.getAttribute('aLayer');
 
     // The stone is transparent and writes no depth — it has to be, for the
@@ -243,7 +323,7 @@ describe('the stone has a side', () => {
 
   it('keeps the depth in metres as the stone swells', () => {
     const gem = new GlyphGem({ height: 0.2 });
-    const material = (gem.object3D.children[0] as InstancedMesh)
+    const material = (stone(gem) as InstancedMesh)
       .material as ShaderMaterial;
 
     gem.setExcitement(0);
@@ -270,7 +350,7 @@ describe('the turn a snap asks for', () => {
     let turned = 0;
     for (let i = 0; i < 60; i++) {
       gem.update(1 / 60);
-      turned = Math.max(turned, Math.abs(gem.object3D.children[0]?.rotation.y ?? 0));
+      turned = Math.max(turned, Math.abs(stone(gem).rotation.y));
     }
 
     // Most of a full turn seen along the way…
@@ -286,7 +366,7 @@ describe('the turn a snap asks for', () => {
     // …and ends square to the room. A letter left at an angle is a letter the
     // child now has to read around for the rest of the round.
     expect(gem.spinProgress).toBe(0);
-    expect(gem.object3D.children[0]?.rotation.y ?? 0).toBe(0);
+    expect(stone(gem).rotation.y).toBe(0);
     gem.dispose();
   });
 
@@ -308,7 +388,7 @@ describe('the turn a snap asks for', () => {
 
 
 describe('the lean a breath asks for', () => {
-  const tilt = (gem: GlyphGem): number => gem.object3D.children[0]?.rotation.z ?? 0;
+  const tilt = (gem: GlyphGem): number => stone(gem).rotation.z;
 
   it('tips over while the breath lasts and rights itself after', () => {
     const gem = new GlyphGem();

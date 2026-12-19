@@ -3,13 +3,13 @@ import {
   CanvasTexture,
   Color,
   Group,
-  LinearFilter,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   type Camera,
   type Texture,
 } from 'three';
+import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
 import { rasteriseGlyph } from './ShapeSampler';
 
@@ -198,8 +198,7 @@ export class NoteSwarm implements Disposable {
     if (!raster) return undefined;
 
     const texture = new CanvasTexture(raster.canvas);
-    texture.minFilter = LinearFilter;
-    texture.magFilter = LinearFilter;
+    filterForARMovement(texture);
     this.textures.set(glyph, texture);
     return texture;
   }

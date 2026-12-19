@@ -375,12 +375,14 @@ export class DrawingSession implements Disposable {
     guideHeight?: number;
     spread?: number;
     gemGlass?: number;
+    gemGlow?: number;
   }): void {
     if (tuning.guide !== undefined) this.guide.setScale(tuning.guide);
     if (tuning.particles !== undefined) this.dust.setGrainScale(tuning.particles);
     if (tuning.letters !== undefined) this.dust.setLetterScale(tuning.letters);
     if (tuning.nebula !== undefined) this.dust.setNebulaScale(tuning.nebula);
     if (tuning.gemGlass !== undefined) this.gem.setTransparency(tuning.gemGlass);
+    if (tuning.gemGlow !== undefined) this.gem.setGlow(tuning.gemGlow);
 
     // Height and spread change where things are, not how big they are, so the
     // layout has to be redone rather than scaled.
