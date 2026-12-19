@@ -105,6 +105,33 @@ function everySpokenLine(): string[] {
 const AWAITING_THE_RECORDER: readonly string[] = [];
 
 describe('the recorded voice', () => {
+  it('ships a real file for every line in the manifest', async () => {
+    // **The manifest is a promise about the disk, and nothing checked it.**
+    // Every other test here reads the manifest and stops there, so a clip that
+    // was renamed, pruned or never shaped would pass all of them and 404 on the
+    // phone — where a failed fetch falls through to speech synthesis, which on
+    // most Android handsets means silence. That is the exact shape of «المساعد
+    // صامت», and it would have been invisible here.
+    //
+    // It matters more now that re-shaping the bank renames every file:
+    // `npm run bake:voice -- --prune` deleted 192 clips the last time the
+    // voice's pace changed, and a manifest written before the sweep would have
+    // pointed at all of them.
+    const { access } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+
+    const missing: string[] = [];
+    for (const [line, file] of Object.entries(VOICE_CLIPS)) {
+      try {
+        await access(join(process.cwd(), 'public', 'voice', file));
+      } catch {
+        missing.push(`${file} — «${line}»`);
+      }
+    }
+
+    expect(missing, 'run: npm run bake:voice').toEqual([]);
+  });
+
   it('covers every line the genie can say without a network', () => {
     // Exactly the rule the player uses: a line is covered if the bank holds it
     // under the vowelled text it is recorded from *now*, or under the plain text

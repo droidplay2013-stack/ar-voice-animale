@@ -78,7 +78,21 @@ export class ClaudeGuideBrain implements GuideBrain {
   }
 
   greet(): Promise<GuideTurn> {
-    return this.ask({ kind: 'greet' }, () => this.options.fallback.greet());
+    // **Never over the network.**
+    //
+    // The greeting is the one line with no earlier turn to hide a delay
+    // behind — the game preloads it for exactly that reason — and it used to
+    // wait on a proxy call that, with no key configured, can only ever fail.
+    // Up to four seconds of a genie standing in the room saying nothing, while
+    // `pending` refuses the taps of a child who has given up waiting for him.
+    // Reported as «في ارسم لي المساعد لا يعرف عن نفسه».
+    //
+    // Nothing is lost by scripting it. The model's part in this mode is
+    // choosing what to say *about a drawing* and what to offer next; a
+    // greeting has no drawing to be about, and the proxy would be picking from
+    // the same closed list of lines that the fallback picks from. Every later
+    // turn still goes through `ask`.
+    return this.options.fallback.greet().then((turn) => this.remember(turn, undefined));
   }
 
   respondTo(choice: Drawable): Promise<GuideTurn> {

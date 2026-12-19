@@ -74,9 +74,13 @@ export const GUIDE_LINES: GuideLineBank = Object.freeze({
    *
    * Still an array, because `ScriptedGuideBrain` picks from it and a mode that
    * grows a second greeting should not need a new code path to say it.
+   *
+   * **And a question, not an announcement.** It ends by asking, so the child's
+   * turn is obvious without anything on screen having to say so — the shortest
+   * way to make a mode feel like a conversation rather than a menu.
    */
   greetings: [
-    'مرحباً! أنا فوفو… قل لي ماذا أرسم!',
+    'أنا فوفو! ماذا أرسم لك؟',
   ],
 
   // Empty until a harvest fills it. The genie is complete without it; every

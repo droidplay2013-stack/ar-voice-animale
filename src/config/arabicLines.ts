@@ -21,10 +21,17 @@ export const ARABIC_LINES = {
    * Two clauses and no more: a name, and the game. Everything else about the
    * mode is already on screen, and `ask` follows this immediately.
    *
+   * **Shorter again, and said rather than announced.** «مرحباً! أنا فوفو…
+   * احزر الحرف معي!» took 4.7 seconds to say — the greeting, the ellipsis and
+   * an imperative, read in the deliberate register that heavy vowelling puts a
+   * speech engine into. A child met a herald. «هيا نحزر» is the same
+   * information in half the time and invites rather than instructs: he is
+   * going to play too. Asked for as «اجعل التعريف جيد وعفوي مناسب للاطفال».
+   *
    * Read by the dog's introduction too, through `INTRO_LINES.greeting`, where
    * the child also begins by guessing a letter.
    */
-  welcome: 'مرحباً! أنا فوفو… احزر الحرف معي!',
+  welcome: 'أنا فوفو! هيا نحزر الحروف.',
   ask: 'ما هذا الحرف؟',
   /** `{name}` is the letter's name, not its shape: جيم, not ج. */
   correct: 'أحسنت! هذا حرف {name} 🎉',

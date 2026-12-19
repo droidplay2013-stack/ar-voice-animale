@@ -44,6 +44,36 @@ function makeBrain(fetchImpl: typeof fetch, timeoutMs = 50) {
 }
 
 describe('ClaudeGuideBrain', () => {
+  it('greets from the script, without ever asking the proxy', async () => {
+    // The greeting is the one line with no earlier turn to hide a delay behind,
+    // and with no key configured the call can only ever fail — so it used to
+    // buy four seconds of a silent genie, with `pending` refusing the taps of a
+    // child who had stopped waiting for him. «في ارسم لي المساعد لا يعرف عن
+    // نفسه».
+    const asked = vi.fn(() => Promise.resolve(jsonResponse({ line: 'x', expression: 'happy' })));
+    const { brain, fallback } = makeBrain(asked as unknown as typeof fetch);
+
+    const turn = await brain.greet();
+
+    expect(asked).not.toHaveBeenCalled();
+    expect(fallback.calls).toBe(1);
+    expect(turn.line).toBe('مرحباً من النص المكتوب');
+  });
+
+  it('still asks the proxy about a drawing', async () => {
+    // Only the greeting is scripted. The model's part in this mode is what to
+    // say about what the child chose, and that is untouched.
+    const asked = vi.fn(() =>
+      Promise.resolve(jsonResponse({ line: 'يا له من اختيار!', expression: 'excited' })),
+    );
+    const { brain } = makeBrain(asked as unknown as typeof fetch);
+
+    const turn = await brain.respondTo(ALIF);
+
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(turn.line).toBe('يا له من اختيار!');
+  });
+
   it('uses what the proxy returns when it is usable', async () => {
     const { brain, fallback } = makeBrain(
       vi.fn(() =>
@@ -53,7 +83,7 @@ describe('ClaudeGuideBrain', () => {
       ) as unknown as typeof fetch,
     );
 
-    const turn = await brain.greet();
+    const turn = await brain.respondTo(ALIF);
 
     expect(turn.line).toBe('أهلاً بك!');
     expect(turn.offer?.map((d) => d.id)).toEqual(['baa', 'star']);
@@ -78,10 +108,10 @@ describe('ClaudeGuideBrain', () => {
       vi.fn(() => Promise.reject(new Error('offline'))) as unknown as typeof fetch,
     );
 
-    const turn = await brain.greet();
+    const turn = await brain.respondTo(ALIF);
 
     // A child in front of a silent genie is the one outcome that is not allowed.
-    expect(turn.line).toBe('مرحباً من النص المكتوب');
+    expect(turn.line).toBe('حاضر');
     expect(fallback.calls).toBe(1);
   });
 
@@ -90,7 +120,7 @@ describe('ClaudeGuideBrain', () => {
       vi.fn(() => Promise.resolve(jsonResponse({ error: 'no key' }, 503))) as unknown as typeof fetch,
     );
 
-    await brain.greet();
+    await brain.respondTo(ALIF);
 
     expect(fallback.calls).toBe(1);
   });
@@ -121,9 +151,9 @@ describe('ClaudeGuideBrain', () => {
       10,
     );
 
-    const turn = await brain.greet();
+    const turn = await brain.respondTo(ALIF);
 
-    expect(turn.line).toBe('مرحباً من النص المكتوب');
+    expect(turn.line).toBe('حاضر');
     expect(fallback.calls).toBe(1);
   });
 
@@ -131,7 +161,7 @@ describe('ClaudeGuideBrain', () => {
     const fetchImpl = vi.fn(() => Promise.reject(new Error('offline')));
     const { brain } = makeBrain(fetchImpl as unknown as typeof fetch);
 
-    await brain.greet();
+    await brain.respondTo(ALIF);
     await brain.respondTo(ALIF);
     expect(brain.isReachable).toBe(false);
 
@@ -153,7 +183,7 @@ describe('ClaudeGuideBrain', () => {
     });
     const { brain } = makeBrain(fetchImpl as unknown as typeof fetch);
 
-    await brain.greet();
+    await brain.respondTo(ALIF);
     const turn = await brain.respondTo(ALIF);
 
     // One bad request on a phone is normal; it must not cost the session.
@@ -171,7 +201,7 @@ describe('ClaudeGuideBrain', () => {
     });
     const { brain } = makeBrain(fetchImpl as unknown as typeof fetch);
 
-    await brain.greet();
+    await brain.respondTo(ALIF);
     await brain.respondTo(ALIF);
 
     const [, init] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
@@ -185,6 +215,6 @@ describe('ClaudeGuideBrain', () => {
     expect(sent.choice).toBe('alif');
     // The scripted greeting is in the history: a model handed a conversation
     // with a hole in it starts over, and the genie reads as having forgotten.
-    expect(sent.history.map((entry) => entry.said)).toEqual(['مرحباً من النص المكتوب']);
+    expect(sent.history.map((entry) => entry.said)).toEqual(['حاضر']);
   });
 });

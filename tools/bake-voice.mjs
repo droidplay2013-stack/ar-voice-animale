@@ -68,7 +68,20 @@ const MANIFEST = join(ROOT, 'src', 'config', 'voiceClips.ts');
  * The slowdown matters as much as the pitch: anyone addressing a small child
  * slows down, and the ear reads that as warmth rather than as sluggishness.
  */
-const SHAPE = { pitch: 1.12, speed: 0.94 };
+/**
+ * Pitch is the character; speed is the pace.
+ *
+ * `speed` was 0.94 — a deliberate six per cent slower, on the reasoning that a
+ * child follows a slower voice. Reported from the phone as «يتحدث ببطأ», and
+ * it compounds: the recorded voice is already unhurried, the vowelling slows
+ * it further, and the slowdown landed on top of both. At 1.0 the voice keeps
+ * its own pace, which is the one that was chosen by ear in the first place.
+ *
+ * Changing either renames every shipped clip — see `clipName` — so a change
+ * here re-shapes the whole bank. That costs nothing: the raw audio is kept, so
+ * only ffmpeg runs. Follow it with `--prune` to sweep the old names away.
+ */
+const SHAPE = { pitch: 1.12, speed: 1.0 };
 const SOURCE_RATE = 44100;
 
 const FILTER =

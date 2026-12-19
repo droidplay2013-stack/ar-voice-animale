@@ -74,18 +74,12 @@ const PHRASES: readonly (readonly [string, string])[] = [
   // else. They are in the spoken form only — the screen shows the plain line,
   // as it does for every other entry here.
   //
-  // And «الحرف» after «احزر» is the object of an imperative, so it takes a
-  // fatha. The catch-all at the bottom of this list puts a damma on every
-  // «حرف» it has not been told about, which is right after «هذا» and wrong
-  // here: *iḥziri l-ḥarfa*, not *iḥziri l-ḥarfu*.
-  [
-    'مرحباً! أنا فوفو… احزر الحرف معي!',
-    'مَرْحَبًا! أَنا، فُوفُو، اِحْزِرِ الْحَرْفَ مَعي!',
-  ],
-  [
-    'مرحباً! أنا فوفو… قل لي ماذا أرسم!',
-    'مَرْحَبًا! أَنا، فُوفُو، قُلْ لي ماذا أَرْسُم!',
-  ],
+  // Vowelled only where the ending is in doubt, which is the second half of
+  // why these were slow. A line marked all the way through puts the engine
+  // into the deliberate register it uses for recitation, and a four-year-old
+  // meeting a new character does not want to be recited to.
+  ['أنا فوفو! هيا نحزر الحروف.', 'أَنا، فُوفُو! هَيّا نَحْزِرُ الْحُروف.'],
+  ['أنا فوفو! ماذا أرسم لك؟', 'أَنا، فُوفُو! ماذا أَرْسُمُ لَك؟'],
 
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
   // which is accusative. Said on every wrong answer, so the mistake was the
