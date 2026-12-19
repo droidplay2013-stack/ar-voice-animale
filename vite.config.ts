@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url';
+import { loadEnv } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
@@ -48,11 +49,40 @@ type Handler = (request: unknown, response: unknown) => Promise<void>;
 
 
 /**
+ * Puts the keys from `.env` where the `api/` functions can read them.
+ *
+ * Vite reads `.env` for the *client*, and hands the bundle only what begins
+ * with `VITE_`. Everything else it loads and keeps to itself — so a key sitting
+ * in `.env` was invisible to the dev middleware, and the only way to run the
+ * genie or the game's own ears was to write the key in front of the command
+ * every single time. That is a fine way to try something once and a poor way to
+ * work, and it is why a `.env` file looked broken.
+ *
+ * **These must never reach `define` or any `VITE_` name.** A key inlined into
+ * the bundle is a published key, which is the whole reason the proxies exist.
+ * This copies them into *this process's* environment and nowhere else.
+ *
+ * A variable already in the environment always wins, so a key written in front
+ * of the command still overrides the file — which is how a one-off run with a
+ * different key keeps working.
+ */
+function loadServerKeys(mode: string): void {
+  const SERVER_ONLY = ['ANTHROPIC_API_KEY', 'ELEVENLABS_API_KEY', 'SCRIBE_MODEL'];
+  const env = loadEnv(mode, process.cwd(), '');
+  for (const name of SERVER_ONLY) {
+    const value = env[name];
+    if (value && !process.env[name]) process.env[name] = value;
+  }
+}
+
+/**
  * WebXR requires a secure context (https:// or localhost). Testing on a real
  * phone over the LAN therefore needs HTTPS, enabled by `npm run dev:https`
  * (which runs vite with `--mode https`).
  */
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  loadServerKeys(mode);
+  return {
   plugins: [
     apiProxy('guide', () => import('./api/guide.js') as Promise<{ default: Handler }>),
     apiProxy('listen', () => import('./api/listen.js') as Promise<{ default: Handler }>),
@@ -78,4 +108,5 @@ export default defineConfig(({ mode }) => ({
     include: ['src/**/*.test.ts'],
     restoreMocks: true,
   },
-}));
+  };
+});
