@@ -18,7 +18,7 @@
     "test:watch": "vitest",
     "verify": "npm run typecheck && npm run test && npm run build",
     "bake:lines": "node tools/bake-lines.mjs",
-    "bake:voice": "node --experimental-strip-types tools/bake-voice.mjs"
+    "bake:voice": "node --experimental-transform-types --import ./tools/ts-resolve.mjs tools/bake-voice.mjs"
   },
   "dependencies": {
     "three": "^0.185.1"

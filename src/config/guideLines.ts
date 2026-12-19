@@ -64,10 +64,19 @@ export function templatesFor(
 }
 
 export const GUIDE_LINES: GuideLineBank = Object.freeze({
+  /**
+   * **One greeting, and it is the same shape as the quiz's.**
+   *
+   * There used to be three, picked at random, and two of them never said who
+   * was talking — a child who opened the studio twice met a different stranger
+   * each time. The quiz now opens with a name and a task in one breath, and
+   * this mode was asked to match it: «في ارسم لي أيضاً أريد مقدمة مثلها».
+   *
+   * Still an array, because `ScriptedGuideBrain` picks from it and a mode that
+   * grows a second greeting should not need a new code path to say it.
+   */
   greetings: [
-    'مرحباً! أنا، فوفو، ماذا تريدني أن أرسم لك؟',
-    'أهلاً بك! عندي غبار سحري… اختر شيئاً وسأرسمه!',
-    'مرحباً يا صديقي! ما الذي نرسمه اليوم؟',
+    'مرحباً! أنا فوفو… قل لي ماذا أرسم!',
   ],
 
   // Empty until a harvest fills it. The genie is complete without it; every

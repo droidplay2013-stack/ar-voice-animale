@@ -58,6 +58,7 @@ import { chooseRecognition, createRecognizer } from '@/voice/createRecognizer';
 import type { SpeechRecognizer } from '@/voice/SpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
 import { isLeadIn } from '@/guide/leadIn';
+import { studioNeedsTap } from '@/guide/studioTurn';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
@@ -2008,6 +2009,15 @@ export class Game implements Disposable {
    * comparison a frame, and it makes the whole class of ordering bug a
    * half-second delay rather than a dead mode.
    */
+  /** The studio's turn rule, read from the live recogniser. See `studioTurn`. */
+  private get studioNeedsTap(): boolean {
+    return studioNeedsTap({
+      drewSomething: this.studioDrewSomething,
+      tapped: this.studioAsked,
+      chimes: this.studioEars?.chimes ?? true,
+    });
+  }
+
   private keepStudioListening(): void {
     if (!this.studioEars || !this.studio) return;
     if (this.studio.currentPhase !== 'waiting') return;
@@ -2019,7 +2029,7 @@ export class Game implements Disposable {
     // reaching past the hold in `listenInStudio` would not merely weaken it —
     // it would reopen the ears sixty times a second and make the tap
     // meaningless.
-    if (this.studioDrewSomething && !this.studioAsked) return;
+    if (this.studioNeedsTap) return;
     this.studioEars.start();
   }
 
@@ -2047,7 +2057,7 @@ export class Game implements Disposable {
     // a mode that looks broken. From the second turn the chip sits there
     // saying «اضغط وتكلّم», which is the one clearly visible listening state
     // the research on voice interfaces for children recommends.
-    if (this.studioDrewSomething && !this.studioAsked) {
+    if (this.studioNeedsTap) {
       // **Stopped, not merely left unopened.** The recogniser restarts itself
       // whenever a session ends — that is what `autoRestart` is — so declining
       // to call `start()` holds nothing back: the ears would churn on their own

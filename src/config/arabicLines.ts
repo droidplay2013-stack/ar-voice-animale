@@ -9,7 +9,22 @@
  * the line can simply be the sentence.
  */
 export const ARABIC_LINES = {
-  welcome: 'هيا نتعرّف على الحروف العربية!',
+  /**
+   * **He says his name before he says anything else.**
+   *
+   * It used to be «هيا نتعرّف على الحروف العربية!», which announced a subject
+   * the way a textbook does and left the child looking at a stranger. A
+   * four-year-old needs to know who is talking to them and what is being asked
+   * of them, in that order, and needs it in one breath — asked for as «مقدمة
+   * قصيرة عن نفسه… اجعل المقدمة قصيرة ما أمكن».
+   *
+   * Two clauses and no more: a name, and the game. Everything else about the
+   * mode is already on screen, and `ask` follows this immediately.
+   *
+   * Read by the dog's introduction too, through `INTRO_LINES.greeting`, where
+   * the child also begins by guessing a letter.
+   */
+  welcome: 'مرحباً! أنا فوفو… احزر الحرف معي!',
   ask: 'ما هذا الحرف؟',
   /** `{name}` is the letter's name, not its shape: جيم, not ج. */
   correct: 'أحسنت! هذا حرف {name} 🎉',

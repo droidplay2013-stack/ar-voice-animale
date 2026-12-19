@@ -85,38 +85,24 @@ function everySpokenLine(): string[] {
 /**
  * Lines written but not yet recorded, listed one by one.
  *
- * The project has carried such a list before — fifteen shape lines, held while
- * the recording quota was spent — and the rule is the same: a line may wait
- * here only while someone can say *why*, and the moment it is baked it comes
- * out. A blanket exemption would turn this whole test off.
+ * **Empty, and that is the point.** The project has carried such a list twice —
+ * fifteen shape lines, then the dog lesson's steps and the ten model-chosen
+ * replies — and both times for the same reason: no recording key. The key is
+ * configured now, `npm run bake:voice` reads it from `.env`, and everything
+ * that was waiting has been baked. Every sentence the genie can say has a
+ * recording of its own.
  *
- * These three are the dog lesson's second and third steps and its way out when
- * the microphone is not working (`config/animalLines.ts`). They appear on
- * screen; with `guide.speech` off, as it ships, they are read rather than
- * heard. One command fixes it, once the ElevenLabs key is rotated:
+ * The rule if it ever fills again: a line may wait here only while someone can
+ * say *why*, and the moment it is baked it comes out — the test below enforces
+ * the second half. A blanket exemption would turn this whole file off.
  *
- *     ELEVENLABS_API_KEY=... npm run bake:voice
+ *     npm run bake:voice
  *
- * which records only what is missing and leaves the other 173 clips alone.
- * Do not run it with `--provider edge`: the voice is part of every filename,
- * so that would re-record the entire bank in a different voice.
+ * records only what is missing and leaves the rest alone. Do not run it with
+ * `--provider edge`: the voice is part of every filename, so that would
+ * re-record the entire bank in a different voice.
  */
-const AWAITING_THE_RECORDER: readonly string[] = [
-  ANIMAL_LINES.thenCome,
-  ANIMAL_LINES.thenJump,
-  ANIMAL_LINES.useButtons,
-  // The ten replies the model chooses between. Until these are baked the genie
-  // falls back to its one scripted «لم أسمعك جيداً», which is what it
-  // said before any of this — so the feature is mute, not broken.
-  ...Object.values(REPLY_LINES),
-  // The dog lesson's opening, now that the introduction owns the arrival: the
-  // lesson no longer says the dog is here over the top of the genie doing it.
-  ANIMAL_LINES.playWith,
-  // **Nothing from the introduction is on this list any more.** Every line of
-  // it comes from the letter quiz's bank now, which is recorded, so the genie
-  // speaks from the first second instead of mouthing four silent sentences.
-  // Putting an unrecorded line back in it would be a regression, not an entry.
-];
+const AWAITING_THE_RECORDER: readonly string[] = [];
 
 describe('the recorded voice', () => {
   it('covers every line the genie can say without a network', () => {
@@ -132,7 +118,7 @@ describe('the recorded voice', () => {
     // not follow on their own. Without this the genie silently drops to
     // synthesis for the changed lines, which on most Android phones means it
     // drops to *silence*, and nothing anywhere would say so.
-    expect(missing, `run: node --experimental-strip-types tools/bake-voice.mjs`).toEqual([]);
+    expect(missing, `run: npm run bake:voice`).toEqual([]);
   });
 
   it('speaks every line of the introduction, not one of them on screen only', () => {

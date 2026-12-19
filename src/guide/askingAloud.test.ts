@@ -5,6 +5,7 @@ import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { WebSpeechRecognizer } from '@/voice/WebSpeechRecognizer';
 import { hearDrawableAmong } from './hearDrawable';
 import { isLeadIn } from './leadIn';
+import { studioNeedsTap } from './studioTurn';
 
 /**
  * The studio and the **real** recogniser, driven together through a turn.
@@ -169,7 +170,10 @@ function openStudio(): {
     tapped = false;
   };
   const itIsTheChildsTurn = (): void => {
-    if (drewSomething && !tapped) {
+    // **The game's own rule, called — not restated.** It used to be copied
+    // here, and the copy is what let the hold be lifted on silent ears in
+    // `Game` while this harness went on holding it.
+    if (studioNeedsTap({ drewSomething, tapped, chimes: recognizer.chimes })) {
       // Stopped, not merely left unopened: the recogniser restarts itself
       // whenever a session ends, so not calling `start()` holds nothing back.
       recognizer.stop();

@@ -3,6 +3,7 @@
  * Records every line the genie can say offline, once, at build time.
  *
  *   npm run bake:voice                      # only what is missing
+ *   npm run bake:voice -- --list            # what it would record, buying nothing
  *   npm run bake:voice -- --force           # everything again
  *   npm run bake:voice -- --prune           # delete clips no line uses now
  *   npm run bake:voice -- --provider edge   # the free, keyless fallback
@@ -37,6 +38,9 @@ import { ANIMAL_LINES } from '../src/config/animalLines.ts';
 import { REPLY_LINES } from '../src/config/replyLines.ts';
 import { INTRO_LINES, introPraiseLines, letterNameOf } from '../src/config/introLines.ts';
 import { ANIMALS, introLetterOf, introWordOf } from '../src/config/animals.ts';
+import { loadDotEnv } from './readEnv.mjs';
+
+loadDotEnv();
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** What ships: recorded, then shaped. */
@@ -116,6 +120,16 @@ Unknown provider "${providerName}". Use: ${Object.keys(PROVIDERS).join(', ')}
 
 const force = process.argv.includes('--force');
 const prune = process.argv.includes('--prune');
+/**
+ * Print what would be recorded and stop, buying nothing.
+ *
+ * Here for two readers. A person about to spend quota can see the line count
+ * and the character count first. And `voiceToolchain.test.ts` runs it on every
+ * `npm run verify`, which is the only thing that notices when an ordinary edit
+ * to `src/config` breaks the baker's import chain — it broke once and stayed
+ * broken, because nothing runs this script except someone who wants a clip.
+ */
+const listOnly = process.argv.includes('--list');
 
 /**
  * Every sentence a child can actually hear, with the templates expanded.
@@ -289,10 +303,17 @@ function recordEdge(line, path) {
   });
 }
 
+const lines = everyLine();
+
+if (listOnly) {
+  const total = lines.reduce((sum, line) => sum + line.length, 0);
+  console.log(`${lines.length} lines, ${total} characters`);
+  for (const line of lines) console.log(line);
+  process.exit(0);
+}
+
 mkdirSync(CLIPS, { recursive: true });
 mkdirSync(RAW, { recursive: true });
-
-const lines = everyLine();
 const manifest = {};
 let recorded = 0;
 let shaped = 0;
