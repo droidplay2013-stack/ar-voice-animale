@@ -16,7 +16,6 @@ interface MenuEntry {
   readonly event:
     | 'ui:play-requested'
     | 'ui:studio-requested'
-    | 'ui:preview-requested'
     | 'ui:missions-requested'
     | 'ui:music-requested'
     | 'ui:english-requested'
@@ -24,6 +23,16 @@ interface MenuEntry {
   readonly modifier: string;
 }
 
+/**
+ * What a child can start, and nothing else.
+ *
+ * **«معاينة ثلاثية الأبعاد» used to be a seventh entry and is not one now.** It
+ * was the way into the flat world for a device without AR — but `App` already
+ * goes there by itself: a phone that cannot hold a session gets the preview and
+ * a line saying why, from the same tap. So the button offered a child a choice
+ * between «play» and «play, but worse», and was the only entry on the page that
+ * named a rendering mode rather than a thing to do.
+ */
 export const MENU_ENTRIES: readonly MenuEntry[] = [
   // The magic dust, which is what this mode actually is. The genie itself is
   // the app's mark at the top of the page and would only be repeating itself.
@@ -35,12 +44,11 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
   { label: 'احزر الحرف', emoji: 'أ', event: 'ui:arabic-requested', modifier: 'secondary' },
   { label: 'الإنجليزية', emoji: 'A', event: 'ui:english-requested', modifier: 'secondary' },
   { label: 'العب مع الكلب', emoji: '🐶', event: 'ui:play-requested', modifier: 'secondary' },
-  { label: 'المهمّات', emoji: '⭐', event: 'ui:missions-requested', modifier: 'secondary' },
   { label: 'حفلة الموسيقى', emoji: '🎶', event: 'ui:music-requested', modifier: 'secondary' },
-  // PLAY means AR wherever AR works. This is the way back to the flat 3D
-  // world — the fallback for devices without it, and the only way to see the
-  // animal on a desktop.
-  { label: 'معاينة ثلاثية الأبعاد', emoji: '👀', event: 'ui:preview-requested', modifier: 'ghost' },
+  // Kept on purpose, though it only raises a «قادمة قريباً» notice: asked for
+  // as «دع خانة المهمات كتطوير مسبق للبرنامج». The events it will use are
+  // already declared in `GameEvents` under «missions (phase 10)».
+  { label: 'المهمّات', emoji: '⭐', event: 'ui:missions-requested', modifier: 'soon' },
 ];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
@@ -80,8 +88,7 @@ export class MenuScreen implements Screen {
         el('p', { className: 'menu__subtitle', text: 'تعليم تفاعلي صوتي بالواقع المعزّز' }),
       ]),
       el('nav', { className: 'menu__buttons' }, buttons),
-      this.buildHearing(),
-      this.buildStatus(context),
+      this.buildSettings(context),
       this.buildCredits(),
     ]);
   }
@@ -91,17 +98,54 @@ export class MenuScreen implements Screen {
   }
 
   /**
+   * Everything on this page that is not for the child, behind one word.
+   *
+   * The start page carried a recogniser switch with a paragraph under each of
+   * its two options, and three device rows, above the credits — four blocks of
+   * small grey text a four-year-old cannot read, between them taller than the
+   * six buttons they sat under. On a phone the page scrolled before the child
+   * had touched anything, which is the whole of «واجهة… من غير تعقيد».
+   *
+   * Nothing is removed. A native `<details>` keeps it one tap away, and brings
+   * the keyboard and screen-reader behaviour with it rather than having it
+   * rebuilt out of a button and `aria-expanded`.
+   *
+   * **It opens itself when something is actually wrong.** A section that must
+   * be opened to find out the microphone is blocked is a section nobody opens:
+   * the one moment this page has anything urgent to say is the moment the adult
+   * does not know to look. The summary carries a mark too, so a closed section
+   * still reads as «there is something here» rather than as furniture.
+   */
+  private buildSettings(context: GameContext): HTMLElement {
+    const caps = context.capabilities;
+    const deaf = describeVoiceBlocker(caps);
+    const trouble = deaf !== undefined || describeArBlocker(caps) !== undefined || !caps.webgl;
+
+    const summary = el('summary', { className: 'settings__summary' }, [
+      el('span', { className: 'settings__title', text: 'إعدادات وحالة الجهاز' }),
+      ...(trouble ? [el('span', { className: 'settings__alert', text: '⚠' })] : []),
+    ]);
+
+    return el(
+      'details',
+      {
+        className: `settings${trouble ? ' settings--alert' : ''}`,
+        ...(trouble ? { attrs: { open: '' } } : {}),
+      },
+      [
+        summary,
+        el('div', { className: 'settings__body' }, [this.buildHearing(), this.buildStatus(caps)]),
+      ],
+    );
+  }
+
+  /**
    * Which recogniser to use, as a switch rather than a guess.
    *
-   * **Here, and read at startup rather than watched.** `chooseRecognition`
-   * runs once per session, inside the tap that opens a mode — so a change made
-   * on this page applies to the next mode opened, which is the next thing the
-   * adult does anyway. Nothing has to listen for it, and a mode cannot have the
-   * ground moved under it mid-session.
-   *
-   * Below the buttons and above the device report, because that is the order it
-   * belongs in: the child's six buttons first, then the two things an adult
-   * came to this page for.
+   * **Read at startup rather than watched.** `chooseRecognition` runs inside
+   * the tap that opens a mode, so a change made here applies to the next mode
+   * opened, which is the next thing the adult does anyway. Nothing has to
+   * listen for it, and a mode cannot have the ground moved under it mid-play.
    *
    * Named in engineering terms on purpose — «سمّه بشكل علمي». A switch labelled
    * «سريع» and «دقيق» would be a guess dressed as a fact; these name what runs
@@ -157,7 +201,9 @@ export class MenuScreen implements Screen {
    *
    * Small, and last: a child is not the audience for it. But CC-BY asks for
    * attribution wherever the work appears, and the work appears here — a line
-   * in the README is a credit in the repository, not in the game.
+   * in the README is a credit in the repository, not in the game. It stays
+   * outside the section above for the same reason: a credit behind a disclosure
+   * is a credit the licence has to take on trust.
    */
   private buildCredits(): HTMLElement {
     return el('footer', { className: 'credits' }, [
@@ -167,8 +213,7 @@ export class MenuScreen implements Screen {
   }
 
   /** Honest, child-safe device report — the same data the AR system will gate on. */
-  private buildStatus(context: GameContext): HTMLElement {
-    const caps = context.capabilities;
+  private buildStatus(caps: GameContext['capabilities']): HTMLElement {
     const blocker = describeArBlocker(caps);
     const deaf = describeVoiceBlocker(caps);
     const rows = [

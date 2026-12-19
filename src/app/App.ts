@@ -100,7 +100,6 @@ export class App implements Disposable {
   private registerIntentHandlers(): void {
     this.resources.add(this.bus.on('ui:play-requested', () => void this.onPlayRequested()));
     this.resources.add(this.bus.on('ui:studio-requested', () => void this.onStudioRequested()));
-    this.resources.add(this.bus.on('ui:preview-requested', () => this.onPreviewRequested()));
     this.resources.add(
       this.bus.on('ui:missions-requested', () =>
         this.notify('المهمّات قادمة قريباً! 🌟', 'info'),
@@ -334,14 +333,6 @@ export class App implements Disposable {
   }
 
   /** The explicit 3D preview, for devices without AR and for testing on a desktop. */
-  private onPreviewRequested(): void {
-    if (!this.context?.capabilities.webgl) {
-      this.setState(GameStateId.Unsupported);
-      return;
-    }
-    this.startPreview();
-  }
-
   private startPreview(): void {
     if (!this.game) return;
     try {

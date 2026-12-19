@@ -191,6 +191,14 @@ describe('App (AR session)', () => {
     expect(notices.join(' ')).toContain('الكاميرا');
   });
 
+  // **And this is why there is no «معاينة ثلاثية الأبعاد» button.**
+  //
+  // The menu used to carry one, as the way into the flat world for a device
+  // without AR. This test says the device gets there anyway, from the same tap
+  // a child would make on any other phone — so the button offered a choice
+  // between «play» and «play, but worse», and was the only entry on the page
+  // that named a rendering mode instead of a thing to do. The test that
+  // pressed it is gone with it; this one carries the behaviour.
   it('goes straight to the preview on a device that cannot do AR', async () => {
     Object.defineProperty(navigator, 'xr', {
       configurable: true,
@@ -199,16 +207,6 @@ describe('App (AR session)', () => {
     await boot();
 
     press(root, 'العب');
-    await settle();
-
-    expect(navigator.xr?.requestSession).not.toHaveBeenCalled();
-    expect(states).toEqual([GameStateId.Menu, GameStateId.Preview]);
-  });
-
-  it('offers the preview explicitly, so AR-capable devices can still use it', async () => {
-    await boot();
-
-    press(root, 'معاينة');
     await settle();
 
     expect(navigator.xr?.requestSession).not.toHaveBeenCalled();

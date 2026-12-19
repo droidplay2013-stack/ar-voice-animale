@@ -24,8 +24,6 @@ export interface GameEvents {
 
   // ---- ui intents ----------------------------------------------------------
   'ui:play-requested': Record<string, never>;
-  /** The 3D preview, asked for explicitly — AR-capable devices get AR from PLAY. */
-  'ui:preview-requested': Record<string, never>;
   'ui:missions-requested': Record<string, never>;
   'ui:music-requested': Record<string, never>;
   /** Start a track. Carries the file so the HUD owns the playlist, not the game. */

@@ -85,8 +85,6 @@ export interface GameConfig {
     readonly interimResults: boolean;
     /** Restart recognition automatically when the browser ends the session early. */
     readonly autoRestart: boolean;
-    /** Below this confidence the utterance is treated as "not understood". */
-    readonly minConfidence: number;
     /**
      * Silent rounds allowed while a question is on the screen.
      *
@@ -207,7 +205,6 @@ export const gameConfig: GameConfig = Object.freeze({
     locale: import.meta.env['VITE_VOICE_LOCALE'] || 'ar-SA',
     interimResults: true,
     autoRestart: true,
-    minConfidence: 0.4,
     questionSilenceBudget: 5,
   },
   ai: {

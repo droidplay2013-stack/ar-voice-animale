@@ -52,12 +52,13 @@ nothing else has to change.
 Press **العب** on an AR-capable Android phone and the dog appears **in the room**,
 scaled to 55 cm and standing on the real floor, with a contact shadow under it and
 the HTML HUD composited over the camera feed. Anything that stops AR from starting
-— an old browser, a refused camera — lands in the **3D preview** with an Arabic
-explanation instead of a dead end, and **معاينة ثلاثية الأبعاد** opens that preview
-deliberately (which is how you see the dog on a desktop).
+— an old browser, a refused camera, a desktop — lands in the **3D preview** with an
+Arabic explanation instead of a dead end, from that same button. The menu used to
+carry a **معاينة ثلاثية الأبعاد** entry for this and no longer does: it offered a
+child a choice between *play* and *play, but worse*.
 
-Both modes load the real model, play its animation clips from on-screen buttons
-and show a live FPS readout.
+Both modes load the real model and play its animation clips from on-screen
+buttons. The frame counter lives in the development sizing panel, not the HUD.
 
 The genie's studio is the other mode, and now the game's centre: a small
 luminous guide on the child's desk that asks what to draw and forms it from

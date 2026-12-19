@@ -271,8 +271,11 @@ a `FakeSpeechRecognizer` to drive the entire command pipeline without a micropho
   them, guarded against restart storms.
 - Locale defaults to `ar-SA` (`gameConfig.voice.locale`). Dialect coverage varies;
   the local parser normalizes common spelling variants (see [COMMANDS.md](COMMANDS.md)).
-- Results below `gameConfig.voice.minConfidence` are treated as "not understood"
-  and the child is asked to repeat.
+- Confidence is **not** thresholded. `gameConfig.voice.minConfidence` existed and
+  was documented here for the whole life of the project; nothing ever read it.
+  Android reports a confidence of 0 for most Arabic results, so a threshold would
+  have refused almost every correct answer. Both the field and this claim are
+  gone. What actually decides is the matcher — see [COMMANDS.md](COMMANDS.md).
 
 ## When speech is unavailable
 

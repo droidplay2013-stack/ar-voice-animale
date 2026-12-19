@@ -184,11 +184,13 @@ Google Play Services for AR, accept the certificate warning, and press **الع�
 
 Expect: a camera permission prompt, then the room with the hint at the top. Move
 the phone slowly; the hint fades and the dog appears standing on the floor about
-1.6 m ahead of where you were standing. The clip buttons and the FPS badge work
-exactly as they do in the preview. **‹ خروج** returns to the menu, and so does the
-system back gesture.
+1.6 m ahead of where you were standing. The clip buttons work exactly as they do
+in the preview. **‹ خروج** returns to the menu, and so does the system back
+gesture.
 
-On a desktop, **معاينة ثلاثية الأبعاد** gives the non-AR world instead.
+On a desktop — or anywhere AR cannot start — the same **العب** button lands in the
+non-AR world instead, with a line saying why. There is no separate button for it:
+see `App.onPlayRequested`.
 
 ## The dust show in AR
 

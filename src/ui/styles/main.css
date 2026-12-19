@@ -14,6 +14,20 @@
   --radius: 22px;
   --font: 'Tajawal', 'Segoe UI', system-ui, sans-serif;
 
+  /* **One colour for every small readout.** The chips along the bottom of the
+     HUD — what was heard, the thinking mark, the microphone, the loading
+     caption — had four different backgrounds between them: two shades of neat
+     black, one blue-tinted, one in between. Over a camera feed that reads as
+     four unrelated widgets that happen to be stacked, which is most of what
+     made the interface look assembled rather than designed. Blue-tinted rather
+     than black, because it is the page's own background darkened, so a chip
+     over the camera belongs to the same app as the menu behind it.
+
+     `--panel` is the heavier relative, for the things that are read rather than
+     glanced at: the back button and the genie's own line. */
+  --chip: rgba(12, 22, 35, 0.62);
+  --panel: rgba(12, 22, 35, 0.72);
+
   /* **One scale for what sits above what.** Three things used to share
      `z-index: 10` and the bottom of the screen — the toasts, the sizing panel
      and the whole HUD footer — so which of them a child saw was decided by
@@ -208,26 +222,30 @@ body {
   background: rgba(255, 255, 255, 0.35);
 }
 
-/* The way back to the flat 3D world — a fallback, not a thing to choose. */
-.menu__button--ghost {
-  min-height: 50px;
-  margin-top: 2px;
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.14);
+/* Not built yet, and said so rather than looking identical to five modes that
+   are. A child cannot read «قادمة قريباً» in a notice they have to summon, so
+   the entry itself is quieter than the others: still pressable, still there,
+   plainly not the same kind of thing. Kept on purpose — «دع خانة المهمات
+   كتطوير مسبق للبرنامج». */
+.menu__button--soon {
+  background: rgba(255, 255, 255, 0.035);
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.16);
   color: var(--text-muted);
-  font-size: 0.95rem;
+}
+
+.menu__button--soon .menu__emoji {
+  background: rgba(255, 255, 255, 0.05);
+  opacity: 0.75;
+}
+
+.menu__button--soon::after {
+  content: 'قريباً';
+  margin-inline-start: auto;
+  font-size: 0.72rem;
   font-weight: 600;
-}
-
-.menu__button--ghost .menu__emoji {
-  width: 30px;
-  height: 30px;
-  font-size: 1rem;
-  background: transparent;
-}
-
-.menu__button--ghost::after {
-  content: none;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
 }
 
 .menu__emoji {
@@ -259,7 +277,7 @@ body {
   margin: 0;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--chip);
   color: var(--text-muted);
   font-size: 0.85rem;
   opacity: 0;
@@ -408,6 +426,96 @@ body {
 /* Three facts about the device, as chips rather than a stacked list. It was a
    card tall enough to push itself off the bottom of a phone screen, where a
    parent could not read the one thing it exists to tell them. */
+/* ---- the adult's drawer ---- */
+
+/* **One word where four blocks used to be.**
+   The recogniser switch and the device report are both for whoever is holding
+   the phone, not for the child using it, and together they were taller than
+   the six buttons above them — so the start page scrolled before anything had
+   been pressed. A native `<details>` folds them away and brings the keyboard
+   and screen-reader behaviour with it. Same column width as the buttons, so
+   the page stays one column whether it is open or shut. */
+.settings {
+  width: min(360px, 100%);
+  margin-top: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.settings__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Safari draws its own triangle through `::-webkit-details-marker` and ignores
+   `list-style`, so both have to be said. */
+.settings__summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The project's own chevron, turned to point down when the drawer is open —
+   the same glyph the menu buttons use, so one language for «there is more
+   this way». */
+.settings__summary::after {
+  content: '‹';
+  margin-inline-start: auto;
+  font-size: 1.4rem;
+  line-height: 1;
+  opacity: 0.45;
+  transition: transform 0.18s ease;
+}
+
+.settings[open] > .settings__summary::after {
+  transform: rotate(-90deg);
+}
+
+.settings__title {
+  flex: none;
+}
+
+/* Something is actually wrong, and the drawer opens itself. The mark is on the
+   summary as well, so a drawer closed again still says there is something in
+   it rather than reading as furniture. */
+.settings__alert {
+  color: var(--bad);
+  font-size: 0.95rem;
+}
+
+.settings--alert {
+  border-color: rgba(255, 123, 123, 0.35);
+}
+
+.settings__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 12px 12px;
+}
+
+/* Inside the drawer the two blocks set their own spacing, so the margins they
+   carried for standing alone on the page would double it. */
+.settings__body > .asr,
+.settings__body > .status {
+  width: 100%;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings__summary::after {
+    transition: none;
+  }
+}
+
 /* The ASR switch on the start page.
 
    Two cards rather than a sliding toggle. A toggle can only say «on» and
@@ -487,7 +595,7 @@ body {
   gap: 6px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--chip);
 }
 
 /* Why the microphone row is a cross. A cross says something is wrong; it does
@@ -551,7 +659,7 @@ body {
   padding: 0 18px;
   border: none;
   border-radius: 999px;
-  background: rgba(12, 22, 35, 0.72);
+  background: var(--panel);
   color: var(--text);
   font-family: inherit;
   font-size: 1rem;
@@ -571,9 +679,9 @@ body {
 
 .hud__caption {
   margin: 0;
-  padding: 5px 11px;
-  border-radius: 12px;
-  background: rgba(12, 22, 35, 0.55);
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--chip);
   color: var(--text-muted);
   font-size: 0.78rem;
 }
@@ -633,7 +741,7 @@ body {
   margin: var(--notice-strip) 0 0;
   padding: 0 14px;
   border-radius: 14px;
-  background: rgba(12, 22, 35, 0.72);
+  background: var(--panel);
   border: 1px solid rgba(255, 190, 110, 0.24);
   color: #fff3d6;
   font-size: clamp(0.82rem, 2.9vw, 0.98rem);
@@ -668,7 +776,7 @@ body {
   width: min(420px, 100%);
   padding: 8px 14px;
   border-radius: 14px;
-  background: rgba(12, 22, 35, 0.72);
+  background: var(--panel);
 }
 
 .hud__time {
@@ -730,6 +838,9 @@ body {
   max-width: min(90vw, 26rem);
   padding: 14px 20px;
   border-radius: 16px;
+  /* Heavier than `--panel` on purpose, and the one exception to the two
+     weights: a toast says what the game just did, over a camera feed that can
+     be any colour, and is the one surface that must never be hard to read. */
   background: rgba(12, 22, 35, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 1rem;
@@ -779,7 +890,7 @@ body {
   padding: 16px 22px;
   border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(12, 22, 35, 0.72);
+  background: var(--panel);
   /* Over a camera feed, which can be any colour at all. A blur keeps the words
      readable above a bright window or a patterned carpet without a slab of
      opaque black over the thing the child is being asked to look at. */
@@ -873,7 +984,7 @@ body {
   margin: 10px 18px 0;
   padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(12, 22, 35, 0.55);
+  background: var(--chip);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -1136,7 +1247,7 @@ body {
   margin: 0 0 0.35rem;
   padding: 0.3rem 0.7rem;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--chip);
   color: #e8ecf8;
   font-size: 0.85rem;
   line-height: 1.4;
@@ -1178,7 +1289,7 @@ body {
   margin: 0 0 0.35rem;
   padding: 0.3rem 0.8rem;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--chip);
   color: #cfd8ef;
   font-size: 0.8rem;
   direction: rtl;

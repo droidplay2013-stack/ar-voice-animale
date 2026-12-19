@@ -16,7 +16,7 @@ explicit approval gate before the next one starts.
 | # | Goal | Key deliverables |
 | --- | --- | --- |
 | 0 | Foundation | Vite + TS strict, EventBus, Logger, Ticker, GameState, config, UI shell, tests ✅ |
-| 1 | 3D scene | `WorldRenderer`, `PreviewStage`, lights, resize, context-loss handling, `PerformanceMonitor` + FPS HUD ✅ |
+| 1 | 3D scene | `WorldRenderer`, `PreviewStage`, lights, resize, context-loss handling, `PerformanceMonitor`; the frame counter now reads from the dev sizing panel, not the HUD ✅ |
 | 2 | AR session | `ARManager` (lifecycle + `ar:*` facts), DOM overlay, XR frame loop, `ARStage`, tracking hint ✅ |
 | 3 | Surfaces | `HitTestManager` + `XRAnchor`, reticle, auto-place and tap-to-place, distance-scaled composition ✅ |
 | 4 | Dog asset | `AssetManager`, glTF loading with progress + placeholder fallback, `ModelPreparer` (scale/ground), `AnimalAnimator` with timeline slicing, texture pipeline ✅ |
