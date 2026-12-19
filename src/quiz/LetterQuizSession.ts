@@ -104,6 +104,14 @@ const WORD_SECONDS = 4.2;
 
 /** Seconds the dust takes to form a shape. */
 const FORM_SECONDS = 1.5;
+/**
+ * How long a spoken line is given to report that it ended.
+ *
+ * Longer than the longest recording by a wide margin: this is not a pacing
+ * figure, it is the last resort for a callback that never arrives. Anything
+ * tight enough to be felt would cut a line that was merely long.
+ */
+const LINE_PATIENCE_SECONDS = 8;
 
 /**
  * How far apart the letter and the picture stand once both are up, in metres.
@@ -157,6 +165,10 @@ export class LetterQuizSession implements Disposable {
   private readonly seen = new Set<string>();
   private answered = 0;
   private lastLine = '';
+  /** What to do when the line being spoken ends, if anything waits on it. */
+  private waitingOn: (() => void) | undefined;
+  /** How long it has waited, so a lost callback cannot stop the mode dead. */
+  private waitedFor = 0;
 
   constructor(
     logger: Logger,
@@ -220,8 +232,20 @@ export class LetterQuizSession implements Disposable {
   start(): void {
     this.guide.show(0.9);
     this.dust.idle(1.6);
-    this.say(this.alphabet.lines.welcome);
-    this.ask();
+    // **The greeting is heard, not thrown away.**
+    //
+    // `speak` cancels whatever is playing before it starts the next line —
+    // it has to, or two clips talk over each other — so greeting the child
+    // and asking in the same breath killed the greeting before one word of it
+    // reached them. The genie appeared, mouthed a sentence, and said nothing.
+    // Reported twice, the second time as «لا زال المساعد صامت في احزر الحرف»,
+    // and no amount of recording could have fixed it: the clip was there and
+    // played for about a millisecond.
+    //
+    // The question waits for the greeting to end. Which also puts the mode in
+    // the right order for a four-year-old — who is talking, then what is being
+    // asked — instead of both at once.
+    this.sayThen(this.alphabet.lines.welcome, () => this.ask());
   }
 
   /**
@@ -376,6 +400,15 @@ export class LetterQuizSession implements Disposable {
   }
 
   update(delta: number, camera?: Camera): void {
+    // The lost-callback watchdog. See `sayThen`.
+    if (this.waitingOn) {
+      this.waitedFor += delta;
+      if (this.waitedFor > LINE_PATIENCE_SECONDS) {
+        this.logger.warn('a spoken line never reported its end; going on without it');
+        this.waitingOn();
+      }
+    }
+
     this.guide.update(delta, camera);
     this.dust.update(delta);
     this.gem.update(delta);
@@ -554,15 +587,48 @@ export class LetterQuizSession implements Disposable {
     return items;
   }
 
-  private say(line: string): void {
+  private say(line: string, onDone?: () => void): void {
     this.lastLine = line;
     this.options.onLine?.(line);
 
-    if (!this.options.speak) return;
+    if (!this.options.speak) {
+      // No voice at all — the preview, and every test that does not care about
+      // sound. The continuation still has to run, or a mode that is merely
+      // mute becomes a mode that never asks anything.
+      onDone?.();
+      return;
+    }
     this.options.speak(line, {
       onStart: () => this.guide.setTalking(true),
-      onEnd: () => this.guide.setTalking(false),
+      onEnd: () => {
+        this.guide.setTalking(false);
+        onDone?.();
+      },
     });
+  }
+
+  /**
+   * Says a line and does something once it has finished.
+   *
+   * Guarded twice over, because the thing that follows a line is usually the
+   * whole rest of the mode: `once` so a provider that calls back on both the
+   * clip and its fallback cannot ask two questions, and `waitingOn` so a
+   * provider that never calls back cannot leave the child looking at a genie
+   * who greeted them and then stopped. The second guard is the one that
+   * matters — a lost `onEnd` used to be invisible, and here it would be a dead
+   * game.
+   */
+  private sayThen(line: string, then: () => void): void {
+    let went = false;
+    const once = (): void => {
+      if (went) return;
+      went = true;
+      this.waitingOn = undefined;
+      then();
+    };
+    this.waitingOn = once;
+    this.waitedFor = 0;
+    this.say(line, once);
   }
 
   private setPhase(phase: QuizPhase): void {

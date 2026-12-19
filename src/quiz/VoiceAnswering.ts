@@ -143,6 +143,32 @@ export class VoiceAnswering implements Disposable {
     this.sync();
   }
 
+  /**
+   * Keeps the ears open for the whole of a standing question, when they are
+   * free to be.
+   *
+   * **Why the event-driven path above is not enough.** `sync()` runs on a
+   * phase, a new set of choices, or the child's tap. Anything that closes the
+   * ears outside those three — a dropped stream, a refused session, a quiet
+   * window that crossed a phase change — leaves them closed with nothing
+   * watching, and the only way back is the chip. Which is exactly what was
+   * reported: «يجب أن أضغط على اضغط وتكلم… أريد التحدث بسلاسة».
+   *
+   * **Only for ears that make no sound.** On the browser's recogniser this
+   * would be actively wrong: that one sleeps on purpose after a stretch of
+   * silence, because every session it opens costs a tone the page cannot mute,
+   * and reopening it here would spend a tone a second at a child who is
+   * thinking. The chip is the way back there, and it has to be. On the
+   * server's ears there is no tone to spend, so a standing question simply
+   * means open ears and the chip becomes a thing the child never has to find.
+   */
+  tick(): void {
+    if (this.recognizer.chimes ?? true) return;
+    if (!this.shouldListen || this.recognizer.isListening) return;
+    this.logger.debug('the ears closed under a standing question; opening them again');
+    this.recognizer.start();
+  }
+
   setChoices(choices: readonly string[]): void {
     this.choices = choices;
     this.sync();

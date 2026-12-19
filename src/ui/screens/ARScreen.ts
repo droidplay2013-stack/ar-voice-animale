@@ -91,7 +91,7 @@ export class ARScreen implements Screen {
     const askAgain = (): void => context.bus.emit('ui:listen-again', {});
     mic.addEventListener('click', askAgain);
     this.resources.addFn(() => mic.removeEventListener('click', askAgain));
-    const showListening = (listening: boolean): void => {
+    const showListening = (listening: boolean, reopens = false): void => {
       // Shown at the first word about listening, in either direction, and not
       // hidden again. Visibility cannot hang on `voice:availability` alone:
       // that is emitted while the session is opening, which can be before this
@@ -99,7 +99,16 @@ export class ARScreen implements Screen {
       mic.classList.add('mic--visible');
       mic.classList.toggle('mic--asleep', !listening);
       mic.classList.remove('mic--heard');
-      micText.textContent = listening ? 'كلّمه… أنا أسمعك 🎤' : 'اضغط ليسمعك الكلب 👆';
+      // **Three states, not two.** A tap is a real instruction only where it is
+      // the only way back — the browser's recogniser, which sleeps on purpose
+      // to save a tone it cannot mute. On the server's ears nothing closed and
+      // nothing needs pressing: the dog is simply being talked to right now,
+      // and «wait» is the honest word for that.
+      micText.textContent = listening
+        ? 'كلّمه… أنا أسمعك 🎤'
+        : reopens
+          ? 'لحظة…'
+          : 'اضغط ليسمعك الكلب 👆';
     };
     this.resources.add(
       context.bus.on('voice:availability', ({ available }) => {
@@ -111,7 +120,9 @@ export class ARScreen implements Screen {
       }),
     );
     this.resources.add(
-      context.bus.on('voice:listening-changed', ({ listening }) => showListening(listening)),
+      context.bus.on('voice:listening-changed', ({ listening, reopens }) =>
+        showListening(listening, reopens ?? false),
+      ),
     );
     this.resources.add(
       context.bus.on('voice:partial', ({ transcript }) => {

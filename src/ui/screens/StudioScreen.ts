@@ -71,14 +71,25 @@ export class StudioScreen implements Screen {
     mic.addEventListener('click', askAgain);
     this.resources.addFn(() => mic.removeEventListener('click', askAgain));
     this.resources.add(
-      context.bus.on('voice:listening-changed', ({ listening }) => {
+      context.bus.on('voice:listening-changed', ({ listening, reopens }) => {
         // Kept on screen once it has appeared, asleep rather than gone: a chip
         // that vanishes takes the way back with it. And the sleeping state says
         // how to wake it, because a chip inviting speech into a microphone
         // nothing is holding is a lie rather than an instruction.
         mic.classList.add('mic--visible');
         mic.classList.toggle('mic--asleep', !listening);
-        micText.textContent = listening ? 'قل: ارسم لي قطة' : 'اضغط وتكلّم';
+        // **Three states, not two.** «اضغط وتكلّم» is a real instruction only
+        // where a tap is the only way back — the browser's recogniser, which
+        // sleeps on purpose to save a tone. On the server's ears nothing
+        // closed and nothing needs pressing; the game is between the genie's
+        // line and the child's turn, and the honest word for that is «wait».
+        // Telling a four-year-old to press a button they do not need is how
+        // «أريد التحدث بسلاسة» turned into a hunt for a chip.
+        micText.textContent = listening
+          ? 'قل: ارسم لي قطة'
+          : reopens
+            ? 'لحظة…'
+            : 'اضغط وتكلّم';
       }),
     );
     this.resources.add(

@@ -15,6 +15,8 @@ const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 class FakeRecognizer implements SpeechRecognizer {
   readonly isSupported = true;
   readonly locale = 'ar-SA';
+  /** Silent by default, like the server's ears: `tick` only acts on those. */
+  chimes = false;
   isListening = false;
   /** Every start and stop in order, so the gating can be read off directly. */
   readonly log: string[] = [];
@@ -377,5 +379,53 @@ describe('answering out loud', () => {
     // A microphone left open after the child has left the mode is the one
     // failure here that is nobody's idea of acceptable.
     expect(mic.isListening).toBe(false);
+  });
+});
+
+describe('ears that make no sound stay open under a standing question', () => {
+  it('opens them again when something else closed them', () => {
+    // The reported fault: «يجب أن أضغط على اضغط وتكلم». A question is
+    // standing, the ears are shut, and nothing in the event-driven path ever
+    // runs again — so the chip became the only way to be heard.
+    const { voice, mic } = makeVoice();
+    voice.setChoices(['س', 'ج', 'ب', 'ك']);
+    voice.setPhase('waiting');
+    expect(mic.isListening).toBe(true);
+
+    // A dropped stream, a refused session: closed with nobody watching.
+    mic.stop();
+    expect(mic.isListening).toBe(false);
+
+    voice.tick();
+
+    expect(mic.isListening).toBe(true);
+    voice.dispose();
+  });
+
+  it("leaves the browser's own ears asleep, because those cost a tone", () => {
+    const { voice, mic } = makeVoice();
+    mic.chimes = true;
+    voice.setChoices(['س', 'ج', 'ب', 'ك']);
+    voice.setPhase('waiting');
+    mic.stop();
+
+    // That recogniser sleeps on purpose after a stretch of silence. Reopening
+    // it here would chime at a child who is thinking, once a frame.
+    voice.tick();
+
+    expect(mic.isListening).toBe(false);
+    voice.dispose();
+  });
+
+  it('does not open them when no question is standing', () => {
+    const { voice, mic } = makeVoice();
+    voice.setChoices(['س', 'ج', 'ب', 'ك']);
+    voice.setPhase('correct');
+    expect(mic.isListening).toBe(false);
+
+    voice.tick();
+
+    expect(mic.isListening).toBe(false);
+    voice.dispose();
   });
 });

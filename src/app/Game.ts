@@ -1098,8 +1098,7 @@ export class Game implements Disposable {
       // not listening yet — and neither can the adult trying to help them.
       onHeard: (transcript, isFinal) =>
         this.context.bus.emit('voice:partial', { transcript, isFinal }),
-      onListeningChanged: (listening) =>
-        this.context.bus.emit('voice:listening-changed', { listening }),
+      onListeningChanged: (listening) => this.reportListening(recognizer, listening),
       onError: (code) => {
         this.context.bus.emit('voice:error', { code, message: code });
         if (!voice.isAvailable) this.context.bus.emit('voice:availability', { available: false });
@@ -1125,6 +1124,22 @@ export class Game implements Disposable {
       this.voice = undefined;
     });
     this.context.bus.emit('voice:availability', { available: true });
+  }
+
+  /**
+   * Tells the HUD whether the game is hearing, and whether it will go on
+   * hearing without being asked.
+   *
+   * One place, because the three modes emit it from three different callbacks
+   * and the second half of the fact — `reopens` — is read from the recogniser
+   * that is actually in use. A mode that forgot it would put «اضغط وتكلّم» in
+   * front of a child whose ears never closed.
+   */
+  private reportListening(ears: SpeechRecognizer, listening: boolean): void {
+    this.context.bus.emit('voice:listening-changed', {
+      listening,
+      reopens: !(ears.chimes ?? true),
+    });
   }
 
   /**
@@ -1428,9 +1443,7 @@ export class Game implements Disposable {
       },
     );
     this.resources.add(
-      recognizer.onStateChange((listening) =>
-        this.context.bus.emit('voice:listening-changed', { listening }),
-      ),
+      recognizer.onStateChange((listening) => this.reportListening(recognizer, listening)),
     );
     this.animalEars = recognizer;
     // **Not started here.** It was, and that is what made the mode both noisy
@@ -1949,9 +1962,7 @@ export class Game implements Disposable {
       },
     );
     this.resources.add(
-      recognizer.onStateChange((listening) =>
-        this.context.bus.emit('voice:listening-changed', { listening }),
-      ),
+      recognizer.onStateChange((listening) => this.reportListening(recognizer, listening)),
     );
     this.resources.add(
       recognizer.onError((error) => {
@@ -2063,7 +2074,7 @@ export class Game implements Disposable {
       // to call `start()` holds nothing back: the ears would churn on their own
       // and the tone would be exactly where it was. `stop()` clears the wanting.
       this.studioEars.stop();
-      this.context.bus.emit('voice:listening-changed', { listening: false });
+      this.reportListening(this.studioEars, false);
       return;
     }
     // **The tap is not spent here.** It used to be, and that is why «اضغط
@@ -2237,6 +2248,10 @@ export class Game implements Disposable {
     this.studio?.update(frame.delta, this.renderer.viewCamera);
     this.keepStudioListening();
     this.english?.update(frame.delta, this.renderer.viewCamera);
+    // The ears, watched rather than assumed. See `VoiceAnswering.tick`: on the
+    // server's silent ears a standing question means open ears, and nothing
+    // else notices when they close.
+    this.voice?.tick();
     this.publishRoomSound();
     this.animator?.update(frame.delta);
     // 1b. layer generated motion on top — the mixer has just overwritten every

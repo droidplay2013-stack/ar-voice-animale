@@ -185,6 +185,12 @@ export class ScribeRecognizer implements SpeechRecognizer {
       // kept on purpose: this one also stops the audio growing while he talks,
       // and that one covers a segment begun before the quiet window opened.
       this.discardSegment();
+      // **Reported as not listening, because it is not.** The chip on screen is
+      // the child's answer to «when do I talk», and through the genie's own
+      // line the honest answer is «not yet» — `look` refuses to mark speech
+      // while quiet, so anything said into this window is thrown away. Saying
+      // «قل الحرف بصوتك» over the top of him was an invitation to be ignored.
+      this.setListening(false);
     } else if (this.wanted && this.stream) {
       this.beginSegment();
     }

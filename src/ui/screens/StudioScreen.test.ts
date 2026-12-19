@@ -27,6 +27,31 @@ const micText = (root: HTMLElement): string => root.querySelector('.mic__text')?
 const heard = (root: HTMLElement): HTMLElement => root.querySelector('.heard') as HTMLElement;
 
 describe('the studio HUD', () => {
+  it('says «wait», not «press», when the ears open themselves again', () => {
+    // The reported fault: «يجب أن أضغط على اضغط وتكلم… أريد التحدث بسلاسة».
+    // A tap is a real instruction only where it is the only way back. On the
+    // server's ears nothing closed and nothing needs pressing — the gap is the
+    // genie talking, and the child is being told to wait, not to work.
+    const { root, bus } = mount();
+
+    bus.emit('voice:listening-changed', { listening: false, reopens: true });
+    expect(micText(root)).not.toContain('اضغط');
+
+    bus.emit('voice:listening-changed', { listening: true, reopens: true });
+    expect(micText(root)).toContain('ارسم');
+  });
+
+  it('still asks for a tap when a tap is the only way back', () => {
+    // The browser's own recogniser sleeps on purpose, because every session it
+    // opens plays a tone the page cannot mute. There the chip is a control, and
+    // hiding what it does would strand a child who is still thinking.
+    const { root, bus } = mount();
+
+    bus.emit('voice:listening-changed', { listening: false, reopens: false });
+
+    expect(micText(root)).toContain('اضغط');
+  });
+
   it('invites the child to ask, once something is listening', () => {
     const { root, bus } = mount();
     expect(mic(root).classList.contains('mic--visible')).toBe(false);

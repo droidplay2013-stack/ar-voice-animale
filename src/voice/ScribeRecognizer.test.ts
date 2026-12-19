@@ -141,6 +141,29 @@ describe('hearing through the listening proxy', () => {
     ears.dispose();
   });
 
+  it('reports that it is not listening while the genie has the room', async () => {
+    // The chip on screen is the child's answer to «when do I talk», and through
+    // the genie's own line the honest answer is «not yet»: the level watcher
+    // refuses to mark speech while quiet, so anything said into this window is
+    // thrown away. Saying «قل الحرف بصوتك» over the top of him invited an
+    // answer that could not be heard.
+    const ears = new ScribeRecognizer(silent());
+    const states: boolean[] = [];
+    ears.onStateChange((listening) => states.push(listening));
+    await listening(ears);
+    expect(ears.isListening).toBe(true);
+
+    ears.setQuiet(true);
+    expect(ears.isListening).toBe(false);
+
+    ears.setQuiet(false);
+    expect(ears.isListening).toBe(true);
+
+    // And the HUD was told each time, not left to poll.
+    expect(states).toEqual([true, false, true]);
+    ears.dispose();
+  });
+
   it('lets a child pause in the middle of a sentence', async () => {
     // «ارسم لي…» ‹thinks› «نجمة». Chrome ends the sentence in that gap and
     // throws the second half away. Four tenths of a second is a short think.

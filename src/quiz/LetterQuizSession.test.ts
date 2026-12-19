@@ -476,11 +476,51 @@ describe('the guide speaking in the quiz', () => {
     // The bug this guards against shipped once already in the studio: the lines
     // reached the screen, nothing ever played them, and nothing failed or logged.
     expect(spoken).toEqual(shown);
-    expect(spoken.length).toBeGreaterThan(0);
+    expect(session.isTalking).toBe(true);
+
+    // **One line at a time.** It used to greet the child and ask in the same
+    // breath, and since `speak` cancels whatever is playing, the greeting was
+    // thrown away unheard — the genie appeared, mouthed a sentence and made no
+    // sound. Reported twice as «المساعد صامت».
+    expect(spoken).toEqual([ENGLISH_LINES.welcome]);
+    expect(session.currentLetter).toBeUndefined();
+
+    finish();
+
+    // And now the question, which is what the greeting was holding up.
+    expect(spoken).toEqual([ENGLISH_LINES.welcome, ENGLISH_LINES.ask]);
+    expect(session.currentLetter).toBeDefined();
     expect(session.isTalking).toBe(true);
 
     finish();
     expect(session.isTalking).toBe(false);
+    session.dispose();
+  });
+
+  it('asks anyway when a line never reports that it ended', () => {
+    // A lost `onEnd` used to be invisible. Now the whole mode waits on it, so
+    // it has to be survivable: the watchdog asks the question rather than
+    // leaving a child looking at a genie who greeted them and stopped.
+    const spoken: string[] = [];
+    const session = new LetterQuizSession(
+      silent(),
+      { letters: ENGLISH_QUIZ.letters, lines: ENGLISH_LINES },
+      {
+        speak: (line, callbacks) => {
+          spoken.push(line);
+          callbacks.onStart();
+          // And never calls back.
+        },
+      },
+    );
+
+    session.start();
+    expect(session.currentLetter).toBeUndefined();
+
+    for (let i = 0; i < 60 * 10; i++) session.update(1 / 60);
+
+    expect(spoken).toEqual([ENGLISH_LINES.welcome, ENGLISH_LINES.ask]);
+    expect(session.currentLetter).toBeDefined();
     session.dispose();
   });
 });

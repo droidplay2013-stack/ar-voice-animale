@@ -175,7 +175,20 @@ export interface GameEvents {
   'ar:animal-placed': { animalId: string };
 
   // ---- voice (phase 7) -----------------------------------------------------
-  'voice:listening-changed': { listening: boolean };
+  /**
+   * Whether the game is hearing the child right now, and whether it will open
+   * its ears again on its own.
+   *
+   * `reopens` is what lets the HUD tell «wait a moment» from «press this».
+   * The browser's recogniser sleeps on purpose after a stretch of silence,
+   * because every session it opens plays a tone the page cannot mute, and only
+   * a tap wakes it — so there the chip is a real control. The server's ears
+   * cost nothing to open, so they are simply held open for as long as a
+   * question stands, and a chip that told the child to press would be asking
+   * for something the game does not need. Absent means «a tap is needed»,
+   * which is the safe reading.
+   */
+  'voice:listening-changed': { listening: boolean; reopens?: boolean };
   'voice:partial': { transcript: string; isFinal: boolean };
   'voice:result': { transcript: string; confidence: number };
   'voice:error': { code: string; message: string };
