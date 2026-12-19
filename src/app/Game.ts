@@ -15,6 +15,7 @@ import { AssetManager } from '@/assets/AssetManager';
 import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
 import { DogMotion } from '@/animals/DogMotion';
+import { AliveClock } from '@/animals/AliveClock';
 import { CommandLesson } from '@/animals/CommandLesson';
 import { letterChoices } from '@/animals/letterChoices';
 import { INTRO_LINES } from '@/config/introLines';
@@ -212,6 +213,8 @@ export class Game implements Disposable {
   private animalEars: SpeechRecognizer | undefined;
   /** True while the guide's own voice is in the room. */
   private animalTalking = false;
+  /** What the dog does when nobody asked it to do anything. */
+  private readonly alive = new AliveClock();
   /**
    * The child has asked the dog to listen, on ears that charge a tone for it.
    *
@@ -849,6 +852,13 @@ export class Game implements Disposable {
       onAsked: (asked) => this.askTheLetter(asked),
       onReveal: () => {
         animal.visible = true;
+        // **And he says something.** He used to walk out of the dust in total
+        // silence while the genie talked about him, which is how a prop
+        // arrives, not how an animal does. The bark is the first thing a child
+        // gets from the dog that is the dog's own — everything before it is the
+        // genie describing him. Asked for as «أريد للكلب أن ينبح ويتفاعل مع
+        // الطفل ليبين أنه حي».
+        this.bark();
       },
       onFinished: () => {
         this.context.bus.emit('guide:intro-finished', {});
@@ -2275,6 +2285,43 @@ export class Game implements Disposable {
     this.jaw?.drive(loudest);
   }
 
+  /**
+   * The dog does something of its own accord every few seconds.
+   *
+   * The decision is `AliveClock`'s, which owns no timers and is tested on its
+   * own. This is the wiring: it reads the world and carries the answer out.
+   */
+  private updateAnimalLiveliness(delta: number): void {
+    if (this.content !== 'animal' || this.animal?.visible !== true) return;
+
+    const act = this.alive.tick(delta, {
+      talking: this.animalTalking,
+      moving: this.motion?.busy === true,
+      canBark: this.canBark(),
+    });
+
+    if (act === 'bark') this.barkToTheChild();
+    else if (act === 'hop') this.motion?.hop(1);
+  }
+
+  /**
+   * A bark with the ears shut for as long as it lasts.
+   *
+   * The same guard `sayToChild` puts round the genie's voice, for the same
+   * reason: the phone is about to make a noise, and its own microphone is
+   * listening. A bark is not a word, so it would not be *understood* as a
+   * command — but an open recognition session settles on a pause, and a bark
+   * arriving mid-word would end the child's turn for them, halfway through it.
+   */
+  private barkToTheChild(): void {
+    const pattern = this.definition?.barkPattern ?? { count: 2, gapSeconds: 0.26 };
+    const seconds = pattern.count * pattern.gapSeconds + 0.4;
+
+    this.animalEars?.setQuiet?.(true);
+    this.bark();
+    window.setTimeout(() => this.animalEars?.setQuiet?.(false), seconds * 1000);
+  }
+
   private canBark(): boolean {
     return this.definition !== undefined && soundPaths(this.definition, AnimalSound.Bark).length > 0;
   }
@@ -2310,6 +2357,7 @@ export class Game implements Disposable {
     this.stage.update(frame.delta);
     this.updateAnimalMotion(frame.delta);
     this.updateAnimalLesson(frame.delta);
+    this.updateAnimalLiveliness(frame.delta);
     // The guide billboards itself, so it needs the camera that is actually
     // looking — in a session that is the device's, not ours.
     this.intro?.update(frame.delta, this.renderer.viewCamera);

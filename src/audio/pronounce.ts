@@ -110,6 +110,20 @@ const PHRASES: readonly (readonly [string, string])[] = [
   ['مرحباً! أنا فوفو، هيا نحزر الحروف.', 'مرحباً! أنا فوفو، هيّا نحزر الحروف.'],
   ['مرحباً! أنا فوفو، ماذا أرسم لك؟', 'مَرْحَباً! أَنا فُوفُو، ماذا أَرْسُمُ لَك؟'],
 
+  // **The line that introduces the dog had no entry at all**, so it was baked
+  // from bare text while every comparable line in the game has one. Two words
+  // in it are guesses without marks: «انظر» is the imperative of نَظَرَ and
+  // wants its hamzat wasl and its damma, or the engine picks between «anẓar»
+  // and «inẓir»; and «كلبي» is kalbī — a fatha away from kulbī, which is not
+  // a word. Reported as «عند التعريف بالكلب الكلام يحتاج نطق بشكل صحيح».
+  //
+  // Marked and bare were measured twice each and are equally steady here —
+  // 1.85/1.71s against 1.85/1.66s. A line this short does not have room to
+  // drift into the recitation register, so the marks are free, and free marks
+  // on an ambiguous word are worth having. The same marks on the long greeting
+  // cost a second of wobble; length is what decides, not the marks.
+  ['انظر! هذا كلبي.', 'اُنْظُرْ! هٰذا كَلْبي.'],
+
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
   // which is accusative. Said on every wrong answer, so the mistake was the
   // one a child hears most often in the whole game.
