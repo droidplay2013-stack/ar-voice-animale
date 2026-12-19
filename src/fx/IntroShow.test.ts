@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoxGeometry, Mesh } from 'three';
 
 import { IntroShow, type IntroLine } from './IntroShow';
+import { INTRO_LINES, introPraiseLines } from '@/config/introLines';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 
 const silentLogger = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
@@ -30,13 +31,13 @@ describe('IntroShow', () => {
     advance(show, 20);
 
     expect(lines.map((line) => line.text)).toEqual([
-      'مرحباً! أنا فوفو.',
+      INTRO_LINES.greeting,
       'ما هذا الحرف؟',
       // The letter and the thing, in the one sentence that links them. It was
       // «أحسنت! ك… أول حرف من» — a sentence about spelling, said to a child who
       // cannot read yet.
-      'ك مثل كلب!',
-      'هيا نلتقي به!',
+      ...introPraiseLines('كاف', 'كلب'),
+      INTRO_LINES.meet,
     ]);
     // And no parting instruction: `CommandLesson` owns everything said from
     // the moment the animal is there, and it used to teach «اجلس» immediately
@@ -55,7 +56,7 @@ describe('IntroShow', () => {
       // **A question that answers itself teaches that answering is optional.**
       // Twenty seconds — more than twice the whole unheld show — and it is
       // still waiting.
-      expect(lines.map((line) => line.text)).toEqual(['مرحباً! أنا فوفو.', 'ما هذا الحرف؟']);
+      expect(lines.map((line) => line.text)).toEqual([INTRO_LINES.greeting, INTRO_LINES.ask]);
       expect(onAsked).toHaveBeenCalledWith('ك');
       expect(onReveal).not.toHaveBeenCalled();
       expect(show.isAsking).toBe(true);
@@ -69,7 +70,7 @@ describe('IntroShow', () => {
       show.answer();
       advance(show, 12);
 
-      expect(lines.map((line) => line.text)).toContain('ك مثل كلب!');
+      expect(lines.map((line) => line.text)).toContain(introPraiseLines('كاف', 'كلب')[1]);
       expect(onReveal).toHaveBeenCalled();
       expect(onFinished).toHaveBeenCalled();
       expect(show.isAsking).toBe(false);
@@ -105,12 +106,16 @@ describe('IntroShow', () => {
     });
   });
 
-  it('asks the question before the letter is drawn', () => {
+  it('asks the question while a child is still watching', () => {
     const { show, lines } = createShow();
 
-    advance(show, 3.2);
+    // Six seconds, not three: the greeting is a recorded line now rather than a
+    // short invented one, and the question waits for it to finish instead of
+    // landing on top of it. The bound is a child's patience, not a schedule —
+    // the number is here so that a greeting long enough to lose them fails.
+    advance(show, 6);
 
-    expect(lines.map((line) => line.text)).toContain('ما هذا الحرف؟');
+    expect(lines.map((line) => line.text)).toContain(INTRO_LINES.ask);
     show.dispose();
   });
 
@@ -174,7 +179,7 @@ describe('IntroShow', () => {
     advance(show, 1.2); // mid-greeting
     expect(openMouth!.visible).toBe(true);
 
-    advance(show, 1.4); // the line has finished
+    advance(show, 2.6); // the line has finished, and the next has not begun
     expect(smile!.visible).toBe(true);
     show.dispose();
   });
@@ -184,9 +189,9 @@ describe('IntroShow', () => {
     const show = new IntroShow(silentLogger(), { guideSparkles: 16, dustCount: 64, speak });
     show.play({ letter: 'ك', word: 'كلب' });
 
-    advance(show, 4);
+    advance(show, 6);
 
-    expect(speak.mock.calls.map((call) => call[0])).toContain('ما هذا الحرف؟');
+    expect(speak.mock.calls.map((call) => call[0])).toContain(INTRO_LINES.ask);
     show.dispose();
   });
 

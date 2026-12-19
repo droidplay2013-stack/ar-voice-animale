@@ -25,6 +25,8 @@ class FakeEngine {
   continuous = false;
   interimResults = false;
   maxAlternatives = 0;
+  /** Chrome's on-device flag: the only setting that silences the system tone. */
+  processLocally: boolean | undefined = undefined;
 
   /** One per listening tone on a real phone. */
   starts = 0;
@@ -461,6 +463,103 @@ describe('WebSpeechRecognizer', () => {
 
     expect(engine?.starts).toBe(before + 1);
 
+    ears.dispose();
+  });
+});
+
+describe('speech that runs on the phone', () => {
+  /**
+   * The listening tone belongs to Android's recognition service, not to Chrome
+   * and not to this game, and no property of the Web Speech API mutes it. Every
+   * other guard in this file reduces how *often* it sounds. On-device
+   * recognition never calls that service, so there is nothing to chime — it is
+   * the only thing that can remove the tone rather than ration it.
+   *
+   * Its support on Android is disputed, so these tests are about the asking:
+   * the game must take it where it exists and be unharmed where it does not.
+   */
+  function withStatics(statics: Record<string, unknown>): void {
+    Object.assign(FakeEngine as unknown as Record<string, unknown>, statics);
+  }
+
+  function clearStatics(): void {
+    for (const key of ['available', 'install']) {
+      delete (FakeEngine as unknown as Record<string, unknown>)[key];
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeEngine.last = undefined;
+    (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
+  });
+
+  afterEach(() => {
+    clearStatics();
+    vi.useRealTimers();
+    delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
+  });
+
+  it('switches to the phone when the language is already on it', async () => {
+    withStatics({ available: () => Promise.resolve('available') });
+
+    const ears = makeRecognizer();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(FakeEngine.last?.processLocally).toBe(true);
+    ears.dispose();
+  });
+
+  it('asks for the voice pack when one can be fetched', async () => {
+    const install = vi.fn(() => Promise.resolve(true));
+    withStatics({ available: () => Promise.resolve('downloadable'), install });
+
+    const ears = makeRecognizer();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+
+    expect(install).toHaveBeenCalled();
+    expect(FakeEngine.last?.processLocally).toBe(true);
+    ears.dispose();
+  });
+
+  it('keeps listening through the cloud when the phone cannot', async () => {
+    // The likely answer on Android today. The game must be exactly as it was.
+    withStatics({ available: () => Promise.resolve('unavailable') });
+
+    const ears = makeRecognizer();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(FakeEngine.last?.processLocally).toBeUndefined();
+    open(ears);
+    FakeEngine.last?.hear('اجلس');
+    expect(FakeEngine.last?.starts).toBe(1);
+    ears.dispose();
+  });
+
+  it('is unharmed when the browser refuses to answer at all', async () => {
+    // A policy, an old Chrome, a browser that has the static and throws from
+    // it: all the same outcome, which is the one the game already works under.
+    withStatics({ available: () => Promise.reject(new Error('NotAllowedError')) });
+
+    const ears = makeRecognizer();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(FakeEngine.last?.processLocally).toBeUndefined();
+    open(ears);
+    expect(ears.isListening).toBe(true);
+    ears.dispose();
+  });
+
+  it('does not reach for statics the browser does not have', () => {
+    // Chrome before 139, and every other browser. Constructing must not throw.
+    clearStatics();
+    const ears = makeRecognizer();
+
+    expect(ears.isSupported).toBe(true);
+    expect(FakeEngine.last?.processLocally).toBeUndefined();
     ears.dispose();
   });
 });

@@ -6,7 +6,7 @@ import { ENGLISH_LINES } from '@/config/englishLines';
 import { ARABIC_LETTERS } from '@/config/arabic';
 import { ARABIC_LINES } from '@/config/arabicLines';
 import { ANIMAL_LINES } from '@/config/animalLines';
-import { INTRO_LINES, introLikeLine } from '@/config/introLines';
+import { INTRO_LINES, introPraiseLines, letterNameOf } from '@/config/introLines';
 import { ANIMALS, introLetterOf, introWordOf } from '@/config/animals';
 import { REPLY_LINES } from '@/config/replyLines';
 import { PARTY_LINES } from '@/config/partyLines';
@@ -65,7 +65,9 @@ function everySpokenLine(): string[] {
   lines.add(INTRO_LINES.ask);
   lines.add(INTRO_LINES.meet);
   for (const animal of ANIMALS) {
-    lines.add(introLikeLine(introLetterOf(animal), introWordOf(animal)));
+    for (const line of introPraiseLines(letterNameOf(introLetterOf(animal)), introWordOf(animal))) {
+      lines.add(line);
+    }
   }
 
   for (const drawable of DRAWABLES) {
@@ -107,17 +109,13 @@ const AWAITING_THE_RECORDER: readonly string[] = [
   // falls back to its one scripted «لم أسمعك جيداً», which is what it
   // said before any of this — so the feature is mute, not broken.
   ...Object.values(REPLY_LINES),
-  // The dog lesson's opening, now that the introduction owns the greeting: the
-  // lesson no longer says «انظر! هذا كلبي» over the top of it.
+  // The dog lesson's opening, now that the introduction owns the arrival: the
+  // lesson no longer says the dog is here over the top of the genie doing it.
   ANIMAL_LINES.playWith,
-  // The introduction itself. Until these are baked the greeting is read, not
-  // heard — which is how it has always played, because the baker could not see
-  // these lines at all until they moved into their own module.
-  INTRO_LINES.greeting,
-  // `INTRO_LINES.ask` is **not** on this list: the quiz asks the same question
-  // in the same words, so that clip is already in the bank and plays here too.
-  INTRO_LINES.meet,
-  ...ANIMALS.map((animal) => introLikeLine(introLetterOf(animal), introWordOf(animal))),
+  // **Nothing from the introduction is on this list any more.** Every line of
+  // it comes from the letter quiz's bank now, which is recorded, so the genie
+  // speaks from the first second instead of mouthing four silent sentences.
+  // Putting an unrecorded line back in it would be a regression, not an entry.
 ];
 
 describe('the recorded voice', () => {
@@ -135,6 +133,31 @@ describe('the recorded voice', () => {
     // synthesis for the changed lines, which on most Android phones means it
     // drops to *silence*, and nothing anywhere would say so.
     expect(missing, `run: node --experimental-strip-types tools/bake-voice.mjs`).toEqual([]);
+  });
+
+  it('speaks every line of the introduction, not one of them on screen only', () => {
+    // The reported fault, as a test: «فوفو يظهر لكن بدون صوت». Every line of
+    // the introduction used to be an invented sentence, so the genie appeared,
+    // mouthed four of them and said nothing — and a four-year-old cannot read
+    // the subtitles. They come from the letter quiz's bank now.
+    //
+    // The coverage test above would catch this too, but only by listing a
+    // sentence among two hundred. This one names the mode and the reason.
+    const spoken = [
+      INTRO_LINES.greeting,
+      INTRO_LINES.ask,
+      INTRO_LINES.meet,
+      ...ANIMALS.flatMap((animal) =>
+        introPraiseLines(letterNameOf(introLetterOf(animal)), introWordOf(animal)),
+      ),
+    ];
+
+    for (const line of spoken) {
+      expect(
+        clipKeys(line).some((key) => Object.hasOwn(VOICE_CLIPS, key)),
+        `the genie would mouth «${line}» in silence`,
+      ).toBe(true);
+    }
   });
 
   it('keeps the waiting list honest', () => {

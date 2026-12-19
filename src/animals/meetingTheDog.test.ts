@@ -5,6 +5,7 @@ import { IntroShow, type IntroLine } from '@/fx/IntroShow';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { CommandLesson } from './CommandLesson';
 import { letterChoices } from './letterChoices';
+import { introPraiseLines } from '@/config/introLines';
 
 /**
  * Meeting the dog: the genie's question, then the lesson — in that order.
@@ -98,9 +99,10 @@ describe('meeting the dog', () => {
     // The celebration, then the handover — the lesson's opening after it, not
     // over it.
     const order = lines.join(' | ');
-    expect(order).toContain('ك مثل كلب!');
+    const link = introPraiseLines('كاف', 'كلب')[1] as string;
+    expect(order).toContain(link);
     expect(order).toContain(ANIMAL_LINES.playWith);
-    expect(order.indexOf('ك مثل كلب!')).toBeLessThan(order.indexOf(ANIMAL_LINES.playWith));
+    expect(order.indexOf(link)).toBeLessThan(order.indexOf(ANIMAL_LINES.playWith));
     show.dispose();
   });
 

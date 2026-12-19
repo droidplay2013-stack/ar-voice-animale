@@ -27,6 +27,12 @@ import {
 interface BrowserRecognition {
   lang: string;
   continuous: boolean;
+  /**
+   * Chrome's on-device mode. Recognition runs in the phone instead of going to
+   * Google's servers — which is the only way the listening tone can actually
+   * stop, since the tone belongs to the Android recognition service.
+   */
+  processLocally?: boolean;
   interimResults: boolean;
   maxAlternatives: number;
   start(): void;
@@ -53,8 +59,27 @@ interface BrowserRecognitionEvent {
 /** How many readings of one utterance to ask the engine for. */
 const MAX_ALTERNATIVES = 5;
 
+/**
+ * The statics that offer on-device recognition, where the browser has them.
+ *
+ * `available` answers for a set of languages: «available» means the language
+ * pack is already on the phone, «downloadable» means `install` can fetch it.
+ * Both are recent and **their support on Android is disputed** — the
+ * documentation says desktop, one compatibility table says Chrome 139 on
+ * Android as an experiment, and a developer report has the first call on
+ * Android answering «unavailable». So this is written as a hope, not a plan:
+ * asked for at startup, used if it arrives, and never waited on.
+ */
+interface OnDeviceRecognition {
+  available?: (query: {
+    langs: readonly string[];
+    processLocally: boolean;
+  }) => Promise<string>;
+  install?: (query: { langs: readonly string[] }) => Promise<boolean>;
+}
+
 interface RecognitionWindow {
-  SpeechRecognition?: new () => BrowserRecognition;
+  SpeechRecognition?: (new () => BrowserRecognition) & OnDeviceRecognition;
   webkitSpeechRecognition?: new () => BrowserRecognition;
 }
 
@@ -244,14 +269,63 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     // beaten by an ordinary word that answers nothing.
     engine.maxAlternatives = MAX_ALTERNATIVES;
 
+    this.engine = engine;
+    this.askForOnDeviceSpeech(api.SpeechRecognition);
+
     engine.onstart = () => {
       this.running = true;
     };
     engine.onresult = (event) => this.handleResult(event);
     engine.onerror = (event) => this.handleError(event.error, event.message);
     engine.onend = () => this.handleEnd();
+  }
 
-    this.engine = engine;
+  /**
+   * Ask for recognition that runs in the phone, and take it if it comes.
+   *
+   * **This is the only thing that can remove the listening tone.** The tone is
+   * played by Android's recognition service, not by Chrome and not by this
+   * game, and no property of the Web Speech API mutes it — every other fix in
+   * this file reduces how *often* it sounds. On-device recognition never calls
+   * that service, so there is nothing to chime.
+   *
+   * Written to cost nothing when it is not there, because on Android it very
+   * likely is not: no `await` on the hot path, failures swallowed, and the
+   * cloud path untouched. If the flag does land, the engine picks it up on its
+   * next start; sessions already running are left alone.
+   *
+   * It is also the stronger privacy answer. The cloud path sends a child's
+   * voice to Google to be transcribed; on-device recognition does not leave
+   * the phone at all.
+   */
+  private askForOnDeviceSpeech(statics: OnDeviceRecognition | undefined): void {
+    const engine = this.engine;
+    if (!engine || !statics?.available) return;
+
+    const query = { langs: [this.locale], processLocally: true };
+    void Promise.resolve(statics.available(query))
+      .then(async (state) => {
+        if (state === 'downloadable' && statics.install) {
+          // A pack is hundreds of megabytes: asked for, never waited on, and
+          // the cloud path keeps working for every session until it arrives.
+          this.logger.info('asking for an on-device voice pack', { locale: this.locale });
+          await statics.install({ langs: [this.locale] });
+          state = 'available';
+        }
+        if (state !== 'available') {
+          this.logger.info('speech stays in the cloud, with its tone', { state });
+          return;
+        }
+        engine.processLocally = true;
+        this.logger.info('speech runs on the phone; no listening tone', {
+          locale: this.locale,
+        });
+      })
+      .catch((error: unknown) => {
+        // A refusing browser, a policy, an unsupported language: all the same
+        // answer, which is the one the game already works under.
+        this.logger.info('on-device speech unavailable', { error: String(error) });
+      });
   }
 
   get isSupported(): boolean {

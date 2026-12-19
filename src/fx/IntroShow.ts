@@ -1,5 +1,5 @@
 import { Group, Vector3, type Camera, type Object3D } from 'three';
-import { INTRO_LINES, introLikeLine } from '@/config/introLines';
+import { INTRO_LINES, introPraiseLines, letterNameOf } from '@/config/introLines';
 import type { Disposable } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
 import { GuideCharacter, type GuideExpression } from './GuideCharacter';
@@ -150,8 +150,15 @@ export class IntroShow implements Disposable {
      * Speech is optional and its timing is unpredictable across devices; the
      * guide must look like it is talking whether or not anything is audible.
      */
-    const say = (text: string, expression: GuideExpression): void => {
+    const say = (text: string, expression: GuideExpression): number => {
       const start = cursor;
+      // **The cursor follows the line.** It used to be set by hand — 0.9, then
+      // 3.0 — which held only while every line was short enough to finish in
+      // 2.1 seconds. The moment one was not, the beat that closes the mouth
+      // landed *after* the next line's opening beat, and `update` walks this
+      // list with a moving pointer: one out-of-order beat stalls every beat
+      // behind it. The whole question went missing, silently.
+      cursor = start + lineDuration(text) + LINE_GAP;
       beats.push({
         at: start,
         run: () => {
@@ -162,6 +169,7 @@ export class IntroShow implements Disposable {
         },
       });
       beats.push({ at: start + lineDuration(text), run: () => this.guide.setTalking(false) });
+      return start;
     };
 
     // ---- greeting -----------------------------------------------------------
@@ -172,10 +180,9 @@ export class IntroShow implements Disposable {
     say(INTRO_LINES.greeting, 'happy');
 
     // ---- the question -------------------------------------------------------
-    cursor = 3.0;
-    say(INTRO_LINES.ask, 'asking');
+    const askedAt = say(INTRO_LINES.ask, 'asking');
     beats.push({
-      at: cursor + 0.4,
+      at: askedAt + 0.4,
       run: () => {
         if (!this.dust.formText(request.letter, 1.6)) {
           this.logger.warn('letters cannot be rasterised here; the dust stays a cloud');
@@ -203,16 +210,19 @@ export class IntroShow implements Disposable {
         after.push({ at: at + lineDuration(text), run: () => this.guide.setTalking(false) });
       };
 
-      // **«ك مثل كلب»** — the letter and the thing, in the one sentence that
-      // links them. It replaced «أحسنت! ك… أول حرف من», which is a sentence
-      // about spelling said to a child who cannot yet read: the point is not
-      // that the word begins with the letter, it is that the letter *is* the
-      // dog about to walk onto the table.
+      // Praise, then the link — the letter quiz's own two sentences, in the
+      // voice the child has already heard say them. They were one invented
+      // line, «ك مثل كلب!», which read better and **had no recording**: the
+      // genie mouthed the best moment of the introduction in silence.
+      const praise = introPraiseLines(letterNameOf(request.letter), request.word);
       let mark = from + 0.2;
-      push(introLikeLine(request.letter, request.word), 'excited', mark);
+      push(praise[0] as string, 'excited', mark);
+
+      mark = from + 2.6;
+      push(praise[1] as string, 'excited', mark);
       after.push({ at: mark + 0.9, run: () => this.dust.formText(request.word, 1.5, 0.8) });
 
-      mark = from + 3.2;
+      mark = from + 5.4;
       push(INTRO_LINES.meet, 'excited', mark);
 
       if (request.target) {
@@ -244,14 +254,25 @@ export class IntroShow implements Disposable {
     if (request.onAsked) {
       // The letter is drawn and the show stops. `answer()` starts the rest.
       const asked = request.onAsked;
-      beats.push({ at: cursor + lineDuration(INTRO_LINES.ask) + 1.6, run: () => asked(request.letter) });
+      beats.push({
+        at: askedAt + lineDuration(INTRO_LINES.ask) + 1.6,
+        run: () => asked(request.letter),
+      });
       this.held = rest;
     } else {
       beats.push(...rest(6.2));
       this.held = undefined;
     }
 
-    this.beats = beats;
+    // Sorted, because `update` consumes them with a moving pointer: a beat out
+    // of order does not fire late, it holds up everything after it.
+    //
+    // This and the cursor above each prevent that on their own, so neither has
+    // a test that fails without the other — remove both and the question goes
+    // missing, which is how it was found. The duplication is deliberate: the
+    // cursor keeps the schedule readable, and this keeps any future beat that
+    // is appended out of order from silently swallowing the rest of the show.
+    this.beats = beats.sort((one, other) => one.at - other.at);
     this.nextBeat = 0;
     this.clock = 0;
     this.logger.info('intro started', {
@@ -316,6 +337,9 @@ export class IntroShow implements Disposable {
 }
 
 /** How long a line stays on screen and the mouth keeps moving. */
+/** The breath between one line and the next. */
+const LINE_GAP = 0.7;
+
 function lineDuration(text: string): number {
   return Math.min(3.4, Math.max(1.3, text.length * 0.085));
 }

@@ -35,7 +35,7 @@ import { ARABIC_LINES } from '../src/config/arabicLines.ts';
 import { pronounce } from '../src/audio/pronounce.ts';
 import { ANIMAL_LINES } from '../src/config/animalLines.ts';
 import { REPLY_LINES } from '../src/config/replyLines.ts';
-import { INTRO_LINES, introLikeLine } from '../src/config/introLines.ts';
+import { INTRO_LINES, introPraiseLines, letterNameOf } from '../src/config/introLines.ts';
 import { ANIMALS, introLetterOf, introWordOf } from '../src/config/animals.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -149,7 +149,9 @@ function everyLine() {
 
   // «ك مثل كلب!», one per animal that has a letter to be introduced by.
   for (const animal of ANIMALS) {
-    lines.add(introLikeLine(introLetterOf(animal), introWordOf(animal)));
+    for (const line of introPraiseLines(letterNameOf(introLetterOf(animal)), introWordOf(animal))) {
+      lines.add(line);
+    }
   }
 
   // The English quiz. Its templates expand per letter exactly as the studio's
