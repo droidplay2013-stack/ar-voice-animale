@@ -19,7 +19,13 @@
  * to build. It was restated in each of them once, and the copies drifted.
  */
 export interface StudioTurn {
-  /** A shape has appeared at least once this session. */
+  /**
+   * A shape has appeared at least once this session.
+   *
+   * Kept because the tap is spent on a shape — see `Game`'s `holding` phase —
+   * and because a mode whose ears are silent still has to know when a turn
+   * began. It no longer decides whether a tap is needed.
+   */
   readonly drewSomething: boolean;
   /** The chip, or «التالي», has been pressed since that shape appeared. */
   readonly tapped: boolean;
@@ -33,6 +39,20 @@ export interface StudioTurn {
 }
 
 export function studioNeedsTap(turn: StudioTurn): boolean {
-  if (!turn.drewSomething || turn.tapped) return false;
-  return turn.chimes;
+  if (turn.tapped) return false;
+  // **Every turn, on ears that chime — not just the ones after a shape.**
+  //
+  // The first turn used to open itself even there, on the reasoning that
+  // nothing has taught the child the chip is a button yet and a mode that is
+  // silent until pressed looks broken. That was a trade against one tone. It is
+  // the wrong trade now that the two ways of hearing are two systems: where
+  // opening the ears is silent there is no chip to learn, and where it chimes
+  // the whole point is that a tone only ever follows a press. Asked for as
+  // «النظام الثاني… يكون الكلام فقط بضغطة زر حتى لا تزعجني الطنطنة».
+  //
+  // What replaces the first free turn is the chip being on screen from the
+  // moment the mode knows it can hear, rather than from the first time it
+  // opened its ears — see `Game.reportListening`.
+  if (turn.chimes) return true;
+  return false;
 }

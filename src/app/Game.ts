@@ -59,6 +59,7 @@ import type { SpeechRecognizer } from '@/voice/SpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
 import { isLeadIn } from '@/guide/leadIn';
 import { studioNeedsTap } from '@/guide/studioTurn';
+import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { MicLevel } from '@/audio/MicLevel';
 import { parseCommand } from '@/commands/LocalCommandParser';
@@ -211,6 +212,14 @@ export class Game implements Disposable {
   private animalEars: SpeechRecognizer | undefined;
   /** True while the guide's own voice is in the room. */
   private animalTalking = false;
+  /**
+   * The child has asked the dog to listen, on ears that charge a tone for it.
+   *
+   * Latched for the session rather than per command: the dog is a mode for
+   * saying many things in a row, and a press per word would be worse than the
+   * chime it saves. One press says «I am going to talk to you now».
+   */
+  private animalAsked = false;
   /** How long it has claimed to be talking, so a lost callback cannot deafen it. */
   private talkingFor = 0;
   /** Seconds the child has had the reticle and not used it. */
@@ -624,6 +633,9 @@ export class Game implements Disposable {
     this.fetchLeg = undefined;
     this.barkOnArrival = false;
     this.animalEars = undefined;
+    // Per session: a press belongs to the dog that was on the table when it
+    // was made.
+    this.animalAsked = false;
     this.animalTalking = false;
     this.talkingFor = 0;
     this.unplacedFor = 0;
@@ -1124,6 +1136,11 @@ export class Game implements Disposable {
       this.voice = undefined;
     });
     this.context.bus.emit('voice:availability', { available: true });
+    // **The chip, from the moment the mode knows it can hear.** It used to
+    // appear at the first listening state, which on the press-to-talk path
+    // never arrives: nothing opens the ears until the chip is pressed, and the
+    // chip was not on screen to press.
+    this.reportListening(recognizer, false);
   }
 
   /**
@@ -1396,12 +1413,24 @@ export class Game implements Disposable {
    * to speak reads as a fault; worse, the engine would hear «اجلس» out of the
    * phone's own speaker and the dog would sit without the child saying a word.
    */
-  private listenToChild(): void {
+  private listenToChild(options: { asked?: boolean } = {}): void {
     if (!this.animalEars) return;
     // Not over the guide's own voice. Every line of the lesson calls this
     // again as it ends, so a wish made mid-sentence is granted a moment later
     // rather than needing to be remembered.
     if (this.animalTalking) return;
+    if (options.asked) this.animalAsked = true;
+    // **On ears that chime, only when the child asks.** Every session those
+    // open plays Android's listening tone and the page cannot mute it, so the
+    // lesson calling this at the end of every line chimed its way through the
+    // whole introduction. The tone follows a press now and nothing else; on
+    // the server's silent ears nothing is held back. See `listeningPolicy`.
+    if (pressToTalk(this.animalEars) && !this.animalAsked) {
+      // Stopped rather than left unopened: the recogniser restarts itself when
+      // a session ends, so declining to call `start()` holds nothing back.
+      this.animalEars.stop();
+      return;
+    }
     this.animalEars.start();
   }
 
@@ -1456,8 +1485,16 @@ export class Game implements Disposable {
     // They open when the introduction finishes, and `ui:listen-again` opens
     // them again afterwards, which is the only way back from a silence long
     // enough for the engine to let go.
-    this.resources.add(this.context.bus.on('ui:listen-again', () => this.listenToChild()));
+    this.resources.add(
+      this.context.bus.on('ui:listen-again', () => this.listenToChild({ asked: true })),
+    );
     this.context.bus.emit('voice:availability', { available: true });
+    // **The chip, from the moment the mode knows it can hear.** It used to
+    // appear at the first listening state, which on the press-to-talk path
+    // never arrives — nothing opens the ears until the chip is pressed, and the
+    // chip was not on screen to press. A mode you cannot talk to and cannot see
+    // why.
+    this.reportListening(recognizer, false);
     this.resources.addFn(() => recognizer.dispose());
   }
 
@@ -1998,6 +2035,11 @@ export class Game implements Disposable {
       }),
     );
     this.context.bus.emit('voice:availability', { available: true });
+    // **The chip, from the moment the mode knows it can hear.** It used to
+    // appear at the first listening state, which on the press-to-talk path
+    // never arrives: nothing opens the ears until the chip is pressed, and the
+    // chip was not on screen to press.
+    this.reportListening(recognizer, false);
     this.resources.addFn(() => {
       recognizer.dispose();
       this.studioEars = undefined;

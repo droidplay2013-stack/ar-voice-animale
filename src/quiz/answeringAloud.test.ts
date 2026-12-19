@@ -117,12 +117,20 @@ function openQuestion(): {
 
   // Exactly what `LetterQuizSession` does per question, in its order: the
   // phase, the choices, then the guide's line over the top of both.
+  //
+  // **And then the child's press.** This is the browser's recogniser, which
+  // plays Android's listening tone on every session it opens — so the quiz no
+  // longer opens it by itself; the chip does. See `listeningPolicy`. The press
+  // belongs in the harness rather than in each test because it is now part of
+  // «a question is standing» on this path, exactly as the phase and the choices
+  // are, and `nothingListensUntilTheChildAsks` below is what holds that honest.
   const ask = (): void => {
     voice.setPhase('waiting');
     voice.setChoices(['ج', 'س', 'ق', 'ب']);
     voice.setTalking(true);
     vi.advanceTimersByTime(1200); // «ما هذا الحرف؟»
     voice.setTalking(false);
+    voice.listenAgain();
     vi.advanceTimersByTime(600); // the pause before a child starts
   };
 
@@ -139,6 +147,43 @@ describe('answering the Arabic quiz out loud', () => {
   afterEach(() => {
     vi.useRealTimers();
     delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
+  });
+
+  it('opens nothing at all until the child asks it to', () => {
+    // **The second of the two systems**, asked for as «النظام الثاني عند فشل
+    // الأول يكون الكلام فقط بضغطة زر حتى لا تزعجني الطنطنة». Every session this
+    // recogniser opens plays a tone the page cannot mute, so a question that
+    // opened the ears by itself chimed at a child who might still be reading
+    // it. Now the tone only ever follows a press, which is the one thing it
+    // could usefully mean.
+    const { voice, engine } = openQuestion();
+    voice.setPhase('waiting');
+    voice.setChoices(['ج', 'س', 'ق', 'ب']);
+    vi.advanceTimersByTime(5000);
+
+    expect(engine.running, 'it chimed without being asked').toBe(false);
+    expect(engine.starts).toBe(0);
+
+    voice.listenAgain();
+    vi.advanceTimersByTime(1200);
+
+    expect(engine.running).toBe(true);
+    expect(engine.starts).toBe(1);
+  });
+
+  it('needs a fresh press for a fresh question', () => {
+    // One press, one question. A press that carried over would chime at the
+    // child on a question they had not asked to answer yet.
+    const { voice, engine, ask } = openQuestion();
+    ask();
+    expect(engine.running).toBe(true);
+
+    voice.setPhase('correct');
+    voice.setPhase('waiting');
+    voice.setChoices(['ج', 'س', 'ق', 'ب']);
+    vi.advanceTimersByTime(5000);
+
+    expect(engine.running).toBe(false);
   });
 
   it('is listening by the time the child answers', () => {

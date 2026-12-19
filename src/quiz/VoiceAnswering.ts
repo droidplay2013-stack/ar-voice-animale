@@ -4,6 +4,7 @@ import { SpeechErrorCode, type SpeechRecognizer } from '@/voice/SpeechRecognizer
 import { normalizeSpoken } from '@/voice/spokenText';
 import { hearLetter, type HearableLetter } from './hearLetter';
 import type { QuizPhase } from './LetterQuizSession';
+import { pressToTalk } from '@/voice/listeningPolicy';
 
 /**
  * Lets the child answer the quiz out loud.
@@ -65,6 +66,15 @@ export class VoiceAnswering implements Disposable {
   /** Cleared on every new question, so one utterance answers once. */
   private answered = false;
   private blocked = false;
+  /**
+   * The child has asked to be heard, on the ears that charge a tone for it.
+   *
+   * One press, one question. Cleared when a new question appears, because the
+   * press was for the question that was standing when they made it — and a
+   * press that carried over would chime at them on a question they were still
+   * reading. See `listeningPolicy`.
+   */
+  private armed = false;
   /** Whether the phrase being judged is the engine's settled answer. */
   private lastWasFinal = true;
   /** When the standing question went up, for the deaf moment after it. */
@@ -125,6 +135,7 @@ export class VoiceAnswering implements Disposable {
     this.phase = phase;
     if (phase === 'waiting') {
       this.answered = false;
+      this.armed = false;
       this.askedAt = this.now();
     }
     this.sync();
@@ -140,6 +151,7 @@ export class VoiceAnswering implements Disposable {
    * the only way back that does not cost a tone to offer.
    */
   listenAgain(): void {
+    this.armed = true;
     this.sync();
   }
 
@@ -215,7 +227,12 @@ export class VoiceAnswering implements Disposable {
       this.isAvailable &&
       this.phase === 'waiting' &&
       !this.answered &&
-      this.choices.length > 0
+      this.choices.length > 0 &&
+      // **And, on ears that chime, only when asked.** Every session those open
+      // plays a tone the page cannot mute, so a question that opens them by
+      // itself chimes at a child who may still be reading it. The server's ears
+      // make no sound and are simply held open. See `listeningPolicy`.
+      (this.armed || !pressToTalk(this.recognizer))
     );
   }
 

@@ -2,10 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { studioNeedsTap } from './studioTurn';
 
 describe('whose turn it is in the studio', () => {
-  it('opens the first turn by itself, before anything has been drawn', () => {
-    // Nothing has taught the child that the chip is a button yet, and a mode
-    // that is silent until pressed is a mode that looks broken.
-    expect(studioNeedsTap({ drewSomething: false, tapped: false, chimes: true })).toBe(false);
+  it('asks for a press on the very first turn too, when the ears chime', () => {
+    // The first turn used to be free, traded against one tone on the reasoning
+    // that nothing had taught the child the chip was a button yet. The trade is
+    // off: the two ways of hearing are two systems now, and on the one that
+    // chimes the whole point is that a tone only ever follows a press.
+    expect(studioNeedsTap({ drewSomething: false, tapped: false, chimes: true })).toBe(true);
+  });
+
+  it('never asks for a press when the ears are silent', () => {
+    for (const drewSomething of [false, true]) {
+      expect(studioNeedsTap({ drewSomething, tapped: false, chimes: false })).toBe(false);
+    }
   });
 
   it('waits for a tap after a shape, when the ears chime', () => {
