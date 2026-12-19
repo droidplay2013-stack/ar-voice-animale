@@ -25,8 +25,33 @@ const next = (root: HTMLElement): HTMLElement =>
   root.querySelector('.choice--next') as HTMLElement;
 const micText = (root: HTMLElement): string => root.querySelector('.mic__text')?.textContent ?? '';
 const heard = (root: HTMLElement): HTMLElement => root.querySelector('.heard') as HTMLElement;
+const thinking = (root: HTMLElement): HTMLElement =>
+  root.querySelector('.thinking') as HTMLElement;
 
 describe('the studio HUD', () => {
+  it('shows that the server is holding the answer, and stops when it arrives', () => {
+    // The second between asking and anything moving. The genie is in `drawing`
+    // for that second *and* for the animation after it, so the phase cannot
+    // mark it — which is why there is a separate event to read.
+    const { root, bus } = mount();
+
+    expect(thinking(root).classList.contains('thinking--visible')).toBe(false);
+
+    bus.emit('guide:thinking', { thinking: true });
+    expect(thinking(root).classList.contains('thinking--visible')).toBe(true);
+
+    bus.emit('guide:thinking', { thinking: false });
+    expect(thinking(root).classList.contains('thinking--visible')).toBe(false);
+  });
+
+  it('says in words that it is thinking, not only in dots', () => {
+    // The dots are `aria-hidden`, so without the word a screen reader is told
+    // nothing at all, and a child who cannot read still has a parent who can.
+    const { root } = mount();
+
+    expect(thinking(root).textContent).toContain('يفكّر');
+  });
+
   it('says «wait», not «press», when the ears open themselves again', () => {
     // The reported fault: «يجب أن أضغط على اضغط وتكلم… أريد التحدث بسلاسة».
     // A tap is a real instruction only where it is the only way back. On the

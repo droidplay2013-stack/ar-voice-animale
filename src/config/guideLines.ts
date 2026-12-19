@@ -80,7 +80,7 @@ export const GUIDE_LINES: GuideLineBank = Object.freeze({
    * way to make a mode feel like a conversation rather than a menu.
    */
   greetings: [
-    'أنا فوفو! ماذا أرسم لك؟',
+    'مرحباً! أنا فوفو، ماذا أرسم لك؟',
   ],
 
   // Empty until a harvest fills it. The genie is complete without it; every

@@ -21,17 +21,24 @@ export const ARABIC_LINES = {
    * Two clauses and no more: a name, and the game. Everything else about the
    * mode is already on screen, and `ask` follows this immediately.
    *
-   * **Shorter again, and said rather than announced.** «مرحباً! أنا فوفو…
-   * احزر الحرف معي!» took 4.7 seconds to say — the greeting, the ellipsis and
-   * an imperative, read in the deliberate register that heavy vowelling puts a
-   * speech engine into. A child met a herald. «هيا نحزر» is the same
-   * information in half the time and invites rather than instructs: he is
-   * going to play too. Asked for as «اجعل التعريف جيد وعفوي مناسب للاطفال».
+   * **Shorter, and said rather than announced.** «مرحباً! أنا فوفو… احزر الحرف
+   * معي!» took 4.7 seconds — the ellipsis and the imperative, read in the
+   * deliberate register that heavy vowelling puts a speech engine into. A
+   * child met a herald. «هيا نحزر» invites rather than instructs: he is going
+   * to play too. Asked for as «اجعل التعريف جيد وعفوي مناسب للاطفال».
+   *
+   * **And it greets the child first.** «مرحباً» went out with the ellipsis and
+   * was asked back — «اجعل المساعد يرحب بالطفل» — which is right: what made
+   * the old line long was the trailing-off and the command, not the hello, and
+   * a stranger who opens with his own name has not said hello to anybody. It
+   * costs 0.37s, measured, and only that much because the clause after the
+   * name is joined with a comma rather than ended with a full stop; see
+   * `pronounce.ts`, where the same choice saved a second.
    *
    * Read by the dog's introduction too, through `INTRO_LINES.greeting`, where
    * the child also begins by guessing a letter.
    */
-  welcome: 'أنا فوفو! هيا نحزر الحروف.',
+  welcome: 'مرحباً! أنا فوفو، هيا نحزر الحروف.',
   ask: 'ما هذا الحرف؟',
   /** `{name}` is the letter's name, not its shape: جيم, not ج. */
   correct: 'أحسنت! هذا حرف {name} 🎉',

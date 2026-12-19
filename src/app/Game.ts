@@ -1520,19 +1520,27 @@ export class Game implements Disposable {
     if (!replies) return;
 
     const asked = said;
-    void replies.forWhatWasSaid(asked).then((reply) => {
-      // Dropped if the question moved on while the model was thinking. The
-      // child answered, or gave up and pressed a button, and a line about the
-      // thing they said ten seconds ago arriving over the next question is
-      // worse than no line at all.
-      if (!reply || !this.voice || this.content === 'animal') return;
-      const line = REPLY_LINES[reply];
-      this.context.bus.emit('guide:line', { text: line, expression: 'asking' });
-      this.speech.speak(line, {
-        onStart: () => this.voice?.setTalking(true),
-        onEnd: () => this.voice?.setTalking(false),
+    // The quiz asks the model too, and from the child's side it is the same
+    // wait: they said something, the screen wrote it down, and nothing more
+    // happened. Cleared in `finally` so a network error does not leave the
+    // mark up for the rest of the game.
+    this.context.bus.emit('guide:thinking', { thinking: true });
+    void replies
+      .forWhatWasSaid(asked)
+      .finally(() => this.context.bus.emit('guide:thinking', { thinking: false }))
+      .then((reply) => {
+        // Dropped if the question moved on while the model was thinking. The
+        // child answered, or gave up and pressed a button, and a line about
+        // the thing they said ten seconds ago arriving over the next question
+        // is worse than no line at all.
+        if (!reply || !this.voice || this.content === 'animal') return;
+        const line = REPLY_LINES[reply];
+        this.context.bus.emit('guide:line', { text: line, expression: 'asking' });
+        this.speech.speak(line, {
+          onStart: () => this.voice?.setTalking(true),
+          onEnd: () => this.voice?.setTalking(false),
+        });
       });
-    });
   }
 
   /**
@@ -1857,6 +1865,7 @@ export class Game implements Disposable {
             name: drawable.name,
           })),
         }),
+      onThinking: (thinking) => this.context.bus.emit('guide:thinking', { thinking }),
       onPhase: (phase) => {
         this.context.bus.emit('guide:phase', { phase });
         // Both keyed on the shape's arrival, not on the request. A request

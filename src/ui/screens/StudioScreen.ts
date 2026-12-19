@@ -130,6 +130,26 @@ export class StudioScreen implements Screen {
       }),
     );
 
+    // **A sign that the wait is the server's, not the game's.** Between a
+    // child saying what they want and anything moving there is a second or
+    // more of nothing, and nothing is exactly what a broken game looks like.
+    // Three dots animated in CSS rather than a spinner, because a spinner in
+    // this HUD would be the only thing on screen that is not a face, a word
+    // or a toy. Asked for as «اجعله يظهر على الشاشة انه يفكر».
+    const thinking = el('p', { className: 'thinking' }, [
+      el('span', { className: 'thinking__text', text: 'يفكّر' }),
+      el('span', { className: 'thinking__dots', attrs: { 'aria-hidden': 'true' } }, [
+        el('span'),
+        el('span'),
+        el('span'),
+      ]),
+    ]);
+    this.resources.add(
+      context.bus.on('guide:thinking', ({ thinking: busy }) =>
+        thinking.classList.toggle('thinking--visible', busy),
+      ),
+    );
+
     const choices = el('nav', {
       className: 'choices',
       attrs: { 'aria-label': 'اختر ما يرسمه المساعد' },
@@ -213,7 +233,7 @@ export class StudioScreen implements Screen {
       el('header', { className: 'hud__bar' }, [back]),
       line,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [heard, mic, playHint, effects, next, choices]),
+      el('footer', { className: 'hud__footer' }, [heard, thinking, mic, playHint, effects, next, choices]),
     ]);
   }
 

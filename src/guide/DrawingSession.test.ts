@@ -30,21 +30,70 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 }
 
-function createSession(
-  brain: GuideBrain,
-): { session: DrawingSession; lines: string[]; offers: Drawable[][]; phases: SessionPhase[] } {
+function createSession(brain: GuideBrain): {
+  session: DrawingSession;
+  lines: string[];
+  offers: Drawable[][];
+  phases: SessionPhase[];
+  thinking: boolean[];
+} {
   const lines: string[] = [];
   const offers: Drawable[][] = [];
   const phases: SessionPhase[] = [];
+  const thinking: boolean[] = [];
   const session = new DrawingSession(silent(), brain, {
     onLine: (line) => lines.push(line),
     onOffer: (offer) => offers.push([...offer]),
     onPhase: (phase) => phases.push(phase),
+    onThinking: (busy) => thinking.push(busy),
   });
-  return { session, lines, offers, phases };
+  return { session, lines, offers, phases, thinking };
 }
 
 describe('DrawingSession', () => {
+  it('says it is waiting on the brain, and says when it has stopped', async () => {
+    // What the screen puts a mark on: the gap between a request leaving and
+    // an answer arriving. Both ends matter equally — a mark that goes up and
+    // never comes down is worse than none, because it then says nothing.
+    const { session, thinking } = createSession(new ScriptedGuideBrain());
+
+    // The greeting is a request too, and reports as one.
+    session.start();
+    await settle();
+    expect(thinking).toEqual([true, false]);
+
+    session.choose(star);
+    expect(thinking).toEqual([true, false, true]);
+
+    await settle();
+    expect(thinking).toEqual([true, false, true, false]);
+    session.dispose();
+  });
+
+  it('stops saying it is thinking when the brain fails', async () => {
+    // The case that would strand the mark. A brain that throws still has to
+    // clear it, or every later wait in that session is invisible because the
+    // screen already shows one.
+    const broken: GuideBrain = {
+      id: 'broken',
+      greet: async () => {
+        throw new Error('no');
+      },
+      respondTo: async () => {
+        throw new Error('no');
+      },
+    };
+    const { session, thinking } = createSession(broken);
+
+    session.start();
+    await settle();
+
+    expect(thinking).toEqual([true, false]);
+    // And the session recovered rather than stalling, so the child can ask.
+    expect(session.currentPhase).toBe('waiting');
+    session.dispose();
+  });
+
   it('greets, then hands the floor to the child and waits', async () => {
     const { session, lines, offers } = createSession(new ScriptedGuideBrain());
 

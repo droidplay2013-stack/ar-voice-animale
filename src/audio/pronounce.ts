@@ -68,18 +68,23 @@ const PHRASES: readonly (readonly [string, string])[] = [
 
   // **He introduces himself in both modes, and the engine guessed both wrong.**
   //
-  // Two faults at once, reported as «راعي النطق الصحيح للكلمات». The commas
-  // around «فوفو» are the finding above, applied: without them the engine
-  // swallows one of the two long vowels and he introduces himself as somebody
-  // else. They are in the spoken form only — the screen shows the plain line,
-  // as it does for every other entry here.
+  // Two faults at once, reported as «راعي النطق الصحيح للكلمات», and later a
+  // greeting asked back in — «اجعل المساعد يرحب بالطفل».
+  //
+  // **One comma, after the name, not two around it.** Both commas cost real
+  // time: «مرحباً! أنا، فوفو. هيا نحزر الحروف.» ran 4.44s, and the same line
+  // with one comma and no full stop runs 3.33s — a second and a tenth, in
+  // front of a child who has not been given anything to do yet. So the
+  // finding above was tested rather than assumed: both clips were sent back
+  // through Scribe, and both come back «مرحبًا أنا فوفو…» with the name
+  // whole. The trailing boundary is what the vowel needed.
   //
   // Vowelled only where the ending is in doubt, which is the second half of
   // why these were slow. A line marked all the way through puts the engine
   // into the deliberate register it uses for recitation, and a four-year-old
   // meeting a new character does not want to be recited to.
-  ['أنا فوفو! هيا نحزر الحروف.', 'أَنا، فُوفُو! هَيّا نَحْزِرُ الْحُروف.'],
-  ['أنا فوفو! ماذا أرسم لك؟', 'أَنا، فُوفُو! ماذا أَرْسُمُ لَك؟'],
+  ['مرحباً! أنا فوفو، هيا نحزر الحروف.', 'مَرْحَباً! أَنا فُوفُو، هَيّا نَحْزِرُ الْحُروف.'],
+  ['مرحباً! أنا فوفو، ماذا أرسم لك؟', 'مَرْحَباً! أَنا فُوفُو، ماذا أَرْسُمُ لَك؟'],
 
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
   // which is accusative. Said on every wrong answer, so the mistake was the

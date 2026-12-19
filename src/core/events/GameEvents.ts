@@ -128,6 +128,21 @@ export interface GameEvents {
   /** Where the studio is in its loop. The HUD reads it; nothing else should. */
   'guide:phase': { phase: string };
   /**
+   * True while a request to the model is in flight, false when it settles.
+   *
+   * Its own event and not a phase, because the two answer different questions
+   * and do not line up. The studio is in `drawing` for the whole of the wait
+   * *and* for the seconds of dust after it; the quiz is in `waiting` through
+   * both, since a child whose answer was not understood is still being asked.
+   * Neither phase can say «the server has this and has not answered yet», and
+   * that second of nothing is exactly what needs a sign on it.
+   *
+   * Strictly a hint for the screen. Nothing waits on it and nothing is
+   * cancelled by it — a request that never settles leaves the mark up, which
+   * is honest, and the modes recover on their own either way.
+   */
+  'guide:thinking': { thinking: boolean };
+  /**
    * How bright the child's actual room is, relative to a bright indoor scene.
    *
    * Published on change only. Devices without `light-estimation` never send it,

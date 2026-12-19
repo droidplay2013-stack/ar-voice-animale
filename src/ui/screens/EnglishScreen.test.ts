@@ -25,6 +25,24 @@ function mount(): { root: HTMLElement; bus: EventBus<GameEvents>; screen: Englis
 const heardText = (root: HTMLElement): string => root.querySelector('.heard__text')?.textContent ?? '';
 const heardLine = (root: HTMLElement): HTMLElement => root.querySelector('.heard') as HTMLElement;
 
+describe('the quiz HUD marks a wait on the server', () => {
+  it('shows it while the answer is in flight, and clears it after', () => {
+    // The quiz reaches the model only when its own matcher failed, which is
+    // precisely the moment the child has said something and seen nothing
+    // happen. The phase is `waiting` throughout and cannot mark it.
+    const { root, bus } = mount();
+    const mark = (): HTMLElement => root.querySelector('.thinking') as HTMLElement;
+
+    expect(mark().classList.contains('thinking--visible')).toBe(false);
+
+    bus.emit('guide:thinking', { thinking: true });
+    expect(mark().classList.contains('thinking--visible')).toBe(true);
+
+    bus.emit('guide:thinking', { thinking: false });
+    expect(mark().classList.contains('thinking--visible')).toBe(false);
+  });
+});
+
 describe('the quiz HUD says what it heard', () => {
   it('says nothing before anything has been said', () => {
     const { root } = mount();

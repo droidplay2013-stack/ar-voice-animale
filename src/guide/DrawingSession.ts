@@ -49,6 +49,16 @@ export interface DrawingSessionOptions {
   /** What the child may pick from now. Empty while the genie is busy. */
   readonly onOffer?: (offer: readonly Drawable[]) => void;
   readonly onPhase?: (phase: SessionPhase) => void;
+  /**
+   * True while the brain is being asked, false the moment it settles.
+   *
+   * Separate from `onPhase` because the phases cannot express it: `drawing`
+   * covers the wait *and* the dust that follows, so a screen reading phases
+   * alone cannot tell a second spent on the network from a second spent on an
+   * animation. Asked for as «عندما يكون الخادم مشغول باحضار الاجابة اجعله
+   * يظهر على الشاشة انه يفكر».
+   */
+  readonly onThinking?: (thinking: boolean) => void;
 }
 
 /** Seconds per character, for how long a line stays on screen. */
@@ -503,6 +513,12 @@ export class DrawingSession implements Disposable {
   /** Runs a brain call and applies whatever comes back. */
   private async take(call: () => Promise<GuideTurn>): Promise<void> {
     this.pending = true;
+    // Announced here rather than at each call site, so a third kind of request
+    // added later cannot forget to say it is waiting. Both ends fire even when
+    // the brain answers from a script without touching the network: a request
+    // that settles in a millisecond raises and clears the mark in the same
+    // frame, and the screen is told to hide it before it ever paints.
+    this.options.onThinking?.(true);
     try {
       this.apply(await call());
     } catch (error) {
@@ -514,6 +530,7 @@ export class DrawingSession implements Disposable {
       this.options.onOffer?.(this.offer);
     } finally {
       this.pending = false;
+      this.options.onThinking?.(false);
     }
   }
 
