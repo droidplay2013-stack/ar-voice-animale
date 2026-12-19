@@ -82,6 +82,114 @@ describe('every shader in src/fx', () => {
     expect(offences).toEqual([]);
   });
 
+  /**
+   * Words GLSL ES will not let you use as a name, however harmless they look.
+   *
+   * Not a complete list of the specification's reserved words — a complete list
+   * is mostly keywords nobody would reach for. These are the ones that read as
+   * perfectly ordinary variable names in a graphics shader, which is exactly
+   * why one of them gets written. `half` was written here, in a half-vector,
+   * which is what a half-vector is called.
+   */
+  const RESERVED = [
+    'half',
+    'fixed',
+    'double',
+    'long',
+    'short',
+    'unsigned',
+    'input',
+    'output',
+    'cast',
+    'sizeof',
+    'union',
+    'namespace',
+    'using',
+    'common',
+    'partition',
+    'active',
+    'resource',
+    'superp',
+  ];
+
+  /**
+   * Built-ins a local must not take the name of AND then call.
+   *
+   * GLSL lets a variable shadow a built-in's name quietly; what it will not
+   * forgive is calling the built-in afterwards. So the test asks for both:
+   * `distance` as a plain float is fine and ships in GuideCharacter, while a
+   * `float step` in a shader that also calls `step()` will not compile. The
+   * gem shader carries a comment recording that exact mistake — «Named texel,
+   * not step» — and a comment is not a test, which is why a loop counter
+   * called `step` reached the glow shader months later.
+   */
+  const BUILTINS = [
+    'step',
+    'mix',
+    'clamp',
+    'smoothstep',
+    'length',
+    'normalize',
+    'distance',
+    'reflect',
+    'refract',
+    'floor',
+    'fract',
+    'pow',
+    'exp',
+    'sqrt',
+    'texture',
+  ];
+
+  /** Every name declared inside a shader's body, locals and loop counters. */
+  function locals(body: string): { name: string; file: string }[] {
+    const main = body.slice(body.indexOf('void main()'));
+    return [
+      ...main.matchAll(
+        /(?:^|\(|\s)(?:float|int|bool|vec[234]|mat[234]|ivec[234]|bvec[234])\s+(\w+)\s*[=;)]/gm,
+      ),
+    ].map((match) => ({ name: match[1] as string, file: '' }));
+  }
+
+  it('never names a local something GLSL ES has reserved', () => {
+    // three logs the compile failure and draws nothing. The console stays
+    // clean, the draw call stays healthy, and the effect is simply absent.
+    const offences: string[] = [];
+
+    for (const { file, body } of shaders()) {
+      for (const { name } of locals(body)) {
+        if (RESERVED.includes(name)) offences.push(`${file}: "${name}" is reserved`);
+      }
+    }
+
+    expect(offences).toEqual([]);
+  });
+
+  it('never names a local over a built-in the same shader calls', () => {
+    const offences: string[] = [];
+
+    for (const { file, body } of shaders()) {
+      for (const { name } of locals(body)) {
+        if (!BUILTINS.includes(name)) continue;
+        // A declaration has no parenthesis, so this only matches a call.
+        if (new RegExp(`\\b${name}\\s*\\(`).test(body)) {
+          offences.push(`${file}: "${name}" shadows a built-in it calls`);
+        }
+      }
+    }
+
+    expect(offences).toEqual([]);
+  });
+
+  it('finds the locals it claims to be checking', () => {
+    // The two checks above pass trivially if the pattern matches nothing —
+    // which is how the first version of the scanner in this file went wrong.
+    const found = shaders().flatMap(({ body }) => locals(body));
+
+    expect(found.length).toBeGreaterThan(40);
+    expect(found.some((one) => one.name === 'texel')).toBe(true);
+  });
+
   it('closes every block it opens', () => {
     for (const { file, body } of shaders()) {
       const opens = (body.match(/\{/g) ?? []).length;

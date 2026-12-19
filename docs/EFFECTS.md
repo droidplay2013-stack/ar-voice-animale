@@ -467,3 +467,56 @@ Related trap, found while writing the picture's shader: GLSL has builtins named
 `step`, `length`, `normalize` and so on, and a local of the same name shadows
 them. Nothing broke, because nothing in that shader called `step()` — which is
 precisely how that kind of thing survives to bite someone later.
+
+That note sat here as a note for months, and then a loop counter called `step`
+was written into the glow shader anyway. So the scanner now checks two more
+things, and both of them earn their place by having already happened:
+
+- **Reserved words.** GLSL ES keeps a list of names for future use, and `half`
+  is on it. A half-vector is called a half-vector, so `vec3 half` is what gets
+  typed. It compiles nowhere.
+- **A local that shadows a builtin the same shader calls.** Only when it calls
+  it: a `float distance` ships in `GuideCharacter` and is perfectly legal,
+  because nothing there calls `distance()`. Flagging the name alone would mean
+  flagging working code, so the check asks for the call too.
+
+Both were falsified before being trusted — `half` put back, and a local named
+`mix` introduced into a shader that calls `mix()`.
+
+## How the letter arrives
+
+Asked for as «أريد للحرف أن يتجسد بشكل أكثر جمالاً وواقعية».
+
+It used to cross-fade: `uOpacity` from 0 to 1, the whole letter at once, over
+the dust that had just finished gathering. Nothing wrong with it, and nothing
+to it either — a letter that fades in is a picture being turned up, not a thing
+becoming solid.
+
+Now the shader gates on the glyph's own distance field. `uForm` drives a
+threshold that falls from above the thickest part of the stroke down past the
+thinnest, and every texel the front has not reached is discarded. So the letter
+grows outward from the fat middle of its strokes into the tips and the serifs,
+which is the order the same letter would grow in if it really were crystal —
+the thick parts of a crystal are the parts that are there first.
+
+Two things ride along with it:
+
+- **A bright seam at the front**, a gaussian in the distance field centred on
+  the threshold, fading out as the letter completes. It is what the heat of
+  forming would look like. It costs nothing once settled, because the term is
+  multiplied by `1 - uForm`.
+- **The halo rises with it.** The glow quad draws the finished shape, so at
+  full strength from the first frame it outlines the whole letter in the air
+  while the stone inside is still half a letter. It is dimmed by the forming.
+
+The ramp resets in `show()`, uniform as well as field — the second letter of a
+session has to crystallise too, and a frame can be drawn between `show()` and
+the next `update()`.
+
+And the specular is a real one now. It was `pow(facing, 24.0)`: a highlight
+computed against a light fixed in the quad's own local space, which put it in
+the same place on the letter from every side of the table. That is the
+definition of a decal. It is now a half-vector in view space against a lamp
+that rides with the camera, so the letter flashes when the child moves the
+phone — which is the single strongest cue that a thing is solid and in the
+room, and the one thing a photograph of a letter can never do.

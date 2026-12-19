@@ -66,6 +66,29 @@ export interface GlyphGemOptions {
  * single flat colour lit from one side looks like plastic however bright it is.
  */
 /**
+ * Seconds the stone takes to crystallise out of the dust.
+ *
+ * **A fade was never going to do this.** The dust gathers for the best part of
+ * two seconds, arrives in the shape of the letter, and then the stone was
+ * simply cross-faded over the top of it — opacity 0 to 1, the whole letter at
+ * once, every part of it equally. That is a slide changing, and an eye reads it
+ * as one: nothing *became* anything.
+ *
+ * What the dust actually leaves behind is a distance field, and a distance
+ * field already knows where the stone is thick. So the solid grows outward from
+ * its own thick core, the way a crystal grows — the spine of an alif appears
+ * first and the stroke thickens into being around it, with a bright front at
+ * the boundary doing what the heat of forming would do. Asked for as «أريد
+ * للحرف أن يتجسد بشكل أكثر جمالاً وواقعية».
+ *
+ * A little shorter than the fade it runs under, so the stone has finished
+ * forming before it has finished arriving: a crystallisation front still
+ * travelling while the letter is already solid reads as a texture sliding
+ * across it rather than as the letter coming into being.
+ */
+const CRYSTALLISE = 0.75;
+
+/**
  * How much wider than the letter the glow quad is.
  *
  * Wide enough that the light has somewhere to fall off into, and no wider:
@@ -174,6 +197,8 @@ export class GlyphGem implements Disposable {
   private readonly maxWidth: number;
   private readonly resolution: number;
   private visibility = 0;
+  /** How much of the stone has crystallised, 0 to 1. See `CRYSTALLISE`. */
+  private forming = 0;
   /** The mesh's size and rest offset, before excitement and hopping. */
   private quad = 1;
   private restX = 0;
@@ -218,6 +243,14 @@ export class GlyphGem implements Disposable {
         uGlass: { value: 0.25 },
         uThickness: { value: GEM_DEPTH },
         uTime: { value: 0 },
+        /**
+         * How much of the stone has crystallised, 0 to 1.
+         *
+         * Not the same thing as `uOpacity`, which is the stone fading. See
+         * `CRYSTALLISE` and the fragment shader for what this does and why a
+         * fade alone was never going to be enough.
+         */
+        uForm: { value: 0 },
       },
       vertexShader: GEM_VERTEX_SHADER,
       fragmentShader: GEM_FRAGMENT_SHADER,
@@ -379,6 +412,14 @@ export class GlyphGem implements Disposable {
   show(seconds = 0.6): void {
     this.target = 1;
     this.fadeSeconds = seconds;
+    // Each letter crystallises for itself. Without this reset the second stone
+    // of a session is already fully formed before it is visible, and every
+    // letter after the first simply fades in as it used to.
+    this.forming = 0;
+    // The uniform too, not just the field. The GPU reads the uniform, and a
+    // frame can be drawn before the next update writes it — one frame of the
+    // previous letter's finished stone, in the new letter's shape.
+    this.material.uniforms['uForm']!.value = 0;
   }
 
   hide(seconds = 0.4): void {
@@ -541,6 +582,13 @@ export class GlyphGem implements Disposable {
     this.shownExcitement += (this.excitement - this.shownExcitement) * chase;
     this.applyPose();
 
+    // Runs whether or not the fade is still going: the forming is shorter than
+    // the fade on purpose, so it has to be able to finish on its own.
+    if (this.target > 0 && this.forming < 1) {
+      this.forming = Math.min(1, this.forming + delta / CRYSTALLISE);
+      this.material.uniforms['uForm']!.value = this.forming;
+    }
+
     if (this.visibility !== this.target) {
       const step = delta / Math.max(this.fadeSeconds, 0.01);
       const difference = this.target - this.visibility;
@@ -551,7 +599,12 @@ export class GlyphGem implements Disposable {
       // Faded with the stone, and dimmed by the room for the same reason the
       // stone is: light thrown into a dim bedroom by an object that is itself
       // dim is the contradiction an eye catches first.
-      this.glowMaterial.uniforms['uOpacity']!.value = this.visibility * this.roomLight;
+      // Dimmed by the forming as well, so the light arrives with the solid.
+      // At full strength from the first frame it would outline the finished
+      // letter in the air while the stone inside it is still half a letter —
+      // the shape would be legible as light before it is legible as stone.
+      this.glowMaterial.uniforms['uOpacity']!.value =
+        this.visibility * this.roomLight * this.forming;
       this.glow.visible = this.mesh.visible;
     }
   }
@@ -724,8 +777,8 @@ const GLOW_FRAGMENT_SHADER = /* glsl */ `
     for (int ring = 1; ring <= 2; ring++) {
       float radius = float(ring) * 0.045;
       float ringWeight = 1.0 / float(ring);
-      for (int step = 0; step < 6; step++) {
-        float angle = (float(step) + float(ring) * 0.5) * 1.0472;
+      for (int spoke = 0; spoke < 6; spoke++) {
+        float angle = (float(spoke) + float(ring) * 0.5) * 1.0472;
         vec2 at = base + vec2(cos(angle), sin(angle)) * radius;
         acc += texture2D(uMap, at).r * ringWeight;
         weight += ringWeight;
@@ -755,6 +808,8 @@ const GEM_VERTEX_SHADER = /* glsl */ `
 
   varying vec2 vUv;
   varying float vLayer;
+  /** Where this fragment is relative to the camera, for a real highlight. */
+  varying vec3 vView;
 
   void main() {
     vUv = uv;
@@ -762,7 +817,9 @@ const GEM_VERTEX_SHADER = /* glsl */ `
     // Pushed backwards along the quad's own normal, which is local -Z. The
     // stack of these is what gives the stone a side to catch light on.
     vec3 placed = position - vec3(0.0, 0.0, aLayer * uThickness);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(placed, 1.0);
+    vec4 seen = modelViewMatrix * vec4(placed, 1.0);
+    vView = seen.xyz;
+    gl_Position = projectionMatrix * seen;
   }
 `;
 
@@ -774,9 +831,11 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
   uniform float uOpacity;
   uniform float uGlass;
   uniform float uTime;
+  uniform float uForm;
 
   varying vec2 vUv;
   varying float vLayer;
+  varying vec3 vView;
 
   void main() {
     vec4 packed = texture2D(uMap, vUv);
@@ -791,6 +850,22 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     if (edgeMask < 0.01) discard;
 
     float thickness = packed.g;
+
+    // ---- crystallising ------------------------------------------------------
+    //
+    // The solid grows outward from its own thick core rather than appearing all
+    // at once. The distance field already says where the stone is thick, so the
+    // front is nothing but a falling threshold on it: at uForm 0 nothing is
+    // past the front, at 1 everything is.
+    //
+    // A little past 1 at the end, because a front sitting exactly at 0 leaves
+    // the thinnest texels of the outline — the anti-aliased rim — permanently
+    // half-formed, which reads as a letter with a chewed edge.
+    float front = (1.0 - uForm) * 1.08 - 0.04;
+    float band = 0.1;
+    float grown = smoothstep(front, front + band, thickness);
+    if (grown < 0.01) discard;
+    edgeMask *= grown;
 
     // ---- the extruded side --------------------------------------------------
     // Everything behind the front face is the *inside* of the stone: no bevel,
@@ -831,12 +906,44 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
     float bevel = smoothstep(0.0, 0.09, thickness) * (1.0 - smoothstep(0.09, 0.26, thickness));
     colour += mix(uEdge, vec3(1.0), 0.3) * bevel * 0.8;
 
-    // One travelling glint, so the stone is never flat while the child moves.
+    // One travelling glint, so the stone is never flat while the child stands
+    // still. This one is on a clock and belongs to the stone.
     float sweep = sin((vUv.x + vUv.y) * 6.0 - uTime * 1.1);
     float glint = pow(max(sweep, 0.0), 18.0) * (0.35 + thickness);
     colour += vec3(1.0) * glint * 0.5;
 
-    colour += vec3(1.0) * pow(facing, 24.0) * 0.6;
+    // ---- and one that belongs to the room -----------------------------------
+    //
+    // **The specular here used to be pow(facing, 24.0), which never moved.**
+    // Its light direction is fixed in the quad's own space, so the highlight
+    // sat in exactly the same place on the letter from every side of the desk —
+    // and a bright spot painted at a fixed spot on a surface is the definition
+    // of a decal. It is also the one cue AR hands you for free: a child holding
+    // a phone is a moving viewpoint, constantly.
+    //
+    // So this is a real half-vector, in view space, against a light that rides
+    // with the camera and is offset above and to the side of it. A headlight
+    // rather than a guessed sun, because the one thing AR does not tell us is
+    // where the room's light actually is — and a highlight that answers to the
+    // viewer is right about the geometry even when it is wrong about the lamp.
+    vec3 surface = normalize(normalMatrix * normal);
+    vec3 toEye = normalize(-vView);
+    vec3 lamp = normalize(toEye + vec3(-0.38, 0.52, 0.0));
+    // Named halfway, not half: GLSL ES reserves half for a future type, and a
+    // shader that uses it fails to compile while three logs the failure and
+    // carries on drawing nothing at all.
+    vec3 halfway = normalize(lamp + toEye);
+    float shine = pow(max(dot(surface, halfway), 0.0), 42.0);
+    // Strongest where the stone is thin and its bevel is turning hardest,
+    // which is where a cut edge actually flashes.
+    colour += vec3(1.0) * shine * (0.55 + rim * 0.9);
+
+    // The crystallisation front itself: a bright seam at the growing boundary,
+    // doing what the heat of forming would do. It exists only while forming,
+    // so a settled stone pays nothing for it.
+    float forming = 1.0 - uForm;
+    float seam = exp(-pow((thickness - front) / band, 2.0) * 2.4) * forming;
+    colour += mix(uEdge, vec3(1.0), 0.55) * seam * 2.1;
 
     // A stone is lit from inside as well as outside: light enters it, bounces
     // around and comes back out of the thick parts. Without this the core goes

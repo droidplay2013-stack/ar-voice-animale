@@ -453,3 +453,58 @@ describe('the lean a breath asks for', () => {
     gem.dispose();
   });
 });
+
+describe('the way the stone forms', () => {
+  function uniforms(gem: GlyphGem): Record<string, { value: unknown }> {
+    return (stone(gem).material as ShaderMaterial).uniforms;
+  }
+
+  it('starts as nothing and grows into a whole letter', () => {
+    const gem = new GlyphGem();
+
+    // Before it is shown there is no letter at all, not a faint one: the dust
+    // is still gathering and anything solid underneath would show through it.
+    expect(uniforms(gem)['uForm']!.value).toBe(0);
+
+    gem.show(0.5);
+    gem.update(0.3);
+    const partway = uniforms(gem)['uForm']!.value as number;
+
+    expect(partway).toBeGreaterThan(0);
+    expect(partway).toBeLessThan(1);
+
+    // And it finishes — a letter stuck half-crystallised is a broken letter,
+    // because the shader throws away every texel the front has not reached.
+    gem.update(2);
+    expect(uniforms(gem)['uForm']!.value).toBe(1);
+    gem.dispose();
+  });
+
+  it('crystallises again for the next letter, not only the first', () => {
+    const gem = new GlyphGem();
+
+    gem.show(0.5);
+    gem.update(2);
+    expect(uniforms(gem)['uForm']!.value).toBe(1);
+
+    // A child answers several letters in one sitting. If the ramp is not reset
+    // the second stone arrives already whole — the dust gathers and then the
+    // letter simply is there, which is the cross-fade this replaced.
+    gem.hide(0.2);
+    gem.show(0.5);
+
+    expect(uniforms(gem)['uForm']!.value).toBe(0);
+    gem.dispose();
+  });
+
+  it('does not run its clock while it is hidden', () => {
+    const gem = new GlyphGem();
+
+    // The quiz holds a gem for the whole session and the studio holds one
+    // between drawings. Neither should spend its forming on an empty screen.
+    gem.update(5);
+
+    expect(uniforms(gem)['uForm']!.value).toBe(0);
+    gem.dispose();
+  });
+});
