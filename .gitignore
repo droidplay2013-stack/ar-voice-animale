@@ -31,3 +31,6 @@ assets-source/music-source/
 
 # the host's own scratch directory, left by `vercel deploy` (see docs/DEPLOY.md)
 .vercel/
+
+.vercel
+.env*

@@ -100,12 +100,25 @@ export const GUIDE_LINES: GuideLineBank = Object.freeze({
   // hear «هذه نجمة», which is the whole of what the mode teaches. Dropped
   // rather than rewritten, because the other two already name it and are
   // recorded — a new line would be a silent line one time in three.
+  /**
+   * **And one of the three repeats the request back.** «حاضر! سأرسم لك شجرة»
+   * was asked for by name, and it earns its place for a reason the other two
+   * cannot: it is the only line that tells the child they were *understood*.
+   * The other two name the thing, which is what the mode teaches; this one
+   * confirms the thing was heard, which is what a child who has just spoken
+   * into a phone is waiting to find out.
+   *
+   * No gender agreement in it — «سأرسم لك شجرة» and «سأرسم لك قمر» are both
+   * right — so the same sentence sits in both banks and bakes to one clip.
+   */
   shapeReplies: [
+    'حاضر! سأرسم لك {name} الآن.',
     'يا له من اختيار! هذه {name}.',
     'حسناً… {name} قادمة!',
   ],
 
   masculineShapeReplies: [
+    'حاضر! سأرسم لك {name} الآن.',
     'يا له من اختيار! هذا {name}.',
     'حسناً… {name} قادم!',
   ],

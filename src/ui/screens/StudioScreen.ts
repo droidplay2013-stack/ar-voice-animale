@@ -14,9 +14,31 @@ import { voiceTroubleLine } from '@/ui/voiceTrouble';
  * That is what lets the same buttons be replaced by a spoken word later without
  * touching anything below them.
  */
+/**
+ * **The example is an example, and it is shown once.**
+ *
+ * It used to read «قل: ارسم لي قطة» on every turn, which says two wrong things
+ * at once. It reads as an instruction to say that exact sentence — so a child
+ * asks for a cat, gets a cat, and is told to ask for a cat again — and by the
+ * third round it is teaching nothing and occupying the one line that could say
+ * something useful. «قل له مثلاً» makes it an example in the only word a child
+ * needs, and after the first request the chip stops teaching and just says
+ * someone is listening.
+ *
+ * Asked for as «عدل قل ارسم لي قطة الى "قل له مثلا ارسم لي قطة" ثم لا تظهرها
+ * بعدها».
+ */
+const ASK_FIRST = 'قل له مثلاً: ارسم لي قطة';
+const ASK_AGAIN = 'أنا أسمعك…';
+
 export class StudioScreen implements Screen {
   readonly id = 'studio';
   private readonly resources = new DisposableStore();
+  /**
+   * Whether the child has asked for anything yet. One drawing is enough: a
+   * child who has been answered once has learnt what the chip is for.
+   */
+  private hasAsked = false;
 
   mount(context: GameContext): HTMLElement {
     const back = el('button', {
@@ -63,7 +85,7 @@ export class StudioScreen implements Screen {
       },
       [
         el('span', { className: 'mic__dot' }),
-        el('span', { className: 'mic__text', text: 'قل: ارسم لي قطة' }),
+        el('span', { className: 'mic__text', text: ASK_FIRST }),
       ],
     );
     const micText = mic.querySelector('.mic__text') as HTMLElement;
@@ -86,7 +108,7 @@ export class StudioScreen implements Screen {
         // Telling a four-year-old to press a button they do not need is how
         // «أريد التحدث بسلاسة» turned into a hunt for a chip.
         micText.textContent = listening
-          ? 'قل: ارسم لي قطة'
+          ? (this.hasAsked ? ASK_AGAIN : ASK_FIRST)
           : reopens
             ? 'لحظة…'
             : 'اضغط وتكلّم';
@@ -181,7 +203,12 @@ export class StudioScreen implements Screen {
     // buttons and leaves with them.
     const playHint = el('p', {
       className: 'hud__caption effects__hint',
-      text: 'جرّبها! صفّق · صفّر · انفخ · اصرخ',
+      // **Names the shape, not just the actions.** «جرّبها» has no antecedent a
+      // four-year-old can find — *try what?* — and the four verbs alone read as
+      // a list of noises rather than as things to do *to the drawing*. Saying
+      // what is now on the table, and attaching each verb to it, is the whole
+      // difference between a caption and an instruction.
+      text: 'الشكل أمامك! صفّق له · صفّر · انفخ عليه · اصرخ',
     });
     // The way on, and the same button the quiz uses, for the same reason: the
     // seconds after a shape appears are the only ones where the clap, the pop
@@ -207,6 +234,11 @@ export class StudioScreen implements Screen {
         // on screen while there was nothing to use it on, and took it away
         // again around the time the shape finally appeared — which is the
         // whole of the complaint that nothing was said about the toys.
+        // **The request was accepted.** `drawing` is the gap between a request
+        // landing and the shape existing, so reaching it at all means the child
+        // asked for something the genie understood — which is exactly when the
+        // worked example has done its job and should stop repeating.
+        if (phase === 'drawing') this.hasAsked = true;
         const playable = phase === 'holding' || phase === 'admiring';
         effects.classList.toggle('effects--visible', playable);
         // With the buttons, never without them: a caption for controls that

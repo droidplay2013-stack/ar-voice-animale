@@ -88,6 +88,43 @@ describe('the studio HUD', () => {
     expect(micText(root)).toContain('ارسم');
   });
 
+  it('offers the example as an example, and retires it after one drawing', () => {
+    // **Two complaints in one line of text.** «قل: ارسم لي قطة» reads as an
+    // instruction to say that exact sentence, so a child asks for a cat, is
+    // given a cat, and is told to ask for a cat again. «مثلاً» fixes the first.
+    // Retiring it after the first accepted request fixes the second: by then
+    // the example has taught what it can, and the line is better spent saying
+    // that someone is listening.
+    const { root, bus } = mount();
+    bus.emit('voice:listening-changed', { listening: true });
+
+    expect(micText(root)).toContain('\u0645\u062b\u0644\u0627\u064b');
+    expect(micText(root)).toContain('\u0627\u0631\u0633\u0645 \u0644\u064a \u0642\u0637\u0629');
+
+    // A request lands and is understood — which is what reaching `drawing` is.
+    bus.emit('guide:phase', { phase: 'drawing' });
+    bus.emit('voice:listening-changed', { listening: true });
+
+    expect(micText(root)).not.toContain('\u0642\u0637\u0629');
+    expect(micText(root)).toContain('\u0623\u0633\u0645\u0639\u0643');
+  });
+
+  it('tells the child what the effects are for, naming the shape', () => {
+    // «جرّبها» has no antecedent a four-year-old can find, and four bare verbs
+    // read as a list of noises. The caption has to say that something is on the
+    // table and that these are things to do to it.
+    const { root, bus } = mount();
+
+    bus.emit('guide:phase', { phase: 'holding' });
+
+    const caption = root.querySelector('.effects__hint') as HTMLElement;
+    expect(caption.classList.contains('effects__hint--visible')).toBe(true);
+    expect(caption.textContent ?? '').toContain('\u0627\u0644\u0634\u0643\u0644');
+    for (const verb of ['\u0635\u0641\u0651\u0642', '\u0635\u0641\u0651\u0631', '\u0627\u0646\u0641\u062e', '\u0627\u0635\u0631\u062e']) {
+      expect(caption.textContent ?? '').toContain(verb);
+    }
+  });
+
   it('says how to wake it once the ears have closed', () => {
     const { root, bus } = mount();
     bus.emit('voice:listening-changed', { listening: true });
