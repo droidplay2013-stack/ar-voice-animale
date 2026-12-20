@@ -34,13 +34,13 @@ describe('AnimalAnimator', () => {
       [timeline],
       {
         [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 },
-        [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 6, to: 8 },
+        [AnimalClip.LieDown]: { clip: 'Doggo|Action', from: 6, to: 8 },
       },
       silentLogger(),
     );
 
-    expect(animator.available).toEqual([AnimalClip.Idle, AnimalClip.Sit]);
-    expect(animator.supports(AnimalClip.Sit)).toBe(true);
+    expect(animator.available).toEqual([AnimalClip.Idle, AnimalClip.LieDown]);
+    expect(animator.supports(AnimalClip.LieDown)).toBe(true);
     animator.dispose();
   });
 
@@ -102,10 +102,10 @@ describe('AnimalAnimator', () => {
     const animator = new AnimalAnimator(
       root,
       [timeline],
-      { [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 7, to: 9 } },
+      { [AnimalClip.LieDown]: { clip: 'Doggo|Action', from: 7, to: 9 } },
       silentLogger(),
     );
-    animator.play(AnimalClip.Sit);
+    animator.play(AnimalClip.LieDown);
 
     // Playback is windowed, not sliced: the source clip is untouched, so the
     // `.scale` track keyed only at t=0 still drives the model inside 7-9s.
@@ -136,11 +136,11 @@ describe('AnimalAnimator', () => {
     const animator = new AnimalAnimator(
       root,
       [createTimeline('Doggo|Action')],
-      { [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 2, to: 4 } },
+      { [AnimalClip.LieDown]: { clip: 'Doggo|Action', from: 2, to: 4 } },
       silentLogger(),
     );
 
-    animator.play(AnimalClip.Sit, { loop: false });
+    animator.play(AnimalClip.LieDown, { loop: false });
     animator.update(3);
     animator.update(3);
 
@@ -153,7 +153,7 @@ describe('AnimalAnimator', () => {
     /** Sit holds 2-4s and has an animated stand-up running 4 -> 5s. */
     const clipMap = {
       [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 8, to: 11 },
-      [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 2, to: 4, exitTo: 5 },
+      [AnimalClip.LieDown]: { clip: 'Doggo|Action', from: 2, to: 4, exitTo: 5 },
       [AnimalClip.RollOver]: { clip: 'Doggo|Action', from: 6, to: 7 },
     };
 
@@ -164,7 +164,7 @@ describe('AnimalAnimator', () => {
         clipMap,
         silentLogger(),
       );
-      animator.play(AnimalClip.Sit, { loop: false });
+      animator.play(AnimalClip.LieDown, { loop: false });
       animator.update(2.5); // reaches the end of the sit and parks there
       return animator;
     }
@@ -231,7 +231,7 @@ describe('AnimalAnimator', () => {
       );
       animator.play(AnimalClip.Idle, { loop: true });
 
-      animator.play(AnimalClip.Sit, { loop: false });
+      animator.play(AnimalClip.LieDown, { loop: false });
 
       expect(animator.transitioning).toBe(false);
       expect(animator.timelinePosition).toBeCloseTo(2, 5);
@@ -272,7 +272,7 @@ describe('AnimalAnimator', () => {
       [createTimeline('Doggo|Action')],
       {
         [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 },
-        [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 6, to: 8 },
+        [AnimalClip.LieDown]: { clip: 'Doggo|Action', from: 6, to: 8 },
       },
       silentLogger(),
     );
@@ -281,8 +281,8 @@ describe('AnimalAnimator', () => {
     animator.scrub(9.5);
     expect(animator.playing).toBeUndefined();
 
-    animator.play(AnimalClip.Sit);
-    expect(animator.playing).toBe(AnimalClip.Sit);
+    animator.play(AnimalClip.LieDown);
+    expect(animator.playing).toBe(AnimalClip.LieDown);
     animator.dispose();
   });
 
@@ -307,7 +307,7 @@ describe('AnimalAnimator', () => {
       [createTimeline('Doggo|Action')],
       {
         [AnimalClip.Idle]: { clip: 'Doggo|Action', from: 0, to: 5 },
-        [AnimalClip.Sit]: { clip: 'Doggo|Action', from: 6, to: 8 },
+        [AnimalClip.LieDown]: { clip: 'Doggo|Action', from: 6, to: 8 },
       },
       silentLogger(),
     );
@@ -315,9 +315,9 @@ describe('AnimalAnimator', () => {
     animator.play(AnimalClip.Idle);
     expect(animator.playing).toBe(AnimalClip.Idle);
 
-    animator.play(AnimalClip.Sit);
+    animator.play(AnimalClip.LieDown);
     animator.update(0.5);
-    expect(animator.playing).toBe(AnimalClip.Sit);
+    expect(animator.playing).toBe(AnimalClip.LieDown);
 
     animator.dispose();
   });

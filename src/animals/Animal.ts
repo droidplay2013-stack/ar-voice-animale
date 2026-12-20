@@ -10,7 +10,7 @@ export enum AnimalClip {
   Idle = 'idle',
   Walk = 'walk',
   Run = 'run',
-  Sit = 'sit',
+  LieDown = 'lie-down',
   Stand = 'stand',
   Jump = 'jump',
   Bark = 'bark',

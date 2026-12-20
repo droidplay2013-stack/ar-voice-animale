@@ -95,7 +95,7 @@ describe('what a spoken command makes the animal do', () => {
     const dog = ANIMALS.find((animal) => animal.id === 'dog');
     expect(dog, 'there is no dog').toBeDefined();
 
-    for (const action of [CommandAction.Sit, CommandAction.Stop, CommandAction.RollOver]) {
+    for (const action of [CommandAction.LieDown, CommandAction.Stop, CommandAction.RollOver]) {
       const clip = CLIP_FOR_COMMAND[action];
       expect(clip, `${action} maps to nothing`).toBeDefined();
       expect(

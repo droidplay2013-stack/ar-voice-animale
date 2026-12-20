@@ -1318,7 +1318,10 @@ export class Game implements Disposable {
    * Lets the child talk to the animal.
    *
    * The dog's half of the microphone, and the oldest promise in the project:
-   * «يا كلب اجلس» and the dog sits. Simpler than the quiz's half, because
+   * a child says a word and the dog does it. It was written as «يا كلب اجلس»
+   * for four months; the model turned out to have no sitting animation at all,
+   * so the word is «نم» — see `config/commands.ts`. Simpler than the quiz's
+   * half, because
    * there is no turn-taking to get right — nothing else in this mode needs the
    * recogniser, and the dog has no phase in which being spoken to is wrong.
    *
@@ -1352,7 +1355,7 @@ export class Game implements Disposable {
       //
       // The four the dog does well are still the four — `polishedMoves.ts`
       // still orders the button bar by them. Only the talking got shorter.
-      steps: [{ action: CommandAction.Sit, teach: ANIMAL_LINES.example }],
+      steps: [{ action: CommandAction.LieDown, teach: ANIMAL_LINES.example }],
       lines: {
         opening: ANIMAL_LINES.playWith,
         // No spoken praise: the dog barks, the HUD says «جلس!», and the child
@@ -1432,7 +1435,7 @@ export class Game implements Disposable {
     this.animalTalking = true;
     // No new listening session while the phone is the thing making noise: it
     // costs a tone over the guide's own voice, and the engine would hear
-    // «اجلس» out of the speaker and sit the dog down by itself.
+    // «نم» out of the speaker and put the dog down by itself.
     this.animalEars?.setQuiet?.(true);
     this.speech.speak(line, {
       onEnd: () => {
@@ -1450,8 +1453,8 @@ export class Game implements Disposable {
    *
    * Never over the guide's own voice. Every `start()` costs the system's
    * listening tone, and a tone landing on the line that is inviting the child
-   * to speak reads as a fault; worse, the engine would hear «اجلس» out of the
-   * phone's own speaker and the dog would sit without the child saying a word.
+   * to speak reads as a fault; worse, the engine would hear «نم» out of the
+   * phone's own speaker and the dog would obey without the child saying a word.
    */
   private listenToChild(options: { asked?: boolean } = {}): void {
     if (!this.animalEars) return;
@@ -1493,7 +1496,7 @@ export class Game implements Disposable {
           isFinal: result.isFinal,
         });
         // Only a settled phrase. An interim is the engine halfway through a
-        // word, and half of «اجلس» is «اج» — which is nothing, until the
+        // word, and half of «استلق» is «است» — which is nothing, until the
         // moment it briefly looks like something else.
         if (!result.isFinal) return;
         // **While the genie is asking, every word is an answer to it.** The

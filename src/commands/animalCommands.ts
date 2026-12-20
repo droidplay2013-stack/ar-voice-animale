@@ -34,7 +34,7 @@ import { CommandAction } from './Command';
  */
 export const CLIP_FOR_COMMAND: Readonly<Partial<Record<CommandAction, AnimalClip>>> =
   Object.freeze({
-    [CommandAction.Sit]: AnimalClip.Sit,
+    [CommandAction.LieDown]: AnimalClip.LieDown,
     // **Idle, not `Stand`.** This model has no separate standing action: its
     // resting pose *is* standing, which `config/animals.ts` says in as many
     // words. Mapped to a `Stand` clip that does not exist, «قوم» and «انهض»

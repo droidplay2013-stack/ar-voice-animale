@@ -11,7 +11,7 @@ const LINES: LessonLines = {
 };
 
 const STEPS: readonly LessonStep[] = [
-  { action: CommandAction.Sit, teach: 'teach-sit' },
+  { action: CommandAction.LieDown, teach: 'teach-sit' },
   { action: CommandAction.Come, teach: 'teach-come' },
   { action: CommandAction.Jump, teach: 'teach-jump' },
 ];
@@ -44,7 +44,7 @@ describe('CommandLesson', () => {
     run(lesson, 1.5);
     expect(said).toEqual(['opening', 'teach-sit']);
     expect(lesson.waiting).toBe(true);
-    expect(lesson.asking).toBe(CommandAction.Sit);
+    expect(lesson.asking).toBe(CommandAction.LieDown);
   });
 
   it('praises, pauses, and teaches the next one', () => {
@@ -52,7 +52,7 @@ describe('CommandLesson', () => {
     lesson.start();
     run(lesson, 1.5);
 
-    expect(lesson.heard(CommandAction.Sit)).toBe(true);
+    expect(lesson.heard(CommandAction.LieDown)).toBe(true);
     expect(said).toEqual(['opening', 'teach-sit', 'praise']);
     // Not in the same breath as the praise.
     expect(lesson.waiting).toBe(false);
@@ -81,7 +81,7 @@ describe('CommandLesson', () => {
     lesson.start();
     run(lesson, 1.5);
     for (let step = 0; step < STEPS.length; step++) {
-      lesson.heard(CommandAction.Sit);
+      lesson.heard(CommandAction.LieDown);
       run(lesson, 1.5);
     }
 
@@ -138,7 +138,7 @@ describe('CommandLesson', () => {
     run(lesson, 9.1); // one prompting
     expect(said).toHaveLength(3);
 
-    lesson.heard(CommandAction.Sit);
+    lesson.heard(CommandAction.LieDown);
     run(lesson, 1.5);
     // Back to a full patience: a child who has spoken once is not one failed
     // attempt away from being given up on.
@@ -162,7 +162,7 @@ describe('CommandLesson', () => {
 
     run(lesson, 60);
     expect(said).toEqual(['opening', 'teach-sit']);
-    expect(lesson.heard(CommandAction.Sit)).toBe(false);
+    expect(lesson.heard(CommandAction.LieDown)).toBe(false);
     expect(lesson.asking).toBeUndefined();
   });
 

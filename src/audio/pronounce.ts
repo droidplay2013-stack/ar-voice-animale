@@ -147,14 +147,15 @@ const PHRASES: readonly (readonly [string, string])[] = [
   // The rest is the rewrite that was asked for — «أريد أن يقول شيء مثل هذا
   // كلبي يمكنك اللعب معه… جرب أن تقول له: اجلس». It is also, measured, the
   // steadiest wording of the three tried: «يمكنك اللعب معه» ran 1.66s twice and
-  // «جرّب أن تقول له: اجلس» 2.22s twice, to the hundredth.
+  // «جرّب أن تقول له: نم» — the same sentence with the last word changed,
+  // because the dog was never sitting; see `config/commands.ts`.
   //
   // «له» is in all three prompts now, not just the first. A child told «جرّب أن
   // تقول له: اجلس» and then «الآن قل: تعال» is being told to say the second one
   // to nobody in particular, and the whole lesson is about talking *to* the dog.
   ['يمكنك اللعب معه!', 'يُمْكِنُكَ اللَّعِبُ مَعَه!'],
   ['تحدث إليه بصوتك… هو يسمعك!', 'تَحَدَّثْ إِلَيْهِ بِصَوْتِك… هو يَسْمَعُك!'],
-  ['جرّب أن تقول له: اجلس', 'جَرِّبْ أَنْ تَقولَ لَهُ: اِجْلِسْ'],
+  ['جرّب أن تقول له: نم', 'جَرِّبْ أَنْ تَقولَ لَهُ: نَمْ'],
   ['الآن قل له: تعال', 'الآنَ قُلْ لَهُ: تَعالْ'],
   ['والآن قل له: اقفز', 'وَالآنَ قُلْ لَهُ: اِقْفِزْ'],
 
@@ -170,7 +171,7 @@ const PHRASES: readonly (readonly [string, string])[] = [
   ['الآن قل له: قوم', 'الآنَ قُلْ لَهُ: قُومْ'],
   ['والآن قل له: صافحني', 'وَالآنَ قُلْ لَهُ: صافِحْني'],
   ['وأخيراً قل له: تدحرج', 'وَأَخيراً قُلْ لَهُ: تَدَحْرَجْ'],
-  ['جرب: اجلس، قوم، صافحني، تدحرج', 'جَرِّبْ: اِجْلِسْ، قُومْ، صافِحْني، تَدَحْرَجْ'],
+  ['جرب: نم، قوم، صافحني، تدحرج', 'جَرِّبْ: نَمْ، قُومْ، صافِحْني، تَدَحْرَجْ'],
 
   // The same fatha, for the same reason: «الحرف» is the predicate of «ليس»,
   // which is accusative. Said on every wrong answer, so the mistake was the

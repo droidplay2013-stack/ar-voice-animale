@@ -121,7 +121,7 @@ export const ANIMALS: readonly AnimalDefinition[] = Object.freeze([
       // 1.45 matches Idle's height to within 0.06, so sitting starts from a
       // real stand; 5.60 is inside the flat hold; 7.20 matches Idle to within
       // 0.03, so getting up and returning to Idle is one continuous move.
-      [AnimalClip.Sit]: { clip: DOG_TIMELINE, from: 1.45, to: 5.6, exitTo: 7.2 },
+      [AnimalClip.LieDown]: { clip: DOG_TIMELINE, from: 1.45, to: 5.6, exitTo: 7.2 },
       [AnimalClip.RollOver]: { clip: DOG_TIMELINE, from: 8.6, to: 17.0 },
       [AnimalClip.ShakePaw]: { clip: DOG_TIMELINE, from: 17.2, to: 21.4 },
       // `Stand` is intentionally absent: this model has no separate standing

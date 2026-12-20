@@ -6,7 +6,7 @@ export const CLIP_LABELS: Readonly<Record<string, string>> = {
   idle: 'وقوف',
   walk: 'مشي',
   run: 'ركض',
-  sit: 'جلوس',
+  'lie-down': 'نوم',
   stand: 'قيام',
   jump: 'قفز',
   bark: 'نباح',

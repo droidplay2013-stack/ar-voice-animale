@@ -4,7 +4,7 @@ import { parseCommand } from './LocalCommandParser';
 
 describe('hearing a command', () => {
   it('takes the plain word', () => {
-    expect(parseCommand('اجلس')).toBe(CommandAction.Sit);
+    expect(parseCommand('نم')).toBe(CommandAction.LieDown);
     expect(parseCommand('قف')).toBe(CommandAction.Stop);
     expect(parseCommand('اركض')).toBe(CommandAction.Run);
     expect(parseCommand('تدحرج')).toBe(CommandAction.RollOver);
@@ -12,15 +12,15 @@ describe('hearing a command', () => {
 
   it('takes it inside a sentence, which is how a child speaks', () => {
     // Nobody says one word to a dog.
-    expect(parseCommand('يا كلب اجلس')).toBe(CommandAction.Sit);
-    expect(parseCommand('اجلس يا كلبي الحلو')).toBe(CommandAction.Sit);
+    expect(parseCommand('يا كلب نم')).toBe(CommandAction.LieDown);
+    expect(parseCommand('نام يا كلبي الحلو')).toBe(CommandAction.LieDown);
     expect(parseCommand('هيا جيب الكرة بسرعة')).toBe(CommandAction.Fetch);
   });
 
   it('ignores the hamza the engine chooses for itself', () => {
     // أ إ آ ا are one letter to the ear and four to a recogniser.
-    expect(parseCommand('إجلس')).toBe(CommandAction.Sit);
-    expect(parseCommand('أجلس')).toBe(CommandAction.Sit);
+    expect(parseCommand('إستلق')).toBe(CommandAction.LieDown);
+    expect(parseCommand('أستلق')).toBe(CommandAction.LieDown);
   });
 
   it('prefers the longer command when one contains another', () => {
@@ -53,6 +53,11 @@ describe('hearing a command', () => {
     // «وقف» — and «وقف» is a *different* row of the same table. Short commands
     // are matched exactly for that reason.
     expect(parseCommand('كف')).toBeUndefined();
+    // And the one this rule was re-learned on: «ارقد» was offered as a word
+    // for lying down and sits one letter from «أريد», so «لا أريد» put the dog
+    // to sleep. It is not in the table, and must not come back.
+    expect(parseCommand('لا أريد')).toBeUndefined();
+    expect(parseCommand('أريد الكرة')).toBeUndefined();
     expect(parseCommand('صف')).toBeUndefined();
   });
 
@@ -72,6 +77,6 @@ describe('hearing a command', () => {
 
   it('says nothing when two commands are asked at once', () => {
     // A child thinking aloud. Doing the first of them is a guess.
-    expect(parseCommand('اجلس ولا قف')).toBeUndefined();
+    expect(parseCommand('نام ولا قف')).toBeUndefined();
   });
 });

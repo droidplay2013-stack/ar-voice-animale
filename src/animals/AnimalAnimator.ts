@@ -37,7 +37,7 @@ interface Step {
 }
 
 /**
- * Turns the logical clip names the game speaks (`AnimalClip.Sit`) into actual
+ * Turns the logical clip names the game speaks (`AnimalClip.LieDown`) into actual
  * three.js playback.
  *
  * Two model conventions are supported, decided entirely by `config/animals.ts`:

@@ -5,7 +5,7 @@
  */
 export enum CommandAction {
   Come = 'COME',
-  Sit = 'SIT',
+  LieDown = 'LIE_DOWN',
   Stand = 'STAND',
   Stop = 'STOP',
   Walk = 'WALK',

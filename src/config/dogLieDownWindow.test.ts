@@ -4,7 +4,14 @@ import { AnimalClip } from '@/animals/Animal';
 import { getAnimalDefinition } from '@/config/animals';
 
 /**
- * The sit, checked against the animation itself rather than against a comment.
+ * The lie-down, checked against the animation itself rather than a comment.
+ *
+ * This clip was called `Sit` and bound to «اجلس» until the curves were read:
+ * it puts the head 2.6 cm off the floor with the hindquarters up, which is a
+ * dog lying down. There is no sitting pose anywhere in this model's 35.7
+ * seconds — what reads as one after the roll-over is the dog standing with its
+ * head raised. So the clip is named for what it does, and the checks below are
+ * about a lie-down that begins and ends on a pose the dog holds.
  *
  * Slicing one long timeline into moves is guesswork until somebody measures it,
  * and the old numbers were guessed: all three boundaries of the sit landed in
@@ -87,42 +94,42 @@ interface GltfBufferView {
   byteStride?: number;
 }
 
-describe("the dog's sit, measured against its own animation", () => {
+describe("the dog's lie-down, measured against its own animation", () => {
   const dog = getAnimalDefinition('dog');
-  const sit = dog?.clips[AnimalClip.Sit];
+  const lieDown = dog?.clips[AnimalClip.LieDown];
   const idle = dog?.clips[AnimalClip.Idle];
 
   it('is a window into the timeline, with an animated way out', () => {
-    expect(sit).toBeTruthy();
-    expect(typeof sit).not.toBe('string');
-    const window = sit as { from: number; to: number; exitTo?: number };
-    expect(window.exitTo, 'without an exit the dog teleports out of the sit').toBeGreaterThan(
+    expect(lieDown).toBeTruthy();
+    expect(typeof lieDown).not.toBe('string');
+    const window = lieDown as { from: number; to: number; exitTo?: number };
+    expect(window.exitTo, 'without an exit the dog teleports out of the pose').toBeGreaterThan(
       window.to,
     );
   });
 
-  it('starts from standing, so sitting down is not a snap into a crouch', () => {
-    const window = sit as { from: number };
+  it('starts from standing, so going down is not a snap into a crouch', () => {
+    const window = lieDown as { from: number };
     const idleWindow = idle as { from: number };
     const standing = heightAt(idleWindow.from);
     expect(Math.abs(heightAt(window.from) - standing)).toBeLessThan(0.5);
   });
 
-  it('ends in the settled sit, not partway into it', () => {
-    const window = sit as { to: number };
-    // The seated pose is a flat stretch of the curve: if `to` is inside it, the
+  it('ends in the settled pose, not partway into it', () => {
+    const window = lieDown as { to: number };
+    // The resting pose is a flat stretch of the curve: if `to` is inside it, the
     // height a quarter of a second either side is the same height. Parking
     // anywhere else freezes the dog mid-movement, which is the reported bug.
     const here = heightAt(window.to);
     expect(Math.abs(heightAt(window.to - 0.25) - here)).toBeLessThan(0.2);
     expect(Math.abs(heightAt(window.to - 0.6) - here)).toBeLessThan(0.2);
-    // And it is a sit, not a stand: well below standing.
+    // And it is down, not up: well below standing.
     const idleWindow = idle as { from: number };
     expect(here).toBeLessThan(heightAt(idleWindow.from) - 5);
   });
 
   it('gets up all the way, so returning to idle is one continuous move', () => {
-    const window = sit as { exitTo: number };
+    const window = lieDown as { exitTo: number };
     const idleWindow = idle as { from: number };
     const standing = heightAt(idleWindow.from);
     // The old `exitTo` stopped 0.8 above standing — the dog held in mid-air

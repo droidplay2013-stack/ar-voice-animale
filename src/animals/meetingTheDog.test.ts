@@ -35,7 +35,7 @@ function meet(): {
   const lesson = new CommandLesson({
     // The real four, not a fixture pair: a lesson built here that teaches a
     // move the game no longer does proves the halves compose and nothing else.
-    steps: [{ action: CommandAction.Sit, teach: ANIMAL_LINES.example }],
+    steps: [{ action: CommandAction.LieDown, teach: ANIMAL_LINES.example }],
     lines: {
       opening: ANIMAL_LINES.playWith,
       nudge: ANIMAL_LINES.invite,
