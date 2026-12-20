@@ -4,7 +4,13 @@
 :root {
   --bg: #0d1b2a;
   --bg-soft: #16324f;
-  --surface: rgba(255, 255, 255, 0.08);
+  /* **Opaque on purpose.** This was 8% white, so each row showed whatever part
+     of the page lay behind it: the top row read noticeably lighter than the
+     bottom one, and the colour tints on the badges inherited the difference. A
+     solid panel is the same panel wherever it sits in the stack. It is the
+     colour the translucent version happened to have halfway down, so the page
+     looks as it did — only consistently. */
+  --surface: #223449;
   --text: #f4f7fb;
   --text-muted: #b7c4d6;
   --accent: #ffb703;
@@ -57,7 +63,15 @@ body {
 }
 
 body {
-  background: radial-gradient(circle at 50% 0%, var(--bg-soft), var(--bg) 65%);
+  /* **Vertical, not radial.** A circle centred at the top of the screen is a
+     lens: at any one height its colour still changes from the middle of the
+     row outwards, so a single row was lighter at its centre than at its ends
+     and the icon beside it looked like it was sitting on two backgrounds at
+     once — which is exactly what was reported. A vertical gradient has no
+     sideways variation at all, so every row meets the page the same way across
+     its whole width. The light still falls from the top; it just stops
+     bending. */
+  background: linear-gradient(180deg, var(--bg-soft), var(--bg) 58%);
   color: var(--text);
   font-family: var(--font);
   -webkit-tap-highlight-color: transparent;
@@ -487,7 +501,9 @@ body {
 
 .menu__button:active {
   transform: scale(0.98);
-  background: rgba(255, 255, 255, 0.13);
+  /* Opaque for the same reason as the row itself: a translucent press state
+     would put the gradient back for as long as the finger is down. */
+  background: #2b4059;
 }
 
 /* Not built yet, and said so rather than looking identical to five modes that
@@ -496,7 +512,7 @@ body {
    plainly not the same kind of thing. Kept on purpose — «دع خانة المهمات
    كتطوير مسبق للبرنامج». */
 .menu__button--soon {
-  background: rgba(255, 255, 255, 0.035);
+  background: #1a2a3d;
   border-style: dashed;
   border-color: rgba(255, 255, 255, 0.16);
   color: var(--text-muted);
@@ -956,24 +972,30 @@ body {
    about the shape of the page told you where anything was. One hue each, at low
    alpha so the row still belongs to the page, and a child who cannot read yet
    can learn that the dog is the green one. */
+/* **Five colours of one weight.** These were bright hues at 18–20% alpha, which
+   over a desaturated blue row blend to mud — amber came out olive, pink came out
+   grey. Each is now a solid dark version of its own hue instead, mixed to land
+   at about the same lightness as the others, so the column reads as five
+   members of one set rather than five strengths of highlight. The drawn icon on
+   top is the page's own ink, which stays legible on all five. */
 .menu__emoji--studio {
-  background: rgba(255, 183, 3, 0.2);
+  background: #4a3410;
 }
 
 .menu__emoji--arabic {
-  background: rgba(125, 211, 252, 0.18);
+  background: #16344a;
 }
 
 .menu__emoji--english {
-  background: rgba(167, 139, 250, 0.18);
+  background: #2c2550;
 }
 
 .menu__emoji--dog {
-  background: rgba(100, 221, 138, 0.18);
+  background: #18422e;
 }
 
 .menu__emoji--music {
-  background: rgba(244, 114, 182, 0.18);
+  background: #43203a;
 }
 
 /* No tint: `.menu__button--soon .menu__emoji` above outranks this and draws the
@@ -1117,7 +1139,8 @@ body {
   margin-top: 2px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
-  background: rgba(0, 0, 0, 0.18);
+  /* Sunk below the rows rather than transparent over the page — same reason. */
+  background: #16263a;
 }
 
 .settings__summary {
@@ -1229,7 +1252,7 @@ body {
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.03);
+  background: #1a2c40;
 }
 
 /* The highlight, as one element that moves. Two backgrounds swapping reads as

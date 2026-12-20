@@ -71,6 +71,46 @@ describe('the stylesheet', () => {
     expect(css).toMatch(/\.screen > \* \{\s*flex-shrink: 0;/);
   });
 
+  it('draws the start page\u2019s panels opaque over the lit field', () => {
+    // **Why this matters enough to guard.** The page is lit from the top, and
+    // every panel on it used to be a few per cent of white: a row therefore
+    // showed whatever part of the field lay behind it, so the top row read
+    // lighter than the bottom one and the badge beside each icon inherited the
+    // difference \u2014 reported as the icons looking like they sat on the dark and
+    // the light background at the same time. A panel that is read against a
+    // gradient has to be opaque, or where it sits decides what colour it is.
+    const panels = ['.menu__button', '.settings', '.asr__choices'];
+
+    for (const panel of panels) {
+      const rule = css.slice(css.indexOf(`${panel} {`));
+      const background = /background:\s*([^;]+);/.exec(rule.slice(0, rule.indexOf('}')));
+
+      expect(background, `${panel} declares no background`).not.toBeNull();
+
+      // Resolved through `:root`, because a row paints with `var(--surface)` \u2014
+      // reading the declaration alone would let the token itself go
+      // translucent without a word, which is the same bug one level up.
+      const declared = background?.[1] ?? '';
+      const token = /var\((--[\w-]+)\)/.exec(declared);
+      const value = token
+        ? (new RegExp(`${token[1]}:\\s*([^;]+);`).exec(css)?.[1] ?? '')
+        : declared;
+
+      expect(value, `${panel} resolves to nothing`).not.toBe('');
+      expect(value, `${panel} is translucent`).not.toMatch(/rgba|transparent/);
+    }
+
+    // And the field itself has no sideways variation, so one row cannot be
+    // lighter at its middle than at its ends.
+    // `body` opens two rules \u2014 it shares the first with `html`, where it is also
+    // on its own line, so take the one that actually paints.
+    const painted = [...css.matchAll(/^body \{[\s\S]*?\}/gm)].map((hit) => hit[0]);
+    const field = painted.find((rule) => rule.includes('background'));
+
+    expect(field, 'no body rule paints a background').toBeDefined();
+    expect(field).toContain('linear-gradient(180deg');
+  });
+
   it('reads selectors only at the top level', () => {
     // The parser is the whole test, so it is worth proving it can tell the two
     // apart — otherwise a stylesheet with one media query would fail forever
