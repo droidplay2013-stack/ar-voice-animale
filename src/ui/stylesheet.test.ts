@@ -1,0 +1,74 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * The stylesheet as a whole, rather than any one rule in it.
+ *
+ * **This exists because of a redesign that was never visible.** The ASR switch
+ * was rebuilt as a segmented track with a sliding highlight, every test passed,
+ * and the change shipped — but the block it replaced was still in the file
+ * further down, and a later rule of equal specificity wins. So the page kept
+ * drawing the old stacked cards and nothing anywhere said so: the DOM was
+ * right, the classes were right, and the only wrong thing was 1,153 characters
+ * of dead CSS that no test could see.
+ *
+ * A duplicate selector is not always a mistake — media queries and deliberate
+ * cascade layering both repeat selectors legitimately — so this only looks at
+ * top-level rules, which is where an abandoned block ends up.
+ */
+function topLevelSelectors(css: string): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let head = '';
+
+  for (const char of css) {
+    if (char === '{') {
+      depth += 1;
+      // Only a selector at depth 0 opens a top-level rule; anything deeper is
+      // inside a media query or a `@keyframes`, where repeats are expected.
+      if (depth === 1) {
+        const selector = head.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        if (selector && !selector.startsWith('@')) found.push(selector.replace(/\s+/g, ' '));
+      }
+      head = '';
+    } else if (char === '}') {
+      depth -= 1;
+      head = '';
+    } else if (depth === 0) {
+      head += char;
+    }
+  }
+
+  return found;
+}
+
+describe('the stylesheet', () => {
+  const css = readFileSync(join(process.cwd(), 'src', 'ui', 'styles', 'main.css'), 'utf8');
+
+  it('declares each top-level selector once', () => {
+    const seen = new Map<string, number>();
+    for (const selector of topLevelSelectors(css)) {
+      seen.set(selector, (seen.get(selector) ?? 0) + 1);
+    }
+
+    const repeated = [...seen].filter(([, count]) => count > 1).map(([selector]) => selector);
+
+    expect(repeated).toEqual([]);
+  });
+
+  it('reads selectors only at the top level', () => {
+    // The parser is the whole test, so it is worth proving it can tell the two
+    // apart — otherwise a stylesheet with one media query would fail forever
+    // and the real check would be deleted as noise.
+    const sample = `
+      .a { color: red; }
+      @media (prefers-reduced-motion: reduce) {
+        .a { color: blue; }
+      }
+      @keyframes spin { from { opacity: 0; } to { opacity: 1; } }
+    `;
+
+    expect(topLevelSelectors(sample)).toEqual(['.a']);
+  });
+});

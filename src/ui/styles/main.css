@@ -125,6 +125,10 @@ body {
   box-shadow:
     0 0 0 1px rgba(255, 183, 3, 0.28),
     0 12px 30px rgba(255, 133, 0, 0.18);
+  /* Breathing, slowly. The game is about a voice reaching a stone, so the thing
+     that moves is the glow around it — 4s is slow enough to read as alive
+     rather than as something blinking for attention. */
+  animation: mark-breathe 4s ease-in-out 900ms infinite;
 }
 
 /* The drawing inside the badge. Wider than it is tall because the voice
@@ -477,6 +481,143 @@ body {
    been pressed. A native `<details>` folds them away and brings the keyboard
    and screen-reader behaviour with it. Same column width as the buttons, so
    the page stays one column whether it is open or shut. */
+/* ---- the icon tints ---- */
+
+/* Seven badges in one grey made a list you had to read word by word: nothing
+   about the shape of the page told you where anything was. One hue each, at low
+   alpha so the row still belongs to the page, and a child who cannot read yet
+   can learn that the dog is the green one. */
+.menu__emoji--studio {
+  background: rgba(255, 183, 3, 0.2);
+}
+
+.menu__emoji--arabic {
+  background: rgba(125, 211, 252, 0.18);
+}
+
+.menu__emoji--english {
+  background: rgba(167, 139, 250, 0.18);
+}
+
+.menu__emoji--dog {
+  background: rgba(100, 221, 138, 0.18);
+}
+
+.menu__emoji--music {
+  background: rgba(244, 114, 182, 0.18);
+}
+
+.menu__emoji--missions {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* The primary row is already a filled amber slab, so a tint inside it would be
+   amber on amber. The rule that keeps its light wash is higher up with
+   `.menu__button--primary .menu__emoji`, which outranks any single tint class,
+   so nothing is needed here. */
+
+/* ---- the page arriving ---- */
+
+/* **Why animate the entry at all.** Everything on this page appears in the same
+   frame, which is the one thing that makes a native screen feel like a document
+   that finished loading. Arriving in order — name, then the things to do, then
+   the settings — says what the page is about before a word of it is read.
+   Asked for as «تحريك بسيط وانيق».
+   
+   Short, and once: 380ms each with 55ms between them, so the last row is in
+   place inside half a second. Longer than that and an adult who opens this page
+   fifty times a day is waiting for it. */
+@keyframes menu-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.menu > * {
+  animation: menu-rise 380ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.menu > *:nth-child(2) {
+  animation-delay: 55ms;
+}
+
+.menu > *:nth-child(3) {
+  animation-delay: 110ms;
+}
+
+.menu > *:nth-child(4) {
+  animation-delay: 165ms;
+}
+
+.menu > *:nth-child(5) {
+  animation-delay: 220ms;
+}
+
+/* The rows arrive one after another inside the nav, which is the part of the
+   page a child is actually looking for. */
+.menu__buttons > * {
+  animation: menu-rise 340ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.menu__buttons > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.menu__buttons > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.menu__buttons > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.menu__buttons > *:nth-child(5) {
+  animation-delay: 180ms;
+}
+
+.menu__buttons > *:nth-child(6) {
+  animation-delay: 225ms;
+}
+
+/* The mark breathing. The game is about a voice reaching a stone, so the thing
+   that moves is the glow around it — slow enough (4s) that it reads as alive
+   rather than as something blinking for attention. */
+@keyframes mark-breathe {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.035);
+  }
+}
+
+/* **Every one of these is off when the system asks.** A page that moves is a
+   page some people cannot use: vestibular disorders make motion genuinely
+   unpleasant, and the browser already knows who those people are. Everything
+   above is decoration over a layout that is complete without it, so turning it
+   all off costs nothing at all. */
+@media (prefers-reduced-motion: reduce) {
+  .menu > *,
+  .menu__buttons > *,
+  .menu__mark {
+    animation: none;
+  }
+
+  .asr__choices::before {
+    transition: none;
+  }
+}
+
 .settings {
   width: min(360px, 100%);
   margin-top: 2px;
@@ -544,9 +685,9 @@ body {
   padding: 2px 12px 12px;
 }
 
-/* Inside the drawer the two blocks set their own spacing, so the margins they
-   carried for standing alone on the page would double it. */
-.settings__body > .asr,
+/* Inside the drawer the report sets its own spacing, so the margin it carries
+   for standing alone on the page would double it. It named `.asr` too until the
+   switch was lifted out onto the page. */
 .settings__body > .status {
   width: 100%;
   margin: 0;
@@ -560,10 +701,17 @@ body {
 
 /* The ASR switch on the start page.
 
-   Two cards rather than a sliding toggle. A toggle can only say «on» and
-   «off», and neither engine is the other's off — each has a cost the adult
-   needs to read before choosing, and a tooltip on a phone is a thing nobody
-   finds. The same width as the buttons above, so the page stays one column. */
+   **It is a sliding toggle now, and the objection to one was right.** The note
+   here used to argue for two cards: a toggle can only say «on» and «off»,
+   neither engine is the other's off, and each has a cost the adult has to read
+   before choosing — which a toggle has nowhere to put. That is true, and it is
+   why the cost did not go away: it moved to the line underneath, for whichever
+   side is live. The switch says which engine is running, the line says what
+   that costs, and the two read in one glance instead of as two paragraphs the
+   adult has to compare.
+
+   Asked for as «وال toggle بشكل احترافي وانيق». The same width as the buttons
+   above, so the page stays one column. */
 .asr {
   width: min(360px, 100%);
   margin-top: 16px;
@@ -580,23 +728,47 @@ body {
    boxes reads as two buttons that both do something; a segmented track reads
    as one setting with a side currently chosen, which is what it is. */
 .asr__choices {
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 4px;
   padding: 4px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.04);
 }
 
+/* The highlight, as one element that moves. Two backgrounds swapping reads as
+   a pair of buttons blinking; a thumb sliding across reads as one switch being
+   thrown, which is what the control is. */
+.asr__choices::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 4px 4px 4px 50%;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  box-shadow: 0 4px 14px rgba(251, 133, 0, 0.26);
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* The list is `['server', 'device']` and the page is right-to-left, so server
+   is the right-hand half and the thumb starts there. */
+.asr__choices[data-live='device']::before {
+  transform: translateX(-100%);
+}
+
 .asr__choice {
+  /* Above the thumb, or the labels are painted under it. */
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
   padding: 9px 6px;
   border: 0;
+  background: transparent;
   border-radius: 10px;
   background: transparent;
   color: var(--text-muted);
@@ -613,11 +785,11 @@ body {
   pointer-events: auto;
 }
 
-/* The live half is filled, not merely outlined. An outline on a dark page is
-   the weakest signal there is, and «which one is on» was the whole complaint. */
+/* The live half's text, over the thumb. The fill itself is the thumb above —
+   an outline on a dark page is the weakest signal there is, and «which one is
+   on» was the whole complaint. */
 .asr__choice--on {
-  background: var(--accent, #7dd3fc);
-  color: #0b1220;
+  color: #26160a;
   font-weight: 700;
 }
 
@@ -646,75 +818,10 @@ body {
   text-align: center;
 }
 
-.status {
-  width: 100%;
-  margin: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .settings__summary::after {
     transition: none;
   }
-}
-
-/* The ASR switch on the start page.
-
-   Two cards rather than a sliding toggle. A toggle can only say «on» and
-   «off», and neither engine is the other's off — each has a cost the adult
-   needs to read before choosing, and a tooltip on a phone is a thing nobody
-   finds. The same width as the buttons above, so the page stays one column. */
-.asr {
-  width: min(360px, 100%);
-  margin-top: 14px;
-}
-
-.asr__heading {
-  margin: 0 0 6px;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  text-align: center;
-}
-
-.asr__choices {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.asr__choice {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-muted);
-  font: inherit;
-  text-align: right;
-  cursor: pointer;
-  /* The menu is not an overlay layer, so this is not load-bearing today. It is
-     here because a card that looks pressable and is not cost this project a
-     week once, and because the menu may yet move onto a layer that turns taps
-     off for the whole surface. See `overlayTaps.test.ts` for the real guard. */
-  pointer-events: auto;
-}
-
-.asr__choice--on {
-  border-color: var(--accent, #7dd3fc);
-  background: rgba(125, 211, 252, 0.12);
-  color: var(--text, #f8fafc);
-}
-
-.asr__name {
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.asr__detail {
-  font-size: 0.7rem;
-  line-height: 1.5;
-  opacity: 0.85;
 }
 
 .status {

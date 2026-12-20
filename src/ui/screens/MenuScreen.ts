@@ -22,6 +22,15 @@ interface MenuEntry {
     | 'ui:english-requested'
     | 'ui:arabic-requested';
   readonly modifier: string;
+  /**
+   * Which mode this is, for the icon's own colour.
+   *
+   * Seven badges in one grey gave the page a list that had to be read word by
+   * word — nothing about the shape of it told you where anything was. A tint
+   * per mode makes it scannable, and a child who cannot read yet can still
+   * learn that the dog is the green one.
+   */
+  readonly mode: string;
 }
 
 /**
@@ -37,19 +46,19 @@ interface MenuEntry {
 export const MENU_ENTRIES: readonly MenuEntry[] = [
   // The magic dust, which is what this mode actually is. The genie itself is
   // the app's mark at the top of the page and would only be repeating itself.
-  { label: 'ارسم لي', emoji: '✨', event: 'ui:studio-requested', modifier: 'primary' },
+  { label: 'ارسم لي', emoji: '✨', event: 'ui:studio-requested', mode: 'studio', modifier: 'primary' },
   // A letter, not a picture of letters. 🔠 and 🔤 both draw a tiny grid of
   // Latin characters that is unreadable at this size and says "English" for a
   // mode about Arabic. The badge is already a tile, so the letter can sit in it
   // exactly as it does on the answer buttons inside the game.
-  { label: 'احزر الحرف', emoji: 'أ', event: 'ui:arabic-requested', modifier: 'secondary' },
-  { label: 'الإنجليزية', emoji: 'A', event: 'ui:english-requested', modifier: 'secondary' },
-  { label: 'العب مع الكلب', emoji: '🐶', event: 'ui:play-requested', modifier: 'secondary' },
-  { label: 'حفلة الموسيقى', emoji: '🎶', event: 'ui:music-requested', modifier: 'secondary' },
+  { label: 'احزر الحرف', emoji: 'أ', event: 'ui:arabic-requested', mode: 'arabic', modifier: 'secondary' },
+  { label: 'الإنجليزية', emoji: 'A', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
+  { label: 'العب مع الكلب', emoji: '🐶', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
+  { label: 'حفلة الموسيقى', emoji: '🎶', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
   // Kept on purpose, though it only raises a «قادمة قريباً» notice: asked for
   // as «دع خانة المهمات كتطوير مسبق للبرنامج». The events it will use are
   // already declared in `GameEvents` under «missions (phase 10)».
-  { label: 'المهمّات', emoji: '⭐', event: 'ui:missions-requested', modifier: 'soon' },
+  { label: 'المهمّات', emoji: '⭐', event: 'ui:missions-requested', mode: 'missions', modifier: 'soon' },
 ];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
@@ -63,7 +72,7 @@ export class MenuScreen implements Screen {
         'button',
         { className: `menu__button menu__button--${entry.modifier}`, attrs: { type: 'button' } },
         [
-          el('span', { className: 'menu__emoji', text: entry.emoji }),
+          el('span', { className: `menu__emoji menu__emoji--${entry.mode}`, text: entry.emoji }),
           el('span', { className: 'menu__label', text: entry.label }),
         ],
       );
@@ -169,6 +178,20 @@ export class MenuScreen implements Screen {
     const detail = el('p', { className: 'asr__detail', text: ENGINE_LABELS[chosen].detail });
 
     const options: readonly HearingEngine[] = ['server', 'device'];
+
+    // The track carries the live side, so the sliding highlight is one element
+    // moving rather than two backgrounds swapping. A swap reads as two separate
+    // buttons blinking; a slide reads as one switch being thrown, which is what
+    // it is.
+    const track = el('div', {
+      className: 'asr__choices',
+      attrs: {
+        role: 'radiogroup',
+        'aria-label': 'محرّك التعرّف على الكلام',
+        'data-live': chosen,
+      },
+    });
+
     const buttons = options.map((engine) => {
       const button = el(
         'button',
@@ -193,6 +216,7 @@ export class MenuScreen implements Screen {
         // adult sees is what was actually kept — a storage that refused the
         // write must not leave a tick next to a setting that did not take.
         const now = readHearingEngine();
+        track.setAttribute('data-live', now);
         for (const other of buttons) {
           const its = other.getAttribute('data-engine');
           other.classList.toggle('asr__choice--on', its === now);
@@ -205,16 +229,11 @@ export class MenuScreen implements Screen {
       return button;
     });
 
+    for (const button of buttons) track.appendChild(button);
+
     return el('div', { className: 'asr' }, [
       el('p', { className: 'asr__heading', text: 'التعرّف الآلي على الكلام (ASR)' }),
-      el(
-        'div',
-        {
-          className: 'asr__choices',
-          attrs: { role: 'radiogroup', 'aria-label': 'محرّك التعرّف على الكلام' },
-        },
-        buttons,
-      ),
+      track,
       detail,
     ]);
   }
