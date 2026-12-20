@@ -1,7 +1,7 @@
 {
-  "name": "ar-voice-animals",
+  "name": "ar-interactive-learning",
   "version": "0.1.0",
-  "description": "WebAR educational game: children speak Arabic to a 3D animal and it reacts.",
+  "description": "An interactive augmented-reality learning system for children: a spoken Arabic guide draws letters and shapes, and the child answers out loud.",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",

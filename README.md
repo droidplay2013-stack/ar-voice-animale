@@ -1,16 +1,71 @@
-# AR Voice Animals — حيوانات الصوت
+# نظام تعليمي تفاعلي بالواقع المعزّز للأطفال
 
-A WebAR game for children. The child points the phone at the floor, a realistic 3D
-animal appears in the room, and the child talks to it **in Arabic**:
+**An interactive augmented-reality learning system for children, in Arabic.**
 
-> «يا كلب تعال عندي» → the dog walks over
-> «اجلس» → it sits
-> «جيب الكرة» → it fetches the ball
+The child points a phone at the floor and a guide — فوفو, a small glowing genie —
+appears in the room and speaks to them. Everything after that happens out loud:
+the child answers, asks, and plays by talking, and the room answers back.
 
-Runs entirely in a modern Android browser (Chrome + WebXR). No app store, no Unity,
-no native code.
+It runs in a plain Android browser. No app store, no Unity, no native code.
+
+```
+فوفو: «أنا فوفو. احزر: ما هذا الحرف؟»   ← a letter forms in drifting dust
+الطفل: «سين»                            ← spoken aloud, printed on screen
+فوفو: «أحسنت!»                          ← the dust hardens into a gemstone letter
+                                        ← now clap at it, whistle, blow it about
+```
 
 ---
+
+## What is built
+
+Five modes, reached from one start page:
+
+| Mode | What happens |
+| --- | --- |
+| **ارسم لي** | The child names something — «ارسم لي نجمة» — and the guide draws it in dust. **40 things**: 28 Arabic letters and 12 shapes. |
+| **احزر الحرف العربي** | A letter appears in dust; the child says its name. Right, and it becomes a solid gemstone letter. |
+| **احزر الحرف الإنجليزي** | The same, over 26 English letters. |
+| **كلّم الكلب** | A realistic 3D dog, spoken to in Arabic. 13 commands are understood; **four animate cleanly** — اجلس، قف، صافحني، تدحرج — and the lesson teaches those. |
+| **ارقص مع فوفو** | Music, a lit dance floor that moves on the beat, and dust as notes. |
+| **المهمّات** | **Not built.** The row says «قريباً» and is styled as pending on purpose. |
+
+After any correct answer the shape stays and is played with by sound alone:
+**clap, shout, whistle, blow, snap.** Nothing moves on to the next round until
+the child presses **التالي** — the playing is half the point.
+
+## How it hears, and how it speaks
+
+**It hears two ways, and the switch is on the start page.**
+
+| Engine | What it is | Cost |
+| --- | --- | --- |
+| **المحرّك المحلي** | Android's own Web Speech recogniser. | Free, but Android plays a tone at the start and end of every phrase, the page cannot mute it, and the service cuts a sentence at the first pause. |
+| **خادم التفريغ** | The game records its own audio and `api/listen.js` transcribes it through ElevenLabs Scribe. | A fraction of a cent per session. No tone, and a child may pause mid-sentence. |
+
+The choice is read once at startup, and if the server cannot hear the game
+falls back to Android's recogniser rather than failing.
+
+**It speaks only in recorded Arabic.** 143 clips, baked once. Android's
+text-to-speech is deliberately disabled: its Arabic voices are poor enough to
+undo the character. A line the guide can say is a line someone recorded, which
+is why every sentence in the game is short.
+
+**And it has a mind, optionally.** When the local matcher cannot place what a
+child said, `api/guide.js` asks Claude — which answers by **choosing from the
+recorded clips and the 40 drawable things**, never by writing new text. A model
+that invented a sentence would produce a line with no voice. Without an
+Anthropic key the guide falls back to scripted lines and everything still works.
+
+## What it is made of
+
+- **41,800 lines** of TypeScript, three.js r185, WebGL2.
+- **942 tests** across 93 files, run with the typecheck and the production build
+  by `npm run verify`.
+- **Two serverless functions**, dependency-free plain JavaScript, holding the
+  only two API keys. Every `VITE_*` variable is inlined into the public bundle,
+  so a key in the frontend is a published key — which is why the proxies exist.
+- Built and tested against a **Xiaomi Redmi Note 10 Pro**, Chrome, WebXR.
 
 ## Status
 
@@ -20,14 +75,16 @@ no native code.
 | 3D scene, preview mode, context-loss handling, FPS monitor | ✅ |
 | WebXR session, DOM overlay, hit testing, anchors, tap-to-place | ✅ |
 | The dog: loading, real-world scaling, clip slicing, barking, audio-driven jaw | ✅ |
-| Talking to the dog in Arabic — thirteen commands, matched locally | ✅ |
-| Going somewhere: come, follow, fetch, jump, dance — **generated**, see below | ✅ |
+| Talking to the dog in Arabic — 13 commands, matched locally | ✅ |
 | Letter quizzes, Arabic and English, answered out loud | ✅ |
-| Sound play: clap, shout, blow, finger-snap, whistle | ✅ |
-| The genie's studio: asks for a shape, draws it in dust, rewards it in gemstone | ✅ |
+| Sound play: clap, shout, blow, snap, whistle | ✅ |
+| The guide's studio: asks for a shape, draws it in dust, rewards it in gemstone | ✅ |
 | Music party: beat analysis, dance floor, dust as notes | ✅ |
+| Two speech engines, switched from the start page | ✅ |
+| 143 recorded Arabic lines; no synthesised speech anywhere | ✅ |
+| The guide's mind: a Claude proxy that picks from closed catalogues | ✅ |
 | Performance: adaptive pixel ratio, glyph raster cache, per-frame budget | ✅ |
-| Missions and stars | ⬜ planned — the menu button says as much |
+| Missions and stars | ⬜ planned — the menu row says as much |
 
 ### One thing worth knowing before reading the code
 
@@ -49,7 +106,7 @@ Swap in a model with a real gait and the honest thing to do is map `Walk` and
 `Run` back to clips in [`src/commands/animalCommands.ts`](src/commands/animalCommands.ts);
 nothing else has to change.
 
-Press **العب** on an AR-capable Android phone and the dog appears **in the room**,
+Press **كلّم الكلب** on an AR-capable Android phone and the dog appears **in the room**,
 scaled to 55 cm and standing on the real floor, with a contact shadow under it and
 the HTML HUD composited over the camera feed. Anything that stops AR from starting
 — an old browser, a refused camera, a desktop — lands in the **3D preview** with an
@@ -106,7 +163,7 @@ npm run dev          # http://localhost:5173
 ### Building AR without a phone
 
 Just open the site. On a machine with no real AR, a simulated device takes over
-`navigator.xr`, so **العب** opens a real `immersive-ar` session on the laptop:
+`navigator.xr`, so **كلّم الكلب** opens a real `immersive-ar` session on the laptop:
 drag to look, `WASD` to walk, `Q`/`E` for height, `T` to drop tracking. The whole
 AR path runs — session, reference space, XR camera, the AR stage, the tracking
 states, the HUD — against a mouse instead of a room. A phone with real AR is

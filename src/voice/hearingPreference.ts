@@ -24,6 +24,9 @@
  */
 export type HearingEngine = 'device' | 'server';
 
+// Keeps the project's old name on purpose. The name changed; this string is
+// a key in a child's browser, and renaming it would silently discard what
+// they had already chosen.
 const KEY = 'ar-voice-animals:asr';
 
 /** The default, and what an unreadable or nonsense stored value falls back to. */
