@@ -27,3 +27,7 @@ assets-source/voice-raw/
 
 # full-length source tracks, kept only so the loops can be recut (see docs/PARTY.md)
 assets-source/music-source/
+.vercel
+
+# the host's own scratch directory, left by `vercel deploy` (see docs/DEPLOY.md)
+.vercel/
