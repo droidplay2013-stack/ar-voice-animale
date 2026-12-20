@@ -2,7 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
-import { createBrandMark } from '../brandMark';
+import { createGuideFace } from '../guideFace';
 import { createModeIcon } from '../menuIcons';
 import { el, type Screen } from '../Screen';
 import {
@@ -36,6 +36,30 @@ interface MenuEntry {
 /**
  * What a child can start, and nothing else.
  *
+ * **Each name says what the child does.** Asked for as «اريد اختيار اسماء
+ * الفقرات بشكل ادق حسب طبيعة الفقرة». Two of them named something other than
+ * the activity and one named nothing at all:
+ *
+ *   - «الإنجليزية» named a language. The mode is the letter quiz in English,
+ *     so it is «احزر الحرف الإنجليزي», and the Arabic one gained «العربي» to
+ *     match — side by side they now differ by the one word that differs.
+ *   - «العب مع الكلب» could be any dog game. The whole mode is that the dog
+ *     obeys a spoken word, so it is «كلّم الكلب».
+ *   - «حفلة الموسيقى» described a setting. What happens is that فوفو dances to
+ *     whatever is playing, so it is «ارقص مع فوفو» — and it names the one
+ *     character the child already knows.
+ *
+ * «ارسم لي» is left alone: it is not a description, it is the sentence the
+ * child says once the mode opens, which is as precise as a name gets.
+ *
+ * **None of them is gold any more.** The studio was `primary` — a filled amber
+ * slab, taller and brighter than the rest — on the reasoning that it was the
+ * game's front door. Asked «ولماذا ارسم لي معلمة بالاصفر؟», and there is no
+ * good answer: a child has no reason to prefer it, and a page that shouts one
+ * of six choices is a page that has decided for them. Six equal rows, and only
+ * «المهمّات» still looks different, because it is the only one that is not
+ * built.
+ *
  * **«معاينة ثلاثية الأبعاد» used to be a seventh entry and is not one now.** It
  * was the way into the flat world for a device without AR — but `App` already
  * goes there by itself: a phone that cannot hold a session gets the preview and
@@ -46,19 +70,42 @@ interface MenuEntry {
 export const MENU_ENTRIES: readonly MenuEntry[] = [
   // The magic dust, which is what this mode actually is. The genie itself is
   // the app's mark at the top of the page and would only be repeating itself.
-  { label: 'ارسم لي', event: 'ui:studio-requested', mode: 'studio', modifier: 'primary' },
+  { label: 'ارسم لي', event: 'ui:studio-requested', mode: 'studio', modifier: 'secondary' },
   // A letter, not a picture of letters. 🔠 and 🔤 both draw a tiny grid of
   // Latin characters that is unreadable at this size and says "English" for a
   // mode about Arabic. The badge is already a tile, so the letter can sit in it
   // exactly as it does on the answer buttons inside the game.
-  { label: 'احزر الحرف', event: 'ui:arabic-requested', mode: 'arabic', modifier: 'secondary' },
-  { label: 'الإنجليزية', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
-  { label: 'العب مع الكلب', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
-  { label: 'حفلة الموسيقى', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
+  { label: 'احزر الحرف العربي', event: 'ui:arabic-requested', mode: 'arabic', modifier: 'secondary' },
+  { label: 'احزر الحرف الإنجليزي', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
+  { label: 'كلّم الكلب', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
+  { label: 'ارقص مع فوفو', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
   // Kept on purpose, though it only raises a «قادمة قريباً» notice: asked for
   // as «دع خانة المهمات كتطوير مسبق للبرنامج». The events it will use are
   // already declared in `GameEvents` under «missions (phase 10)».
   { label: 'المهمّات', event: 'ui:missions-requested', mode: 'missions', modifier: 'soon' },
+];
+
+/**
+ * The drifting specks, and which of them are letters.
+ *
+ * Four letters among nine motes. All nine as letters would be an alphabet chart
+ * floating behind the page; none would be dust that means nothing. Four is
+ * enough that one is nearly always on screen and never enough to read as a row.
+ *
+ * `undefined` is a plain speck. They are listed rather than chosen at random so
+ * that the letters land in columns that are spread across the page — the random
+ * version put three of them in the right-hand third on the first reload.
+ */
+const MOTES: readonly (string | undefined)[] = [
+  'أ',
+  undefined,
+  undefined,
+  'ب',
+  undefined,
+  'س',
+  undefined,
+  'م',
+  undefined,
 ];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
@@ -109,27 +156,29 @@ export class MenuScreen implements Screen {
     // The badge is a wrapper around the drawing rather than the drawing itself,
     // so the glow stays the stylesheet's business.
     const mark = el('span', { className: 'menu__mark' });
-    mark.appendChild(createBrandMark());
+    mark.appendChild(createGuideFace());
 
     return el('section', { className: 'screen menu' }, [
       // Grouped, so the name is one block the layout can breathe around rather
       // than three things stacked with the same gap between them as the buttons.
       el('header', { className: 'menu__head' }, [
-        // Drawn, not an emoji. The history of the three emoji that were tried
-        // here, and why a letter inside a crystal is the game, is in
-        // `brandMark.ts`.
+        // فوفو himself, saying a letter. Why the crystal that was here gave
+        // way to the character, and where the crystal went, is in
+        // `guideFace.ts`.
         mark,
         // The English name first and the Arabic under it: the second line is the
         // same name, not a tagline, so it stays in the subtitle slot.
         el('h1', { className: 'menu__title', text: 'Educational AR Audio Interactive' }),
         el('p', { className: 'menu__subtitle', text: 'تعليم تفاعلي صوتي بالواقع المعزّز' }),
       ]),
-      el('nav', { className: 'menu__buttons' }, buttons),
-      // On the page, not behind the drawer. Asked for as «اريد ان يكون اختيار
-      // التعرف على الصوت واضح في الصفحة». It is the one setting that changes
-      // what the whole game feels like — a listening tone on every utterance
-      // or none — and an adult who does not know it exists cannot choose.
+      // **Above the modes, not under them.** Asked for as «اريد اختيار سيرفر
+      // التعرف على الكلام ظاهر في البداية وليس في نهاية الصفحة». It was on the
+      // page already, but below six rows — so it was read after the decision it
+      // applies to had been made, if it was read at all. It belongs where it is
+      // chosen: before a mode is opened, because `chooseRecognition` runs
+      // inside the tap that opens one.
       this.buildHearing(),
+      el('nav', { className: 'menu__buttons' }, buttons),
       this.buildSettings(context),
       this.buildCredits(),
       // **Dust, drifting.** Asked for as «اريد شي متحرك في الصفحة». Not an
@@ -144,7 +193,12 @@ export class MenuScreen implements Screen {
       // shifted every row's delay by one and left the credits unanimated.
       el('div', { className: 'motes', attrs: { 'aria-hidden': 'true' } }, [
         ...Array.from({ length: 9 }, (_, i) =>
-          el('span', { className: `motes__one motes__one--${i + 1}` }),
+          el('span', {
+            className: MOTES[i]
+              ? `motes__one motes__one--${i + 1} motes__one--letter`
+              : `motes__one motes__one--${i + 1}`,
+            ...(MOTES[i] ? { text: MOTES[i] } : {}),
+          }),
         ),
       ]),
     ]);

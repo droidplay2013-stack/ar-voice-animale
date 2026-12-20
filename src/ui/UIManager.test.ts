@@ -71,13 +71,18 @@ describe('UIManager', () => {
   it('emits an intent instead of running game logic when a button is pressed', () => {
     const { context, bus } = createContext();
     const onStudio = vi.fn();
-    // The primary button is the genie's studio — the game's front door.
+    // The studio, picked out by its icon rather than by a style modifier: it
+    // used to be the one gold row on the page and is not any more, so
+    // `.menu__button--primary` no longer matches anything.
     bus.on('ui:studio-requested', onStudio);
     const ui = new UIManager(root, context);
     ui.start();
     bus.emit('state:changed', { from: GameStateId.Boot, to: GameStateId.Menu });
 
-    root.querySelector<HTMLButtonElement>('.menu__button--primary')?.click();
+    root
+      .querySelector<HTMLButtonElement>('.menu__emoji--studio')
+      ?.closest<HTMLButtonElement>('.menu__button')
+      ?.click();
 
     expect(onStudio).toHaveBeenCalledTimes(1);
   });

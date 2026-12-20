@@ -101,7 +101,7 @@ describe('App (AR session)', () => {
   it('PLAY opens an AR session and hands the frame clock to it', async () => {
     await boot();
 
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     expect(navigator.xr?.requestSession).toHaveBeenCalledWith('immersive-ar', expect.anything());
@@ -113,7 +113,7 @@ describe('App (AR session)', () => {
 
   it('tells the child to move the phone until the device has found the room', async () => {
     await boot();
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     const coach = root.querySelector('.coach');
@@ -138,7 +138,7 @@ describe('App (AR session)', () => {
 
   it('keeps the same HUD across a tracking blip instead of rebuilding it', async () => {
     await boot();
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
     const coach = root.querySelector('.coach');
 
@@ -156,7 +156,7 @@ describe('App (AR session)', () => {
     await boot();
     app.events.on('app:notice', ({ message }) => notices.push(message));
 
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     // This failure only ever happens on a phone, where there is no console to
@@ -182,7 +182,7 @@ describe('App (AR session)', () => {
     await boot();
     app.events.on('app:notice', ({ message }) => notices.push(message));
 
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     expect(states.at(-1)).toBe(GameStateId.Preview);
@@ -206,7 +206,7 @@ describe('App (AR session)', () => {
     });
     await boot();
 
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     expect(navigator.xr?.requestSession).not.toHaveBeenCalled();
@@ -215,7 +215,7 @@ describe('App (AR session)', () => {
 
   it('leaves AR through the browser and returns to the menu', async () => {
     await boot();
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     press(root, 'خروج');
@@ -228,7 +228,7 @@ describe('App (AR session)', () => {
 
   it('returns to the menu when the system takes the session away', async () => {
     await boot();
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
 
     // ARCore gave up, or the child swiped the app away and came back.
@@ -241,7 +241,7 @@ describe('App (AR session)', () => {
 
   it('pauses while the session is in the background and resumes where it was', async () => {
     await boot();
-    press(root, 'العب');
+    press(root, 'الكلب');
     await settle();
     app.events.emit('ar:tracking-changed', { tracking: true });
 

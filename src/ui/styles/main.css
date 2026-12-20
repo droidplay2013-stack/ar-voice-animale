@@ -131,47 +131,152 @@ body {
   animation: mark-breathe 4s ease-in-out 900ms infinite;
 }
 
-/* The drawing inside the badge. Wider than it is tall because the voice
-   reaches the stone from both sides, and the stone itself stays square. */
-.brand {
-  width: 52px;
-  height: 45px;
+/* ---- فوفو ---- */
+
+/* The drawing inside the badge. Wider than it is tall because he is saying
+   something and the sound needs somewhere to go. */
+.foufou {
+  width: 86px;
+  height: 78px;
   overflow: visible;
 }
 
-/* Filled as well as outlined: an outline alone on a dark page reads as a wire
-   diagram, and the thing is meant to look like a stone with light in it. */
-.brand__crystal {
-  fill: rgba(255, 183, 3, 0.16);
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
+/* His colours are the scene's: cream at the centre, orange at the rim. A flat
+   fill made him a sticker; the light falling from the upper left is what makes
+   him read as a sphere. */
+.foufou__core {
+  fill: url(#foufou-core);
+  stroke: rgba(255, 226, 176, 0.55);
+  stroke-width: 1.2;
 }
 
-.brand__facet {
-  fill: rgba(255, 255, 255, 0.22);
-  stroke: none;
+.foufou__halo {
+  fill: rgba(255, 192, 115, 0.16);
 }
 
-.brand__wave {
+.foufou__ink {
+  fill: #14243c;
+}
+
+.foufou__shine {
+  fill: #fffaf0;
+}
+
+.foufou__blush {
+  fill: rgba(255, 150, 140, 0.42);
+}
+
+.foufou__line,
+.foufou__smile {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
+  stroke: #14243c;
   stroke-linecap: round;
-  /* The far arc fainter than the near one, which is what makes two strokes
-     read as one sound travelling rather than as a pair of brackets. */
-  opacity: 0.55;
 }
 
-.brand__wave--far {
-  opacity: 0.3;
+.foufou__line {
+  stroke-width: 2.4;
 }
 
-.brand__letter {
+.foufou__smile {
+  stroke-width: 2.8;
+}
+
+/* **He bobs, and he blinks.** Both small and slow. A face that moves a lot is a
+   face asking for attention; a face that moves a little is alive. */
+@keyframes foufou-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.foufou__bob {
+  animation: foufou-bob 3.4s ease-in-out infinite;
+}
+
+/* The blink is almost all pause: one squash in a 5.6s cycle, about a blink
+   every six seconds. Scaled about each eye's own centre, which the markup sets,
+   or they would slide towards the middle of the box. */
+@keyframes foufou-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+.foufou__eye {
+  animation: foufou-blink 5.6s ease-in-out infinite;
+}
+
+/* The second eye a hair behind the first. Two eyes blinking on the same frame
+   is a doll; forty milliseconds apart is a face. */
+.foufou__eye:last-of-type {
+  animation-delay: 40ms;
+}
+
+/* What he is saying, leaving his mouth: the arcs swell outward in turn and a
+   letter rides out with them. This is the mark saying «تعليم النطق» rather than
+   a portrait saying «a genie». */
+@keyframes foufou-speak {
+  0% {
+    opacity: 0;
+    transform: translateX(-3px) scale(0.9);
+  }
+
+  30% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(4px) scale(1.06);
+  }
+}
+
+.foufou__wave {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transform-origin: 60px 50px;
+  animation: foufou-speak 2.6s ease-out infinite;
+}
+
+.foufou__wave--2 {
+  stroke-width: 2.2;
+  animation-delay: 420ms;
+}
+
+@keyframes foufou-letter {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.8);
+  }
+
+  35%,
+  65% {
+    opacity: 1;
+    transform: translate(2px, -2px) scale(1);
+  }
+}
+
+.foufou__letter {
   fill: var(--text);
   font-family: var(--font);
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 800;
+  transform-origin: 72px 50px;
+  animation: foufou-letter 2.6s ease-in-out infinite;
 }
 
 /* A wordmark, not a headline. It used to be set at up to 3rem, which ran off
@@ -252,24 +357,6 @@ body {
 .menu__button:active {
   transform: scale(0.98);
   background: rgba(255, 255, 255, 0.13);
-}
-
-.menu__button--primary {
-  min-height: 72px;
-  border-color: transparent;
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-  color: #26160a;
-  font-size: 1.3rem;
-  box-shadow: 0 12px 28px rgba(251, 133, 0, 0.3);
-}
-
-.menu__button--primary::after {
-  color: #26160a;
-  opacity: 0.7;
-}
-
-.menu__button--primary .menu__emoji {
-  background: rgba(255, 255, 255, 0.35);
 }
 
 /* Not built yet, and said so rather than looking identical to five modes that
@@ -573,10 +660,6 @@ body {
     opacity: 0.7;
   }
 
-  .menu__button--primary:hover {
-    box-shadow: 0 16px 34px rgba(251, 133, 0, 0.38);
-  }
-
   /* The badge catches it too, which is what ties the drawing to the row rather
      than leaving it a sticker sitting on one. */
   .menu__button:hover .menu__emoji {
@@ -600,6 +683,21 @@ body {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* Some of the motes are letters. The dust gathering into a letter is the whole
+   project, so the drifting specks say it outright every few of them — and a
+   letter is the one shape that cannot be mistaken for decoration. */
+.motes__one--letter {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .motes__one {
@@ -738,11 +836,6 @@ body {
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* The primary row is already a filled amber slab, so a tint inside it would be
-   amber on amber. The rule that keeps its light wash is higher up with
-   `.menu__button--primary .menu__emoji`, which outranks any single tint class,
-   so nothing is needed here. */
-
 /* ---- the page arriving ---- */
 
 /* **Why animate the entry at all.** Everything on this page appears in the same
@@ -853,8 +946,19 @@ body {
   .menu > *,
   .menu__buttons > *,
   .menu__mark,
-  .motes__one {
+  .motes__one,
+  .foufou__bob,
+  .foufou__eye {
     animation: none;
+  }
+
+  /* He stops moving, but he does not stop speaking: held still, the arcs and
+     the letter would sit frozen half-faded in mid-air, which looks like a
+     rendering fault rather than a decision. They go, and what is left is his
+     face — which is the part that was asked for. */
+  .foufou__wave,
+  .foufou__letter {
+    display: none;
   }
 
   /* The dust is motion and nothing else — held still it is nine dots sitting on
