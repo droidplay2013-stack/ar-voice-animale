@@ -5,6 +5,8 @@ import { ANIMAL_LINES } from '@/config/animalLines';
 import { VOICE_CLIPS } from '@/config/voiceClips';
 import { clipKeys } from '@/audio/pronounce';
 import { parseCommand } from '@/commands/LocalCommandParser';
+import { COMMAND_DEFINITIONS } from '@/config/commands';
+import { CommandAction } from '@/commands/Command';
 import { POLISHED_CLIPS, POLISHED_MOVES, orderClipButtons } from './polishedMoves';
 
 describe('the four moves the dog does well', () => {
@@ -16,40 +18,33 @@ describe('the four moves the dog does well', () => {
   });
 
   it('can each be asked for out loud', () => {
-    const silent = POLISHED_MOVES.filter(
-      (move) => !clipKeys(move.teach).some((key) => key in VOICE_CLIPS),
+    // The buttons are not the only way to ask: a child who presses «صافحني»
+    // and then tries saying it must be understood, or the bar has taught them
+    // a word the game does not hold.
+    const unspeakable = POLISHED_MOVES.filter(
+      (move) => !COMMAND_DEFINITIONS.some((entry) => entry.action === move.action && entry.phrases.length > 0),
     );
 
+    expect(unspeakable.map((move) => move.action)).toEqual([]);
+  });
+
+  it('names a word the dog will actually answer to', () => {
+    // The genie says «جرّب أن تقول له: اجلس» and the child says «اجلس». The
+    // first draft of the standing prompt said «قف», which parses to `Stop` —
+    // the genie would have taught a child the word that halts the dog. The
+    // lesson is one prompt now, so this holds the one that is still spoken.
+    const asked = ANIMAL_LINES.example.split(':').pop()?.trim() ?? '';
+
+    expect(asked).toBe('اجلس');
+    expect(parseCommand(asked)).toBe(CommandAction.Sit);
+  });
+
+  it('has a recording for the one line the lesson speaks', () => {
     // A taught move with no recording is a genie who falls silent on that step,
     // which looks exactly like a game that crashed. The dog's lines were baked
     // from bare text for the whole of this project's life precisely because
     // nothing checked.
-    expect(silent.map((move) => move.teach)).toEqual([]);
-  });
-
-  it('names a word the dog will actually answer to', () => {
-    // The genie says «قل له: صافحني» and the child says «صافحني». If the
-    // matcher does not hold that word the child is being set up to fail by the
-    // one voice they are meant to trust.
-    for (const move of POLISHED_MOVES) {
-      const asked = move.teach.split(':').pop()?.trim() ?? '';
-      expect(asked.length).toBeGreaterThan(0);
-      expect(parseCommand(asked)).toBe(move.action);
-    }
-  });
-
-  it('is the same four the spoken menu lists', () => {
-    // «جرب: اجلس، قف، صافحني، تدحرج» — a menu that names a move the lesson no
-    // longer teaches, or misses one it does, is worse than no menu.
-    const named = ANIMAL_LINES.fourMoves
-      .split(':')[1]!
-      .split('،')
-      .map((word) => word.trim());
-
-    expect(named).toHaveLength(POLISHED_MOVES.length);
-    for (const [i, word] of named.entries()) {
-      expect(parseCommand(word)).toBe(POLISHED_MOVES[i]!.action);
-    }
+    expect(clipKeys(ANIMAL_LINES.example).some((key) => key in VOICE_CLIPS)).toBe(true);
   });
 
   it('is the same four the button bar puts first', () => {

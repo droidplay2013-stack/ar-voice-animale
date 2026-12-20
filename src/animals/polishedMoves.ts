@@ -1,6 +1,5 @@
 import { AnimalClip } from './Animal';
 import { CommandAction } from '@/commands/Command';
-import { ANIMAL_LINES } from '@/config/animalLines';
 
 /**
  * The four moves the dog does well.
@@ -15,20 +14,25 @@ import { ANIMAL_LINES } from '@/config/animalLines';
  * the child is never sent to one of them by name.
  *
  * One list, read by the lesson, the buttons and the line the genie says, so
- * the three cannot drift apart. The order is the order a child meets them in:
+ * the two cannot drift apart. The order is the order a child meets them in:
  * sit first because it is the shortest word and the best recognised, and the
  * two tricks last because they are the reward for having got that far.
+ *
+ * **No prompt lives here any more.** Each move used to carry the sentence the
+ * genie says to ask for it, so that a taught move could not arrive mute. The
+ * lesson now teaches one word and stops, so three of those four sentences
+ * were fields claiming something nothing ever said — and a test guarding a
+ * field like that guards nothing. What is still true of all four is that a
+ * child can ask for them out loud, and that is what is tested now.
  */
 export const POLISHED_MOVES: readonly {
   readonly action: CommandAction;
   readonly clip: AnimalClip;
-  /** What the genie says to ask for it. Here, so a move cannot arrive mute. */
-  readonly teach: string;
 }[] = Object.freeze([
-  { action: CommandAction.Sit, clip: AnimalClip.Sit, teach: ANIMAL_LINES.example },
-  { action: CommandAction.Stand, clip: AnimalClip.Stand, teach: ANIMAL_LINES.thenStand },
-  { action: CommandAction.ShakePaw, clip: AnimalClip.ShakePaw, teach: ANIMAL_LINES.thenShake },
-  { action: CommandAction.RollOver, clip: AnimalClip.RollOver, teach: ANIMAL_LINES.thenRoll },
+  { action: CommandAction.Sit, clip: AnimalClip.Sit },
+  { action: CommandAction.Stand, clip: AnimalClip.Stand },
+  { action: CommandAction.ShakePaw, clip: AnimalClip.ShakePaw },
+  { action: CommandAction.RollOver, clip: AnimalClip.RollOver },
 ]);
 
 /** Just the clip names, for ordering the button bar. */

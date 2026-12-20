@@ -16,7 +16,6 @@ import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
 import { DogMotion } from '@/animals/DogMotion';
 import { AliveClock } from '@/animals/AliveClock';
-import { POLISHED_MOVES } from '@/animals/polishedMoves';
 import { CommandLesson } from '@/animals/CommandLesson';
 import { letterChoices } from '@/animals/letterChoices';
 import { INTRO_LINES } from '@/config/introLines';
@@ -1337,36 +1336,36 @@ export class Game implements Disposable {
    */
   private beginAnimalLesson(): void {
     const lesson = new CommandLesson({
-      // **The four the dog does well, and only those.**
+      // **One word, then out of the way.**
       //
-      // It used to teach sit, come and jump. Two of those three are moves the
-      // model has no animation for — they are generated motion, and they read
-      // as a mesh being moved rather than a dog deciding to move. So a child
-      // was being sent by name to the weakest things in the mode while the two
-      // tricks it does best, the paw and the roll, had buttons and no mention.
+      // This has now been cut twice. It taught sit, come and jump; then the
+      // four the model animates cleanly; and it is one again, asked for as
+      // «اكتفِ فقط بإخبار الطفل أن يقول له اجلس. ثم بعدها يخبر الطفل أن يتحدث
+      // معه فإنه يسمعه». Played end to end, four prompts is a lesson a child
+      // sits through rather than a dog they are playing with — each one has to
+      // be waited out before the next, and the dog is doing nothing in between.
       //
-      // Asked for as «الحركات المتقنة للكلب هي الجلوس والوقوف والمصافحة
-      // والتدحرج… ومن ثم نضع الباقي كخيارات إضافية». Nothing was taken away:
-      // come, jump and dance keep their buttons. They are simply not what the
-      // genie puts in a child's mouth.
+      // One prompt is enough to make the discovery, which is the only thing
+      // the lesson is for: that saying a word out loud moves the dog. What to
+      // say next is a question the child now knows how to ask, and the buttons
+      // along the bottom answer it without anyone being talked at.
       //
-      // The list is `animals/polishedMoves.ts`, shared with the button bar and
-      // the spoken menu so the three cannot drift apart.
-      steps: POLISHED_MOVES.map((move) => ({ action: move.action, teach: move.teach })),
+      // The four the dog does well are still the four — `polishedMoves.ts`
+      // still orders the button bar by them. Only the talking got shorter.
+      steps: [{ action: CommandAction.Sit, teach: ANIMAL_LINES.example }],
       lines: {
         opening: ANIMAL_LINES.playWith,
         // No spoken praise: the dog barks, the HUD says «جلس!», and the child
         // can see it sitting.
-        // **The menu, not the encouragement.** «تحدث إليه بصوتك» tells a child
-        // that speaking works, which they have just tried; what they are
-        // missing at that moment is *what to say*. The four are named here.
-        nudge: ANIMAL_LINES.fourMoves,
+        //
+        // A silence gets the prompt again, then this. It is the encouragement
+        // rather than a list of other words — a child who did not manage
+        // «اجلس» is not helped by being handed three more.
+        nudge: ANIMAL_LINES.invite,
         giveUp: ANIMAL_LINES.useButtons,
-        // The send-off is the encouragement rather than the menu: by here the
-        // child has been walked through all four and knows what to say, and
-        // what is left to tell them is that it goes on working. It said «كلّمه»
-        // until the engine was caught saying «كلما» instead — see
-        // `audio/pronounce.ts` for why that word is gone.
+        // The send-off, and the whole point of the mode: it goes on listening.
+        // It said «كلّمه» until the engine was caught saying «كلما» instead —
+        // see `audio/pronounce.ts` for why that word is gone.
         finale: ANIMAL_LINES.invite,
       },
       say: (line) => this.sayToChild(line),

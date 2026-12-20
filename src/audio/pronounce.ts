@@ -117,12 +117,21 @@ const PHRASES: readonly (readonly [string, string])[] = [
   // and «inẓir»; and «كلبي» is kalbī — a fatha away from kulbī, which is not
   // a word. Reported as «عند التعريف بالكلب الكلام يحتاج نطق بشكل صحيح».
   //
-  // Marked and bare were measured twice each and are equally steady here —
-  // 1.85/1.71s against 1.85/1.66s. A line this short does not have room to
-  // drift into the recitation register, so the marks are free, and free marks
-  // on an ambiguous word are worth having. The same marks on the long greeting
-  // cost a second of wobble; length is what decides, not the marks.
-  ['انظر! هذا كلبي.', 'اُنْظُرْ! هٰذا كَلْبي.'],
+  // **Reported wrong twice, and the marks were the wrong fix the first time.**
+  // «هذا كلبي انطقها صح». The two that carried a risk were both on the half
+  // being complained about: `هٰذا` spells the long vowel with a dagger alif
+  // (U+0670), a character no ordinary Arabic text uses and nothing promises
+  // the engine handles, and the final `ـرْ` of `اُنْظُرْ` forces a hard stop
+  // that clips the word.
+  //
+  // Four spellings were baked twice each and read back; all eight came back
+  // word-perfect, 1.6–1.9s, so the measurement could not choose between them.
+  // **Scribe transcribes words, not vowels** — the one thing being complained
+  // about is the one thing it cannot see. So this falls back on the rule the
+  // rest of this file was written from: a mark only where the word needs one.
+  // «هذا كلبي» needs none — no Arabic reader is in doubt — and «انظر» keeps
+  // the opening kasra, without which it reads «أَنْظُر», "I look".
+  ['انظر! هذا كلبي.', 'اُنْظُر! هذا كلبي.'],
 
   // **The whole dog mode was baked from bare text.** Every line the genie says
   // in the quiz has an entry here; not one of the dog's did, and «كلّمه» is

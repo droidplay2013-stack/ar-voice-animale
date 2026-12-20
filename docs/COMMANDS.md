@@ -173,35 +173,43 @@ It now **teaches one command at a time and waits**
 | --- | --- |
 | Opens with | «انظر! هذا كلبي.», and the dog barks as he arrives |
 | Then | «يمكنك اللعب معه!» |
-| Then asks for | «جرّب أن تقول له: اجلس» — shortest word, best recognised |
+| Asks for | «جرّب أن تقول له: اجلس» — shortest word, best recognised |
 | On success | the dog barks and does it; no spoken praise over the top |
-| Then asks for | «الآن قل له: قوم» |
-| Then | «والآن قل له: صافحني» |
-| Then | «وأخيراً قل له: تدحرج» |
-| If it stalls | «جرب: اجلس، قوم، صافحني، تدحرج» — the whole menu, spoken |
-| After that | «تحدث إليه بصوتك… هو يسمعك!» and silence: the child is playing |
+| Then | «تحدث إليه بصوتك… هو يسمعك!» and silence: the child is playing |
 
-### The four it teaches, and why only four
+### One word, then out of the way
 
-Asked for: «الحركات المتقنة للكلب هي الجلوس والوقوف والمصافحة والتدحرج … ومن ثم
-نضع الباقي كخيارات اضافية».
+This has been cut twice. It taught sit, come and jump; then the four the model
+animates cleanly; and it is one again, asked for as «اكتفِ فقط بإخبار الطفل أن
+يقول له اجلس. ثم بعدها يخبر الطفل أن يتحدث معه فإنه يسمعه».
 
-Those four are the ones the model animates cleanly. The rest — «مشي», «ركض» and
-the generated motions — still work and still have buttons, but the lesson no
-longer names them and the bar draws them dimmed and dashed (`hud__clip--extra`),
-behind the four. The bar used to be whatever order the clips happened to load
-in, so the two tricks the dog does best could sit at the far end past «مشي».
+Played end to end, four prompts is a lesson a child sits through rather than a
+dog they are playing with: each one has to be waited out before the next, and
+the dog does nothing in between. One prompt is enough to make the discovery the
+lesson exists for — that saying a word out loud moves the dog. What to say next
+is a question the child now knows how to ask, and the buttons answer it without
+anyone being talked at.
 
-The four live in one place, `animals/polishedMoves.ts`, with the prompt **on the
-move** — so a move cannot arrive mute — and the bar's order comes from
-`orderClipButtons` there rather than from a line inside the screen.
+### The four it still favours
 
-**«قف» was telling the dog to stop.** The first draft of the standing prompt
-said «الآن قل له: قف», and a test that runs each prompt's last word through the
-real `parseCommand` caught it: «قف» parses to `Stop`, not `Stand`. The genie
-would have taught a child a word that makes the dog stop moving, every time,
-and nothing on screen would have explained why. It says «قوم» now, and «قم» was
-added to `Stand`'s phrases — it had matched nothing at all.
+The lesson no longer names them, but the four the model animates cleanly —
+الجلوس والوقوف والمصافحة والتدحرج — are still the four the button bar puts
+first, from `animals/polishedMoves.ts` via `orderClipButtons`. «مشي», «ركض» and
+the generated motions follow, dimmed and dashed (`hud__clip--extra`).
+
+The prompts for the other three, and the spoken menu that listed all four, were
+deleted with their recordings. Each move used to carry the sentence the genie
+says to ask for it; with one prompt spoken, three of those were fields claiming
+something nothing ever said, and a test guarding a field like that guards
+nothing. What is still true of all four — that a child can ask for any of them
+out loud — is what is tested now.
+
+**«قف» was telling the dog to stop.** An early draft of the standing prompt said
+«الآن قل له: قف», and a test that runs the prompt's last word through the real
+`parseCommand` caught it: «قف» parses to `Stop`, not `Stand`. The genie would
+have taught a child a word that makes the dog stop moving, every time. That
+prompt is gone with the rest, but «قم» stays in `Stand`'s phrases — it had
+matched nothing at all before.
 
 Every prompt says **«له»**. A child told «جرّب أن تقول له: اجلس» and then «الآن
 قل: تعال» is being told to say the second one to nobody in particular, and the
