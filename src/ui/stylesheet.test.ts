@@ -57,6 +57,20 @@ describe('the stylesheet', () => {
     expect(repeated).toEqual([]);
   });
 
+  it('never squeezes a screen\u2019s blocks or centres them off the top', () => {
+    // **Both halves of one bug.** A screen is a centred flex column, and on a
+    // page taller than the phone that meant two separate failures at once: the
+    // rows were shrunk below their own text, which then spilled over the
+    // background of the block beneath, and the overflow above the viewport
+    // could not be scrolled to. Either one alone is enough to lose the first
+    // row, so both are guarded here.
+    const screen = css.slice(css.indexOf('.screen {'));
+    const rule = screen.slice(0, screen.indexOf('}'));
+
+    expect(rule).toContain('justify-content: safe center');
+    expect(css).toMatch(/\.screen > \* \{\s*flex-shrink: 0;/);
+  });
+
   it('reads selectors only at the top level', () => {
     // The parser is the whole test, so it is worth proving it can tell the two
     // apart — otherwise a stylesheet with one media query would fail forever

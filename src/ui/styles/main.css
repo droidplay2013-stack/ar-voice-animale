@@ -96,9 +96,27 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* **Centred, but never centred off the top of the screen.** Plain `center`
+     overflows a too-tall page equally at both ends, and the end above the
+     viewport cannot be scrolled to — the first row is simply gone. `safe
+     center` centres while there is room and falls back to the top when there
+     is not. The two declarations together are deliberate: a browser that does
+     not know the keyword keeps the first. */
+  justify-content: safe center;
   gap: 16px;
   padding: calc(26px + env(safe-area-inset-top)) 22px calc(26px + env(safe-area-inset-bottom));
   text-align: center;
+}
+
+/* **And nothing on a screen gets squeezed.** Flex children shrink by default,
+   but their text does not shrink with them: on a page taller than the phone the
+   rows were being compressed to less than their content, so the menu's words
+   spilled out of their own boxes and over the background of whatever came next
+   — the engine switch over the credits, the credits over the device report.
+   Holding every block at its natural height makes the page grow instead, and a
+   page that is taller than the screen simply scrolls. */
+.screen > * {
+  flex-shrink: 0;
 }
 
 /* ---- menu ---- */
@@ -113,35 +131,13 @@ body {
   margin-bottom: 6px;
 }
 
-/* **An app tile, not a badge.** Asked for as «فوفو داخل أيقونة تطبيق».
-
-   The round glowing disc it replaces had carried three different marks and
-   never settled, and a disc is the one shape that cannot say «this is a
-   product» — it says «this is an avatar». A rounded square in the page's own
-   dark gradient, with a light rim along the top edge and a shadow under it,
-   reads as the icon this app would have on a home screen, which is what the
-   page needed to open on.
-
-   The radius is 26% of the side: a squircle, the proportion platform icon grids
-   use. Lower and it is a card; higher and it is back to a disc.
-
-   It does not breathe. The disc did, and on a tile a slow pulse reads as
-   something still loading — the life stays inside, in his bob and his blink. */
+/* **No frame at all.** It was a glowing disc, then an app tile, and both said
+   the wrong thing: an icon sits still in a grid, and he is never still. What is
+   left is a box to size him in — the halo is his own, drawn inside the SVG. */
 .menu__mark {
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 84px;
-  margin-bottom: 8px;
-  border-radius: 26%;
-  background:
-    radial-gradient(circle at 50% 118%, rgba(255, 183, 3, 0.3), transparent 62%),
-    linear-gradient(165deg, #1d3a5c, #0d1b2a);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 14px 30px rgba(0, 0, 0, 0.42),
-    0 4px 12px rgba(251, 133, 0, 0.14);
+  margin-bottom: 2px;
 }
 
 /* ---- فوفو ---- */
@@ -149,11 +145,12 @@ body {
 /* The drawing inside the badge. Wider than it is tall because he is saying
    something and the sound needs somewhere to go. */
 .foufou {
-  width: 66px;
-  height: 66px;
-  /* Clipped to the tile: a sound arc leaving the square would undo the one
-     thing a tile is for. */
-  overflow: hidden;
+  width: 132px;
+  height: 112px;
+  /* Nothing is clipped: his dust reaches the edges of the box on purpose, and a
+     sparkle cut in half is the one thing that would give away that the drawing
+     sits in a rectangle. */
+  overflow: visible;
 }
 
 /* His colours are the scene's: cream at the centre, orange at the rim. A flat
@@ -162,11 +159,11 @@ body {
 .foufou__core {
   fill: url(#foufou-core);
   stroke: rgba(255, 226, 176, 0.55);
-  stroke-width: 1.2;
+  stroke-width: 1.1;
 }
 
 .foufou__halo {
-  fill: rgba(255, 192, 115, 0.16);
+  fill: rgba(255, 192, 115, 0.18);
 }
 
 .foufou__ink {
@@ -189,33 +186,34 @@ body {
 }
 
 .foufou__line {
-  stroke-width: 2.4;
+  stroke-width: 2.2;
 }
 
 .foufou__smile {
-  stroke-width: 2.8;
+  stroke-width: 2.6;
 }
 
-/* **He bobs, and he blinks.** Both small and slow. A face that moves a lot is a
-   face asking for attention; a face that moves a little is alive. */
-@keyframes foufou-bob {
+/* **He floats.** Further and slower than the bob he had inside the tile: a 5px
+   rise over 4.2s with the faintest sway sideways, which reads as hovering
+   rather than as nodding. */
+@keyframes foufou-float {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translate(0, 0);
   }
 
   50% {
-    transform: translateY(-2.5px);
+    transform: translate(1.5px, -5px);
   }
 }
 
-.foufou__bob {
-  animation: foufou-bob 3.4s ease-in-out infinite;
+.foufou__float {
+  animation: foufou-float 4.2s ease-in-out infinite;
 }
 
-/* The blink is almost all pause: one squash in a 5.6s cycle, about a blink
-   every six seconds. Scaled about each eye's own centre, which the markup sets,
-   or they would slide towards the middle of the box. */
+/* The blink is almost all pause: one squash in 5.6s, about a blink every six
+   seconds. Scaled about each eye's own centre, which the markup sets, or they
+   would slide towards the middle of the box. */
 @keyframes foufou-blink {
   0%,
   92%,
@@ -232,66 +230,184 @@ body {
   animation: foufou-blink 5.6s ease-in-out infinite;
 }
 
-/* The second eye a hair behind the first. Two eyes blinking on the same frame
-   is a doll; forty milliseconds apart is a face. */
+/* The second eye forty milliseconds behind the first. Two eyes blinking on the
+   same frame is a doll; a few milliseconds apart is a face. */
 .foufou__eye:last-of-type {
   animation-delay: 40ms;
 }
 
-/* What he is saying, leaving his mouth: the arcs swell outward in turn and a
-   letter rides out with them. This is the mark saying «تعليم النطق» rather than
-   a portrait saying «a genie». */
-@keyframes foufou-speak {
-  0% {
+/* **The happy squint, on a 9s cycle.** Both faces are drawn and swapped rather
+   than one deformed into the other: an upward arc is a different shape from a
+   flattened circle, and only one of the two reads as delight.
+
+   Deliberately out of step with the blink — 9s against 5.6s, so the two drift in
+   and out of phase instead of landing together on a shared beat. */
+@keyframes foufou-eyes-open {
+  0%,
+  72%,
+  88%,
+  100% {
+    opacity: 1;
+  }
+
+  76%,
+  84% {
     opacity: 0;
-    transform: translateX(-3px) scale(0.9);
   }
+}
 
-  30% {
-    opacity: 0.85;
-  }
-
+@keyframes foufou-eyes-happy {
+  0%,
+  72%,
+  88%,
   100% {
     opacity: 0;
-    transform: translateX(4px) scale(1.06);
+  }
+
+  76%,
+  84% {
+    opacity: 1;
   }
 }
 
-.foufou__wave {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  transform-origin: 60px 50px;
-  animation: foufou-speak 2.6s ease-out infinite;
+.foufou__open {
+  animation: foufou-eyes-open 9s steps(1, end) infinite;
 }
 
-.foufou__wave--2 {
-  stroke-width: 2.2;
-  animation-delay: 420ms;
+.foufou__happy {
+  opacity: 0;
+  animation: foufou-eyes-happy 9s steps(1, end) infinite;
 }
 
+/* ---- his dust, and the letters in it ---- */
+
+/* The whole aura turns, slowly and only a little: eight degrees over twelve
+   seconds, and back. A full rotation would be a loading spinner. */
+@keyframes foufou-turn {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+.foufou__aura {
+  transform-origin: 70px 58px;
+  animation: foufou-turn 12s ease-in-out infinite;
+}
+
+/* And each speck twinkles on its own. The scale is what sells it: a sparkle that
+   only changes opacity reads as a light being dimmed, not as one catching the
+   light and losing it. */
+@keyframes foufou-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.55);
+  }
+
+  50% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+.foufou__spark {
+  fill: var(--accent);
+  animation: foufou-twinkle 3s ease-in-out infinite;
+}
+
+/* Eight timings sharing no common factor, so they never come back into step —
+   and each scaling about its own point, or they would all slide towards the
+   corner of the box as they grow. */
+.foufou__spark--1 {
+  transform-origin: 115px 42px;
+  animation-duration: 3.1s;
+}
+
+.foufou__spark--2 {
+  transform-origin: 86px 15px;
+  animation-duration: 4.3s;
+  animation-delay: 0.7s;
+}
+
+.foufou__spark--3 {
+  transform-origin: 36px 25px;
+  animation-duration: 3.7s;
+  animation-delay: 1.9s;
+}
+
+.foufou__spark--4 {
+  transform-origin: 25px 74px;
+  animation-duration: 4.9s;
+  animation-delay: 0.3s;
+}
+
+.foufou__spark--5 {
+  transform-origin: 54px 103px;
+  animation-duration: 3.3s;
+  animation-delay: 2.4s;
+}
+
+.foufou__spark--6 {
+  transform-origin: 101px 95px;
+  animation-duration: 4.1s;
+  animation-delay: 1.1s;
+}
+
+.foufou__spark--7 {
+  transform-origin: 96px 33px;
+  animation-duration: 5.3s;
+  animation-delay: 1.6s;
+}
+
+.foufou__spark--8 {
+  transform-origin: 35px 52px;
+  animation-duration: 3.9s;
+  animation-delay: 2.8s;
+}
+
+/* The letters ride with the dust, brighter than it and moving less — they are
+   the part meant to be read, so they hold still enough to be read. */
 @keyframes foufou-letter {
   0%,
   100% {
-    opacity: 0;
-    transform: translate(0, 0) scale(0.8);
+    opacity: 0.4;
+    transform: translateY(1.5px);
   }
 
-  35%,
-  65% {
-    opacity: 1;
-    transform: translate(2px, -2px) scale(1);
+  50% {
+    opacity: 0.92;
+    transform: translateY(-1.5px);
   }
 }
 
 .foufou__letter {
-  fill: var(--text);
+  fill: var(--accent);
   font-family: var(--font);
-  font-size: 19px;
-  font-weight: 800;
-  transform-origin: 72px 50px;
-  animation: foufou-letter 2.6s ease-in-out infinite;
+  font-size: 15px;
+  font-weight: 700;
+  animation: foufou-letter 5s ease-in-out infinite;
+}
+
+/* Three letters, three timings, so they never rise and fall together — which
+   would read as one object with three labels on it rather than three letters
+   adrift in his dust. */
+.foufou__letter--1 {
+  animation-delay: 0.4s;
+}
+
+.foufou__letter--2 {
+  animation-duration: 6.2s;
+  animation-delay: 1.4s;
+}
+
+.foufou__letter--3 {
+  animation-duration: 5.6s;
+  animation-delay: 2.7s;
 }
 
 /* A wordmark, not a headline. It used to be set at up to 3rem, which ran off
@@ -961,19 +1077,20 @@ body {
   .menu > *,
   .menu__buttons > *,
   .motes__one,
-  .foufou__bob,
-  .foufou__eye {
+  .foufou__float,
+  .foufou__eye,
+  .foufou__open,
+  .foufou__happy,
+  .foufou__aura,
+  .foufou__spark,
+  .foufou__letter {
     animation: none;
   }
 
-  /* He stops moving, but he does not stop speaking: held still, the arcs and
-     the letter would sit frozen half-faded in mid-air, which looks like a
-     rendering fault rather than a decision. They go, and what is left is his
-     face — which is the part that was asked for. */
-  .foufou__wave,
-  .foufou__letter {
-    display: none;
-  }
+  /* Held still he keeps everything: the sparkles are drawn four-point stars and
+     the letters are letters, so both still read as themselves without moving —
+     unlike the eyes, where the happy pair starts hidden and so stays hidden,
+     leaving one calm open face. Nothing is frozen half-faded in mid-air. */
 
   /* The dust is motion and nothing else — held still it is nine dots sitting on
      the page — so it goes rather than freezing. */
