@@ -82,8 +82,8 @@ inlines into the public bundle.
 | `ELEVENLABS_API_KEY` | The game records its own audio and transcribes it, so no listening tone and a child may pause mid-sentence. | Android's recogniser: a tone each time, and a sentence is cut at the first pause. |
 | `ANTHROPIC_API_KEY` | The genie answers things the local matcher could not place. | He falls back to scripted lines. Everything still works. |
 
-Ask Ziad for a key if you want to test either path; don't put one in a file that
-is committed. `.env` is git-ignored for this reason — copy `.env.example` to
+Ask whoever gave you access for a key if you want to test either path; don't put
+one in a file that is committed. `.env` is git-ignored for this reason — copy `.env.example` to
 `.env` and fill it in there.
 
 ## 5. Before you push anything
