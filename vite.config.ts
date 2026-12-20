@@ -16,20 +16,44 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
  * exactly like the rest of the dev experience.
  */
 function apiProxy(name: string, load: () => Promise<{ default: Handler }>): Plugin {
+  // Typed off the plugin's own hooks rather than off vite's internals: both
+  // `configureServer` and `configurePreviewServer` are handed something with
+  // these two members, and naming them here is what lets one function serve
+  // both without importing types that move between vite majors.
+  type Mountable = {
+    middlewares: { use: (path: string, handler: Middleware) => unknown };
+    config: { logger: { error: (message: string) => void } };
+  };
+
+  const mount = (server: Mountable): void => {
+    server.middlewares.use(`/api/${name}`, (request, response, next) => {
+      void load()
+        .then((module) => module.default(request, response))
+        .catch((error: unknown) => {
+          server.config.logger.error(`[${name}-proxy] ${String(error)}`);
+          next();
+        });
+    });
+  };
+
   return {
     name: `${name}-proxy`,
-    configureServer(server) {
-      server.middlewares.use(`/api/${name}`, (request, response, next) => {
-        void load()
-          .then((module) => module.default(request, response))
-          .catch((error: unknown) => {
-            server.config.logger.error(`[${name}-proxy] ${String(error)}`);
-            next();
-          });
-      });
-    },
+    configureServer: mount,
+    /**
+     * **And in `preview` too, which is the rehearsal for the deployment.**
+     * `vite preview` serves the production bundle — the thing that actually
+     * ships — but it used to serve it with no `/api` at all, so the genie fell
+     * back to scripted lines and the game kept Android's ears. A rehearsal that
+     * silently drops the two pieces most likely to break on a real host is
+     * worse than no rehearsal: it passes.
+     */
+    configurePreviewServer: mount,
   };
 }
+
+/** What connect hands a middleware. Kept loose on purpose: the `api/` files are
+ * plain JavaScript Node handlers, and this is only the seam between them. */
+type Middleware = (request: unknown, response: unknown, next: () => void) => void;
 
 /** What the `api/` functions export: a plain Node request handler. */
 type Handler = (request: unknown, response: unknown) => Promise<void>;

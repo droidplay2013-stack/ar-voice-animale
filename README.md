@@ -135,7 +135,12 @@ self-signed certificate warning once.
 ```bash
 npm run build        # typecheck + production bundle into dist/
 npm run preview      # serve dist/ on the LAN
+
 ```
+
+`preview` serves the real bundle *and* the two `api/` functions, so it is a fair
+rehearsal of a deployment: point a phone at it and the genie and the game's own
+ears work exactly as they will on a host. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Test
 
