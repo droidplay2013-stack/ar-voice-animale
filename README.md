@@ -149,6 +149,7 @@ npm run verify       # typecheck + tests + build — run this before ending a ph
 
 | Document | What it answers |
 | --- | --- |
+| [docs/TESTING.md](docs/TESTING.md) | Start here to play it on a phone: setup, what to try, what to report |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit together and which rules are non-negotiable |
 | [docs/AR.md](docs/AR.md) | WebXR session, hit testing, placement, fallbacks |
 | [docs/VOICE.md](docs/VOICE.md) | Arabic speech recognition and how to replace the provider |
