@@ -17,17 +17,22 @@
  * merely similar would be a second character, and the child would notice before
  * an adult did.
  *
- * **And he is saying something.** Two arcs leaving his mouth with a letter
- * riding them: the game is a child learning to pronounce, so the mark is not a
- * portrait but the thing actually happening. Asked for as «معبرة ان اللعبة
- * تعليم النطق».
+ * **And he is saying something.** Two arcs leaving his mouth: the game is a
+ * child learning to pronounce, so the mark is not a portrait but the thing
+ * actually happening. Asked for as «معبرة ان اللعبة تعليم النطق».
+ *
+ * A letter used to ride out along those arcs. It went when the mark became an
+ * app tile — «فوفو داخل أيقونة تطبيق» — because a tile has to stay legible at
+ * the size of a real app icon, and three things inside one square is two too
+ * many. The letters did not disappear from the page: four of the drifting motes
+ * behind it are letters.
  */
 
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** His radius in the 100-unit box. The rest is derived, as it is in the scene. */
-const R = 29;
-const CX = 42;
+const R = 27;
+const CX = 44;
 const CY = 50;
 
 const EYE_R = R * 0.28;
@@ -157,19 +162,9 @@ export function createGuideFace(): SVGSVGElement {
   // along them — the same two arcs the mode icons use for sound.
   const voice = node('g', {});
   voice.append(
-    node('path', { class: 'foufou__wave', d: 'M 76 40 A 12 12 0 0 1 76 60' }),
-    node('path', { class: 'foufou__wave foufou__wave--2', d: 'M 83 32 A 20 20 0 0 1 83 68' }),
+    node('path', { class: 'foufou__wave', d: 'M 78 41 A 10 10 0 0 1 78 59' }),
+    node('path', { class: 'foufou__wave foufou__wave--2', d: 'M 85 34 A 17 17 0 0 1 85 66' }),
   );
-
-  const letter = node('text', {
-    class: 'foufou__letter',
-    x: '72',
-    y: '50',
-    'text-anchor': 'middle',
-    'dominant-baseline': 'central',
-  });
-  letter.textContent = 'أ';
-  voice.append(letter);
 
   svg.append(bob, voice);
   return svg;

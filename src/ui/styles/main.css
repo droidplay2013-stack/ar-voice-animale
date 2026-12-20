@@ -113,22 +113,35 @@ body {
   margin-bottom: 6px;
 }
 
+/* **An app tile, not a badge.** Asked for as «فوفو داخل أيقونة تطبيق».
+
+   The round glowing disc it replaces had carried three different marks and
+   never settled, and a disc is the one shape that cannot say «this is a
+   product» — it says «this is an avatar». A rounded square in the page's own
+   dark gradient, with a light rim along the top edge and a shadow under it,
+   reads as the icon this app would have on a home screen, which is what the
+   page needed to open on.
+
+   The radius is 26% of the side: a squircle, the proportion platform icon grids
+   use. Lower and it is a card; higher and it is back to a disc.
+
+   It does not breathe. The disc did, and on a tile a slow pulse reads as
+   something still loading — the life stays inside, in his bob and his blink. */
 .menu__mark {
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 72px;
-  margin-bottom: 4px;
-  border-radius: 50%;
-  color: var(--accent);
-  background: radial-gradient(circle at 50% 35%, rgba(255, 183, 3, 0.32), rgba(255, 183, 3, 0.06) 70%);
+  width: 84px;
+  height: 84px;
+  margin-bottom: 8px;
+  border-radius: 26%;
+  background:
+    radial-gradient(circle at 50% 118%, rgba(255, 183, 3, 0.3), transparent 62%),
+    linear-gradient(165deg, #1d3a5c, #0d1b2a);
   box-shadow:
-    0 0 0 1px rgba(255, 183, 3, 0.28),
-    0 12px 30px rgba(255, 133, 0, 0.18);
-  /* Breathing, slowly. The game is about a voice reaching a stone, so the thing
-     that moves is the glow around it — 4s is slow enough to read as alive
-     rather than as something blinking for attention. */
-  animation: mark-breathe 4s ease-in-out 900ms infinite;
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 14px 30px rgba(0, 0, 0, 0.42),
+    0 4px 12px rgba(251, 133, 0, 0.14);
 }
 
 /* ---- فوفو ---- */
@@ -136,9 +149,11 @@ body {
 /* The drawing inside the badge. Wider than it is tall because he is saying
    something and the sound needs somewhere to go. */
 .foufou {
-  width: 86px;
-  height: 78px;
-  overflow: visible;
+  width: 66px;
+  height: 66px;
+  /* Clipped to the tile: a sound arc leaving the square would undo the one
+     thing a tile is for. */
+  overflow: hidden;
 }
 
 /* His colours are the scene's: cream at the centre, orange at the rim. A flat
@@ -937,22 +952,6 @@ body {
   animation-delay: 225ms;
 }
 
-/* The mark breathing. The game is about a voice reaching a stone, so the thing
-   that moves is the glow around it — slow enough (4s) that it reads as alive
-   rather than as something blinking for attention. */
-@keyframes mark-breathe {
-  0%,
-  100% {
-    opacity: 0.85;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 1;
-    transform: scale(1.035);
-  }
-}
-
 /* **Every one of these is off when the system asks.** A page that moves is a
    page some people cannot use: vestibular disorders make motion genuinely
    unpleasant, and the browser already knows who those people are. Everything
@@ -961,7 +960,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .menu > *,
   .menu__buttons > *,
-  .menu__mark,
   .motes__one,
   .foufou__bob,
   .foufou__eye {
