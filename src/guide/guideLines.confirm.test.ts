@@ -21,6 +21,18 @@ describe('the guide\u2019s answer to a request', () => {
     }
   });
 
+  it('never praises a request as though it were a right answer', () => {
+    // «أحسنت» belongs to the quiz, where a child is shown a letter and names
+    // it. Here the child asks, and praising them for asking tells them they
+    // passed a test nobody set — which is how «أحسنت! هذا حرف باء» came to be
+    // said to someone who had just requested a باء.
+    for (const drawable of DRAWABLES) {
+      for (const template of templatesFor(drawable)) {
+        expect(template, `${drawable.id} is congratulated for asking`).not.toContain('\u0623\u062d\u0633\u0646\u062a');
+      }
+    }
+  });
+
   it('has a recording for each one, in both genders', () => {
     // A written line with no clip is a silent guide, and this mode's whole
     // voice is baked — so an unrecorded confirmation would be worse than none.

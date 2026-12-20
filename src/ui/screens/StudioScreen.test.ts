@@ -119,7 +119,9 @@ describe('the studio HUD', () => {
 
     const caption = root.querySelector('.effects__hint') as HTMLElement;
     expect(caption.classList.contains('effects__hint--visible')).toBe(true);
-    expect(caption.textContent ?? '').toContain('\u0627\u0644\u0634\u0643\u0644');
+    // «معه», not «الشكل»: two of the three drawing modes draw a letter.
+    expect(caption.textContent ?? '').toContain('\u0645\u0639\u0647');
+    expect(caption.textContent ?? '').not.toContain('\u0627\u0644\u0634\u0643\u0644');
     for (const verb of ['\u0635\u0641\u0651\u0642', '\u0635\u0641\u0651\u0631', '\u0627\u0646\u0641\u062e', '\u0627\u0635\u0631\u062e']) {
       expect(caption.textContent ?? '').toContain(verb);
     }

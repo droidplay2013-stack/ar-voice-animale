@@ -203,12 +203,13 @@ export class StudioScreen implements Screen {
     // buttons and leaves with them.
     const playHint = el('p', {
       className: 'hud__caption effects__hint',
-      // **Names the shape, not just the actions.** «جرّبها» has no antecedent a
-      // four-year-old can find — *try what?* — and the four verbs alone read as
-      // a list of noises rather than as things to do *to the drawing*. Saying
-      // what is now on the table, and attaching each verb to it, is the whole
-      // difference between a caption and an instruction.
-      text: 'الشكل أمامك! صفّق له · صفّر · انفخ عليه · اصرخ',
+      // **Names what it is talking about, and fits a letter too.** «جرّبها» has
+      // no antecedent a four-year-old can find — *try what?* — and four bare
+      // verbs read as a list of noises rather than things to do *to the
+      // drawing*. «الشكل» was the first fix and was half wrong: two of the
+      // three modes here draw a letter, and a letter is not a shape. «معه»
+      // covers both without naming either, and each verb is attached to it.
+      text: 'تفاعل معه الآن! صفّق له · صفّر · انفخ عليه · اصرخ',
     });
     // The way on, and the same button the quiz uses, for the same reason: the
     // seconds after a shape appears are the only ones where the clap, the pop

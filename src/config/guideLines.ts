@@ -89,8 +89,19 @@ export const GUIDE_LINES: GuideLineBank = Object.freeze({
 
   // A letter is always spoken of as «حرف», which is masculine whichever letter
   // it is, so these need no second set.
+  /**
+   * **«أحسنت» is praise, and nobody guessed anything here.**
+   *
+   * The line was «أحسنت! هذا {name}… شاهد!», which belongs to the quiz — there
+   * the child is shown a letter and names it, and being right earns praise.
+   * In this mode the child *asks*, and congratulating them for asking says
+   * they passed a test that was never set. Reported as «لماذا يقول أحسنت هذا
+   * حرف باء عند اختيار رسم حرف؟».
+   *
+   * Both lines now answer a request instead of marking an answer.
+   */
   letterReplies: [
-    'أحسنت! هذا {name}… شاهد!',
+    'حسناً… سأرسم لك {name}. شاهد!',
     'حاضر! سأرسم لك {name} الآن.',
   ],
 

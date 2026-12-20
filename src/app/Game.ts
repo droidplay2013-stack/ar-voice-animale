@@ -1918,6 +1918,14 @@ export class Game implements Disposable {
         // spoken line when a device has no recording and the text carries it,
         // so the ears cannot hang off `onEnd` alone.
         if (phase === 'waiting') this.listenInStudio();
+        // **And they close the moment it is not the child's turn to ask.**
+        // Nothing opened them outside `waiting`, but a session already running
+        // when the request landed kept running through the drawing and the
+        // playing after it — so a clap, a shout or a cheer arrived as speech,
+        // and the genie answered a request nobody made. Asked for as «ثم لا
+        // يستمع للكلام»: once the shape is on the table the child's voice is a
+        // toy, not an instruction.
+        else this.studioEars?.stop();
       },
     });
     // The greeting is said the instant the studio opens — the one line with no
