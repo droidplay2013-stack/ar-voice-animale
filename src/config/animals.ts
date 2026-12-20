@@ -98,9 +98,30 @@ export const ANIMALS: readonly AnimalDefinition[] = Object.freeze([
       // curve analysis had Sit and RollOver the wrong way round. Use the
       // timeline scrubber in the preview HUD before changing these numbers.
       [AnimalClip.Idle]: { clip: DOG_TIMELINE, from: 22.0, to: 35.5 },
-      // 1.6-2.3 lowers into the sit, 2.3-6.0 holds it, 6.0-6.9 is the animated
-      // stand-up — played when the dog is asked to do something else.
-      [AnimalClip.Sit]: { clip: DOG_TIMELINE, from: 1.6, to: 6.0, exitTo: 6.9 },
+      // **Read off the curves, not guessed.** The body's own height (the
+      // `COG_jnt` translation, against a standing height of 24.31) says where
+      // every phase of this motion really is:
+      //
+      //   1.48          the drop begins, still at full standing height
+      //   2.23          bottom of the flop, 10.64 — the artist's anticipation
+      //   2.94 – 5.64   **the settled sit, dead flat at 12.876**
+      //   5.65 – 6.19   a small shift in the seat
+      //   6.19 – 6.56   up, overshooting to 25.20
+      //   7.20          landed, 24.34 — standing again
+      //
+      // The old numbers cut all three boundaries in the wrong place, and a
+      // child saw every one of them: `from: 1.6` was already 0.37 into the
+      // drop, so the dog snapped into a half-crouch; `to: 6.0` parked the
+      // one-shot at 13.37, in the middle of the shift rather than in the sit,
+      // which is the freeze reported as «الانميشن تعلق»; and `exitTo: 6.9`
+      // stopped at 25.13 — 0.8 *above* standing, the dog held in mid-air —
+      // before cutting to Idle at 24.31, which is «يقوم بقطع».
+      //
+      // Each new boundary now lands on a pose the animation actually holds:
+      // 1.45 matches Idle's height to within 0.06, so sitting starts from a
+      // real stand; 5.60 is inside the flat hold; 7.20 matches Idle to within
+      // 0.03, so getting up and returning to Idle is one continuous move.
+      [AnimalClip.Sit]: { clip: DOG_TIMELINE, from: 1.45, to: 5.6, exitTo: 7.2 },
       [AnimalClip.RollOver]: { clip: DOG_TIMELINE, from: 8.6, to: 17.0 },
       [AnimalClip.ShakePaw]: { clip: DOG_TIMELINE, from: 17.2, to: 21.4 },
       // `Stand` is intentionally absent: this model has no separate standing

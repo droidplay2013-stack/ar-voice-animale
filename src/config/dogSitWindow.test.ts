@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { AnimalClip } from '@/animals/Animal';
+import { getAnimalDefinition } from '@/config/animals';
+
+/**
+ * The sit, checked against the animation itself rather than against a comment.
+ *
+ * Slicing one long timeline into moves is guesswork until somebody measures it,
+ * and the old numbers were guessed: all three boundaries of the sit landed in
+ * the middle of a movement instead of on a pose the dog holds. A child saw the
+ * dog snap into a half-crouch, freeze before it was seated, and get up into
+ * mid-air before cutting to standing.
+ *
+ * So this reads the model's own body height — `COG_jnt`'s translation, the
+ * curve the artist authored — and asserts that each boundary is a pose the
+ * animation actually rests at. It is slower than hard-coding three numbers and
+ * it is the only kind of check that could have caught this.
+ */
+const MODEL = 'public/assets/animals/dog/dog.gltf';
+const BUFFER = 'public/assets/animals/dog/dog.bin';
+const BODY_BONE = 'COG_jnt.5_3';
+
+/** Height of the dog's body at `seconds`, in the model's own units. */
+function heightAt(seconds: number): number {
+  const gltf = JSON.parse(readFileSync(MODEL, 'utf-8')) as GltfLike;
+  const bytes = readFileSync(BUFFER);
+  const animation = gltf.animations[0] as GltfAnimation;
+  const channel = animation.channels.find(
+    (c) => gltf.nodes[c.target.node]?.name === BODY_BONE && c.target.path === 'translation',
+  );
+  if (!channel) throw new Error(`no translation track for ${BODY_BONE}`);
+  const sampler = animation.samplers[channel.sampler] as GltfSampler;
+
+  const floats = (index: number, components: number): number[][] => {
+    const accessor = gltf.accessors[index] as GltfAccessor;
+    const view = gltf.bufferViews[accessor.bufferView] as GltfBufferView;
+    const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+    const stride = view.byteStride ?? components * 4;
+    const out: number[][] = [];
+    for (let k = 0; k < accessor.count; k += 1) {
+      const at = start + k * stride;
+      const row: number[] = [];
+      for (let c = 0; c < components; c += 1) row.push(bytes.readFloatLE(at + c * 4));
+      out.push(row);
+    }
+    return out;
+  };
+
+  const times = floats(sampler.input, 1).map((row) => row[0] as number);
+  const values = floats(sampler.output, 3);
+  for (let i = 0; i < times.length - 1; i += 1) {
+    const a = times[i] as number;
+    const b = times[i + 1] as number;
+    if (seconds >= a && seconds <= b) {
+      const t = (seconds - a) / Math.max(b - a, 1e-9);
+      const ya = (values[i] as number[])[1] as number;
+      const yb = (values[i + 1] as number[])[1] as number;
+      return ya + (yb - ya) * t;
+    }
+  }
+  // Past the last keyframe the pose holds, which is how Idle gets its height.
+  return (values[values.length - 1] as number[])[1] as number;
+}
+
+interface GltfLike {
+  animations: GltfAnimation[];
+  nodes: { name?: string }[];
+  accessors: GltfAccessor[];
+  bufferViews: GltfBufferView[];
+}
+interface GltfAnimation {
+  channels: { sampler: number; target: { node: number; path: string } }[];
+  samplers: GltfSampler[];
+}
+interface GltfSampler {
+  input: number;
+  output: number;
+}
+interface GltfAccessor {
+  bufferView: number;
+  byteOffset?: number;
+  count: number;
+}
+interface GltfBufferView {
+  byteOffset?: number;
+  byteStride?: number;
+}
+
+describe("the dog's sit, measured against its own animation", () => {
+  const dog = getAnimalDefinition('dog');
+  const sit = dog?.clips[AnimalClip.Sit];
+  const idle = dog?.clips[AnimalClip.Idle];
+
+  it('is a window into the timeline, with an animated way out', () => {
+    expect(sit).toBeTruthy();
+    expect(typeof sit).not.toBe('string');
+    const window = sit as { from: number; to: number; exitTo?: number };
+    expect(window.exitTo, 'without an exit the dog teleports out of the sit').toBeGreaterThan(
+      window.to,
+    );
+  });
+
+  it('starts from standing, so sitting down is not a snap into a crouch', () => {
+    const window = sit as { from: number };
+    const idleWindow = idle as { from: number };
+    const standing = heightAt(idleWindow.from);
+    expect(Math.abs(heightAt(window.from) - standing)).toBeLessThan(0.5);
+  });
+
+  it('ends in the settled sit, not partway into it', () => {
+    const window = sit as { to: number };
+    // The seated pose is a flat stretch of the curve: if `to` is inside it, the
+    // height a quarter of a second either side is the same height. Parking
+    // anywhere else freezes the dog mid-movement, which is the reported bug.
+    const here = heightAt(window.to);
+    expect(Math.abs(heightAt(window.to - 0.25) - here)).toBeLessThan(0.2);
+    expect(Math.abs(heightAt(window.to - 0.6) - here)).toBeLessThan(0.2);
+    // And it is a sit, not a stand: well below standing.
+    const idleWindow = idle as { from: number };
+    expect(here).toBeLessThan(heightAt(idleWindow.from) - 5);
+  });
+
+  it('gets up all the way, so returning to idle is one continuous move', () => {
+    const window = sit as { exitTo: number };
+    const idleWindow = idle as { from: number };
+    const standing = heightAt(idleWindow.from);
+    // The old `exitTo` stopped 0.8 above standing — the dog held in mid-air
+    // for one frame and then cut to the idle pose.
+    expect(Math.abs(heightAt(window.exitTo) - standing)).toBeLessThan(0.5);
+  });
+});

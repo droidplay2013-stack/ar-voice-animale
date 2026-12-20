@@ -61,6 +61,30 @@ const SETTLE_SPEED = 0.6;
  */
 const ARRIVAL_SLACK = 0.01;
 
+/**
+ * How hard the dog can change its pace, in metres per second per second.
+ *
+ * Without it the journey ran at one flat speed: full pace on the first frame
+ * and nothing on the last. A real animal has mass — it leans into a walk and
+ * leans out of it — and the stop was the worse half, because arriving went
+ * from 0.6 m/s to a dead stop inside a single frame. Reported as «في حركة تعال
+ * اريد ان تكون ايضا سلسة».
+ *
+ * Chosen against the gait rather than by taste: at a walk of 0.6 m/s this
+ * reaches full pace in about a third of a second, which is one bound.
+ */
+const PACE_CHANGE = 1.8;
+
+/**
+ * How far out it starts slowing down, in metres.
+ *
+ * Deceleration cannot be left to `PACE_CHANGE` alone: braking from a given
+ * speed needs a known distance, so the pace is commanded down from here and
+ * the acceleration limit merely keeps that command smooth. Two strides, which
+ * is what a dog crossing a table has room for.
+ */
+const SLOWING_RADIUS = 0.2;
+
 /** Radians per second of a spin on the spot. */
 const SPIN_RATE = 4.0;
 
@@ -126,6 +150,8 @@ export class DogMotion {
   private destination: Destination | undefined;
   /** Distance covered on the current journey, which is what drives the bounds. */
   private travelled = 0;
+  /** Current pace, in m/s. Eased towards what the journey asks for. */
+  private pace = 0;
 
   private hopsLeft = 0;
   private hopElapsed = 0;
@@ -157,6 +183,9 @@ export class DogMotion {
   travelTo(destination: Destination): void {
     this.destination = withinReach(destination);
     this.travelled = 0;
+    // From a standstill, so the dog leans into the walk. `retarget` keeps the
+    // pace it has, which is the whole reason that method exists.
+    this.pace = 0;
     this.kind = 'travelling';
     this.hopsLeft = 0;
     this.spinLeft = 0;
@@ -198,6 +227,7 @@ export class DogMotion {
   /** Stops whatever is happening, without moving the animal. */
   halt(): void {
     this.destination = undefined;
+    this.pace = 0;
     this.hopsLeft = 0;
     this.spinLeft = 0;
     this.kind = 'still';
@@ -258,10 +288,22 @@ export class DogMotion {
     // Turn first, then travel: the remaining angle is measured *after* the turn
     // so a dog already facing the right way sets off on the same frame.
     if (Math.abs(shortestTurn(this.yaw, wanted)) < MOVE_CONE) {
-      const step = Math.min(destination.speed * delta, remaining);
+      // Full pace in the middle of the journey, less than full once the
+      // stopping point is within `SLOWING_RADIUS` — and the change itself is
+      // rate-limited, so neither end of the journey is a step change in speed.
+      const wantedPace =
+        destination.speed * Math.min(1, Math.max(0, remaining / SLOWING_RADIUS));
+      const change = PACE_CHANGE * delta;
+      this.pace += Math.min(Math.abs(wantedPace - this.pace), change) * Math.sign(wantedPace - this.pace);
+      const step = Math.min(this.pace * delta, remaining);
       this.x += Math.sin(this.yaw) * step;
       this.z += Math.cos(this.yaw) * step;
       this.travelled += step;
+    } else {
+      // Turning on the spot is not travelling: bleed the pace off so a dog
+      // that is handed a new target mid-stride does not carry its old speed
+      // sideways through the turn.
+      this.pace = Math.max(0, this.pace - PACE_CHANGE * delta);
     }
 
     // Keyed to distance, so the bound freezes with the dog rather than
@@ -304,6 +346,10 @@ export class DogMotion {
 
   private finish(): void {
     this.destination = undefined;
+    // Arrived, so there is no pace left to carry. Not cosmetic: a leftover
+    // pace is the speed the *next* journey would start from, which would undo
+    // the lean-in on every trip after the first.
+    this.pace = 0;
     this.kind = 'still';
     this.justFinished = true;
   }

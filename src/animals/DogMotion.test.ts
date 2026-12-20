@@ -200,4 +200,64 @@ describe('DogMotion', () => {
     run(motion, 5);
     expect(motion.reading.z).toBeGreaterThan(0.7);
   });
+
+  /**
+   * The journey used to run at one flat speed: full pace on the first frame and
+   * a dead stop on the last. Both ends were visible on a phone — the stop worst
+   * of all, because arriving went from 0.6 m/s to nothing inside one frame.
+   */
+  describe('leans into a journey and out of it', () => {
+    /** Distance covered on each frame of a straight-ahead walk. */
+    const steps = (): number[] => {
+      const motion = new DogMotion();
+      motion.travelTo({ x: 0, z: 1, speed: 0.6, stopDistance: 0.2 });
+      const out: number[] = [];
+      let last = 0;
+      run(motion, 4, (reading) => {
+        const travelled = Math.hypot(reading.x, reading.z);
+        out.push(travelled - last);
+        last = travelled;
+      });
+      return out.filter((step) => step > 0);
+    };
+
+    it('sets off gradually rather than at full pace', () => {
+      const moving = steps();
+      const full = 0.6 / 60;
+      // The first stride is a fraction of full pace, and the dog is at full
+      // pace soon after — a third of a second, which is one bound.
+      expect(moving[0] as number).toBeLessThan(full * 0.35);
+      expect(moving[20] as number).toBeGreaterThan(full * 0.9);
+    });
+
+    it('slows down before it arrives rather than stopping dead', () => {
+      const moving = steps();
+      const last = moving[moving.length - 1] as number;
+      const middle = moving[Math.floor(moving.length / 2)] as number;
+      expect(last).toBeLessThan(middle * 0.5);
+    });
+
+    it('still gets there, and still reports arriving exactly once', () => {
+      const motion = new DogMotion();
+      motion.travelTo({ x: 0, z: 1, speed: 0.6, stopDistance: 0.2 });
+      let finishes = 0;
+      run(motion, 6, (reading) => {
+        if (reading.finished) finishes += 1;
+      });
+      expect(finishes).toBe(1);
+      expect(near(motion.reading.z, 0.8)).toBe(true);
+    });
+
+    it('starts the next journey from a standstill too', () => {
+      const motion = new DogMotion();
+      motion.travelTo({ x: 0, z: 0.6, speed: 0.6, stopDistance: 0.2 });
+      run(motion, 4);
+      // Second trip, straight on: a pace left over from the first would show
+      // up as a full-speed first frame.
+      motion.travelTo({ x: 0, z: 1.2, speed: 0.6, stopDistance: 0.2 });
+      const before = motion.reading.z;
+      const first = motion.update(1 / 60);
+      expect(first.z - before).toBeLessThan(0.6 / 60 * 0.35);
+    });
+  });
 });
