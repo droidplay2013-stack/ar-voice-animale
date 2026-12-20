@@ -1,7 +1,6 @@
 import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import type { Disposable } from '@/core/Disposable';
 import { DisposableStore } from '@/core/Disposable';
-import { supportsImmersiveAR } from '@/platform/Capabilities';
 
 /**
  * A fake WebXR device, so the AR build can be developed on a laptop.
@@ -441,25 +440,6 @@ class SimulatedXRWebGLLayer {
  * `typeof XRWebGLBinding` once, at that moment, to choose between the layers
  * API and `XRWebGLLayer` — and only the latter can be faked usefully.
  */
-/**
- * Installs the simulator only when it would actually help.
- *
- * A laptop has no `immersive-ar`, so it gets the fake device and AR works from
- * the ordinary URL — no separate link to remember. A phone reports real AR and
- * is left completely alone: simulating over a working device would hide every
- * bug the phone exists to find. `?xr=off` opts out, to test the "no AR here"
- * fallback on the laptop.
- */
-export async function installXRSimulatorIfUseful(): Promise<Disposable | undefined> {
-  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('xr') === 'off') {
-    return undefined;
-  }
-  // The same guarded probe the capability check uses: a browser that never
-  // answers must not hold the whole boot open.
-  if (await supportsImmersiveAR()) return undefined;
-  return installXRSimulator();
-}
-
 export function installXRSimulator(): Disposable {
   const globals = globalThis as Record<string, unknown>;
   const restore = new DisposableStore();

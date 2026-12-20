@@ -1659,19 +1659,130 @@ body {
 
 /* ---- ar hud ---- */
 
+/* ---- the keys, for a visitor on a desktop ---- */
+
+/* Bottom-left, which is the one corner of the overlay nothing else uses: the
+   back button is top-left, the guide's line and the coach are centred at the
+   top, and the microphone, the status chip and the effect buttons are all in
+   the footer. Fixed rather than in the flow because it is mounted into the
+   overlay root after the screen is built, not into a screen. */
+.legend {
+  position: fixed;
+  left: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 4;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(74vw, 17rem);
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease;
+}
+
+.legend--visible {
+  opacity: 1;
+  transform: none;
+}
+
+.legend__title {
+  margin: 0;
+  padding-inline-end: 18px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.legend__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+/* A fixed width so the four descriptions line up, and left-to-right inside it:
+   «W A S D» is not Arabic text and reverses into nonsense without this. */
+.legend__keys {
+  flex: none;
+  min-width: 5.6rem;
+  direction: ltr;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.legend__what {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.legend__close {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 8px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.legend__close:hover {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legend {
+    transition: none;
+  }
+}
+
 /* ---- the one instruction while the scene is being put down ---- */
 
-/* Centred in the empty middle of the screen, which is where a child looking
-   through a camera is already looking. The old hint sat at 18vh, pinned near
-   the top out of a fear of covering the scene — but there is no scene yet while
-   this is on screen, and that is the whole point of it. */
+/* Near the top, out of the way of the reticle.
+   It was centred on the reasoning that there is no scene yet while this is on
+   screen, so the middle was empty. That was wrong: the middle is where the
+   reticle sits — the yellow ring marking the spot the hit test found, which is
+   the one thing the words are telling the child to aim at. The hint covered its
+   own target. Reported as «تغطي الدائرة التي تكون علامة للوضع».
+   The reticle is drawn in 3D at the hit point, which on a phone held over a
+   table lands at or below the middle of the view, so the top is the only band
+   that is reliably clear of it. */
 .coach {
   align-self: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  margin: 26vh 18px 0;
+  margin: 14px 18px 0;
   padding: 16px 22px;
   border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.12);

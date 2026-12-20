@@ -125,4 +125,20 @@ describe('the stylesheet', () => {
 
     expect(topLevelSelectors(sample)).toEqual(['.a']);
   });
+
+  /**
+   * The hint that tells a child where to aim covered the thing it was telling
+   * them to aim at. The reticle — the ring marking the spot the hit test found
+   * — is drawn in 3D at that point, which on a phone held over a table lands at
+   * or below the middle of the view. A hint in the middle sits on top of it.
+   */
+  it('keeps the placement hint clear of the reticle', () => {
+    const css = readFileSync(join(process.cwd(), 'src', 'ui', 'styles', 'main.css'), 'utf8');
+    const coach = css.slice(css.indexOf('.coach {'), css.indexOf('.coach--visible'));
+    const margin = /margin:\s*([0-9.]+)(vh|px)/.exec(coach);
+    expect(margin, '.coach must state its own top margin').toBeTruthy();
+    const [, amount, unit] = margin as RegExpExecArray;
+    // In view heights, anything from about a fifth down is over the reticle.
+    if (unit === 'vh') expect(Number(amount)).toBeLessThan(18);
+  });
 });

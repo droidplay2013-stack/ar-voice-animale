@@ -1,20 +1,34 @@
 import { App } from '@/app/App';
+import { supportsImmersiveAR } from '@/platform/Capabilities';
+import { mountSimulatorLegend } from '@/ui/simulatorLegend';
 import './ui/styles/main.css';
 
 // Before the App, and before any renderer: three.js decides which XR path to
 // take when it is constructed, and capability detection runs at boot.
 //
-// On a laptop this makes AR work from the ordinary URL, with no separate link;
-// on a phone it does nothing at all, because a real device is always the better
-// device. `import.meta.env.DEV` is tested here, inline, so the bundler can see
-// the whole branch is dead in a production build and drop the dynamic import
-// with it — gating it on a runtime flag alone still ships the simulator as a
-// chunk that can never load.
-if (import.meta.env.DEV) {
-  const { installXRSimulatorIfUseful } = await import('@/dev/XRSimulator');
-  if (await installXRSimulatorIfUseful()) {
-    console.info('[dev] AR is simulated — drag to look, WASD to walk, Q/E height, T tracking');
-  }
+// **Shipped to production, not only to the dev server.** It used to be gated on
+// `import.meta.env.DEV` so the bundler could drop the whole branch, which meant
+// the deployed site handed every desktop visitor the «no AR here» screen while
+// the same code on the laptop ran the game perfectly. The only people who can
+// open the link and try the game at all are, for now, on a desktop — so that
+// gate was turning the deployment into a brochure. Reported as «على صفحة vercal
+// عند اختيار اللعبة لا تظهر كما في vite».
+//
+// A phone still never downloads it: the probe runs first and the dynamic
+// import is reached only when the browser has no `immersive-ar` to offer, so
+// the simulator stays a separate chunk that a real device never asks for. And
+// simulating over a working device would hide every bug the phone exists to
+// find, so a device that answers yes is left completely alone.
+//
+// `?xr=off` opts out, to see the real «no AR here» fallback from a desktop.
+const simulatorWanted =
+  typeof location === 'undefined' || new URLSearchParams(location.search).get('xr') !== 'off';
+let simulated = false;
+
+if (simulatorWanted && !(await supportsImmersiveAR())) {
+  const { installXRSimulator } = await import('@/dev/XRSimulator');
+  installXRSimulator();
+  simulated = true;
 }
 
 const root = document.getElementById('app');
@@ -27,6 +41,11 @@ const app = new App(root);
 
 try {
   await app.start();
+  // The keys exist whether or not anyone is told about them, and a visitor who
+  // is not told has a scene they cannot walk around in. Mounted into the
+  // overlay for the same reason the tuning panel is: WebXR composites exactly
+  // one element over the camera, so a panel anywhere else is invisible in AR.
+  if (simulated) mountSimulatorLegend(app.overlayRoot ?? document.body);
   if (import.meta.env.DEV) {
     // **Inside** the UI layer, and after `app.start()` on purpose.
     //
