@@ -116,16 +116,58 @@ body {
 .menu__mark {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
+  width: 72px;
+  height: 72px;
   margin-bottom: 4px;
   border-radius: 50%;
-  font-size: 2rem;
-  line-height: 1;
+  color: var(--accent);
   background: radial-gradient(circle at 50% 35%, rgba(255, 183, 3, 0.32), rgba(255, 183, 3, 0.06) 70%);
   box-shadow:
     0 0 0 1px rgba(255, 183, 3, 0.28),
     0 12px 30px rgba(255, 133, 0, 0.18);
+}
+
+/* The drawing inside the badge. Wider than it is tall because the voice
+   reaches the stone from both sides, and the stone itself stays square. */
+.brand {
+  width: 52px;
+  height: 45px;
+  overflow: visible;
+}
+
+/* Filled as well as outlined: an outline alone on a dark page reads as a wire
+   diagram, and the thing is meant to look like a stone with light in it. */
+.brand__crystal {
+  fill: rgba(255, 183, 3, 0.16);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.brand__facet {
+  fill: rgba(255, 255, 255, 0.22);
+  stroke: none;
+}
+
+.brand__wave {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  /* The far arc fainter than the near one, which is what makes two strokes
+     read as one sound travelling rather than as a pair of brackets. */
+  opacity: 0.55;
+}
+
+.brand__wave--far {
+  opacity: 0.3;
+}
+
+.brand__letter {
+  fill: var(--text);
+  font-family: var(--font);
+  font-size: 19px;
+  font-weight: 700;
 }
 
 /* A wordmark, not a headline. It used to be set at up to 3rem, which ran off

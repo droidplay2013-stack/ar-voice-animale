@@ -2,6 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
+import { createBrandMark } from '../brandMark';
 import { el, type Screen } from '../Screen';
 import {
   ENGINE_LABELS,
@@ -72,16 +73,19 @@ export class MenuScreen implements Screen {
       return button;
     });
 
+    // The badge is a wrapper around the drawing rather than the drawing itself,
+    // so the glow stays the stylesheet's business.
+    const mark = el('span', { className: 'menu__mark' });
+    mark.appendChild(createBrandMark());
+
     return el('section', { className: 'screen menu' }, [
       // Grouped, so the name is one block the layout can breathe around rather
       // than three things stacked with the same gap between them as the buttons.
       el('header', { className: 'menu__head' }, [
-        // Not 🧞, which renders as a blue bottle-genie that looks nothing like
-        // فوفو — a round yellow face — so the page opened on a character the
-        // child never meets. Not 🪄 either: it is a 2020 addition and drew an
-        // empty box on the first machine it was tried on. This one has been in
-        // every emoji font since 2015.
-        el('span', { className: 'menu__mark', text: '🔮' }),
+        // Drawn, not an emoji. The history of the three emoji that were tried
+        // here, and why a letter inside a crystal is the game, is in
+        // `brandMark.ts`.
+        mark,
         // The English name first and the Arabic under it: the second line is the
         // same name, not a tagline, so it stays in the subtitle slot.
         el('h1', { className: 'menu__title', text: 'Educational AR Audio Interactive' }),
