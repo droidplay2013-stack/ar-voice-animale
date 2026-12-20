@@ -205,8 +205,25 @@ export default async function handler(req, res) {
   res.end(JSON.stringify(result.body));
 }
 
-/** Reads and caps the request body. Bytes, not text: this is audio. */
-async function readAudioBody(req) {
+/**
+ * Reads and caps the request body. Bytes, not text: this is audio.
+ *
+ * **Two shapes, because two hosts.** The vite dev middleware hands this an
+ * untouched stream. A serverless host may have read the request already and
+ * left the bytes on `req.body` — and iterating a stream that something else
+ * has drained yields nothing at all, so a deployment would answer every clip
+ * with «no audio» while working perfectly on the laptop. Taking an
+ * already-read body when there is one costs three lines and removes the whole
+ * class of failure.
+ */
+export async function readAudioBody(req) {
+  const given = req.body;
+  if (given && typeof given !== 'string' && (Buffer.isBuffer(given) || given instanceof Uint8Array)) {
+    const bytes = Buffer.isBuffer(given) ? given : Buffer.from(given);
+    // Capped on this path too: the host read it, but the bill is still ours.
+    return bytes.length > MAX_AUDIO_BYTES ? Buffer.alloc(MAX_AUDIO_BYTES + 1) : bytes;
+  }
+
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {

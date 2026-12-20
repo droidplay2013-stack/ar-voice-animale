@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { forgetReadiness, handleListen, keyWorks, withinRateLimit } from '../../api/listen.js';
+import {
+  forgetReadiness,
+  handleListen,
+  keyWorks,
+  readAudioBody,
+  withinRateLimit,
+} from '../../api/listen.js';
 
 /**
  * The proxy that holds the ElevenLabs key.
@@ -151,6 +157,35 @@ describe('the listening proxy', () => {
     }) as unknown as typeof fetch;
 
     expect(await keyWorks({ apiKey: 'good', fetch: service, fresh: true })).toBe(false);
+  });
+
+  it('reads the clip whether the host streamed it or read it first', async () => {
+    // **The one thing that would have broken only once deployed.** A serverless
+    // host may read the request itself and leave the bytes on `req.body`;
+    // iterating a stream something else has drained yields nothing, so every
+    // clip would come back «no audio» on the server while the laptop, where the
+    // dev middleware hands over an untouched stream, worked perfectly.
+    async function* streamed() {
+      yield Buffer.from([1, 2, 3]);
+      yield Buffer.from([4]);
+    }
+
+    const fromStream = await readAudioBody({ [Symbol.asyncIterator]: streamed });
+    const fromBody = await readAudioBody({ body: Buffer.from([1, 2, 3, 4]) });
+
+    expect([...fromStream]).toEqual([1, 2, 3, 4]);
+    expect([...fromBody]).toEqual([1, 2, 3, 4]);
+  });
+
+  it('caps an already-read body as hard as a streamed one', async () => {
+    // The host read it, but the bill is still ours: 512 kB either way.
+    const huge = await readAudioBody({ body: Buffer.alloc(600 * 1024) });
+    const refusal = await handleListen(huge, 'audio/webm', {
+      apiKey: 'k',
+      fetch: serviceReturning({}),
+    });
+
+    expect(refusal.status).toBe(413);
   });
 
   it('lets a child answer many times a minute, and stops a stuck client', () => {

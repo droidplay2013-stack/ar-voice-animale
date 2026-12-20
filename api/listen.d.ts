@@ -33,5 +33,14 @@ export declare function handleListen(
   options?: { apiKey?: string; model?: string; fetch?: typeof fetch },
 ): Promise<{ status: number; body: ListenResult | { error: string; detail?: string } }>;
 
+/**
+ * Reads the request body, whether the host left it as a stream or had already
+ * read it onto `req.body`.
+ */
+export declare function readAudioBody(req: {
+  body?: unknown;
+  [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array>;
+}): Promise<Uint8Array>;
+
 declare function handler(req: unknown, res: unknown): Promise<void>;
 export default handler;
