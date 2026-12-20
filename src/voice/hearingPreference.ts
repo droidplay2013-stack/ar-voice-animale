@@ -78,6 +78,14 @@ export function writeHearingEngine(
  * be a guess dressed as a fact; these say what is actually running and where,
  * and anyone who wants to look either of them up can.
  *
+ * The wording is plain on purpose — «التعرف الآلي على الكلام يحتاج ان يكون
+ * الطف». The old lines were clipped to the point of being notes to a colleague
+ * («بلا نغمة، ويُكمل الجملة. يحتاج مفتاحاً واتّصالاً، ونحو ثانية.»); these are
+ * whole sentences, and the second says *the child* finishes their sentence,
+ * which is the thing an adult actually cares about. The key is gone from the
+ * list: an adult choosing between two engines cannot act on it, and the game
+ * falls back by itself when there is none.
+ *
  * Split in two because the switch shows both halves at different weights:
  * `where` is the thing an adult is choosing between, `name` is the engine that
  * can be looked up, and `detail` is shown only for the side that is live.
@@ -88,11 +96,11 @@ export const ENGINE_LABELS: Readonly<
   device: {
     where: 'على الجهاز',
     name: 'Web Speech API',
-    detail: 'محرّك أندرويد. بلا إنترنت وبلا تكلفة، ونغمة استماع عند كل مرّة.',
+    detail: 'يعمل بلا إنترنت وبلا تكلفة، لكنّه يُصدر نغمة عند كل مرّة يستمع فيها.',
   },
   server: {
     where: 'على الخادم',
     name: 'ElevenLabs Scribe',
-    detail: 'بلا نغمة، ويُكمل الجملة. يحتاج مفتاحاً واتّصالاً، ونحو ثانية.',
+    detail: 'بلا نغمة، ويترك الطفل يُكمل جملته. يحتاج اتّصالاً ونحو ثانية.',
   },
 });

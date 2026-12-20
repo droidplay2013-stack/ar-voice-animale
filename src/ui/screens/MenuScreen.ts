@@ -325,7 +325,14 @@ export class MenuScreen implements Screen {
     for (const button of buttons) track.appendChild(button);
 
     return el('div', { className: 'asr' }, [
-      el('p', { className: 'asr__heading', text: 'التعرّف الآلي على الكلام (ASR)' }),
+            // **Kinder, without giving up the precision.** Asked for as «التعرف
+      // الآلي على الكلام يحتاج ان يكون الطف» — and asked earlier for «سمّه
+      // بشكل علمي», which pulls the other way. The two settle like this: the
+      // heading is a plain question anyone would ask, and the engine names stay
+      // exactly where they were, under each half. The adult reads «how does
+      // فوفو hear me» first and `ElevenLabs Scribe` second, instead of being
+      // met by an acronym.
+      el('p', { className: 'asr__heading', text: 'كيف يسمعك فوفو؟' }),
       track,
       detail,
     ]);

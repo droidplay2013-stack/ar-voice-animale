@@ -371,9 +371,22 @@ body {
   color: var(--text-muted);
 }
 
+/* **The one row that is not built, formatted as that rather than as faint.**
+   It used to be a 5%-white box with the star dimmed to 0.75 on top — which on a
+   lit page is not "pending", it is "unfinished", and it was the only badge that
+   looked like a mistake. Reported as «الصفحة بحاجة لتنسيق ايقونة المهمات فوق
+   الخلفية المضيئية».
+
+   Now it says so on purpose: the badge carries the row's own dashed outline, no
+   fill at all, and the star is drawn at full strength in the muted ink the rest
+   of the row uses. Nothing is dimmed — the colour does the saying. */
 .menu__button--soon .menu__emoji {
-  background: rgba(255, 255, 255, 0.05);
-  opacity: 0.75;
+  background: none;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+}
+
+.menu__button--soon .ico {
+  color: var(--text-muted);
 }
 
 .menu__button--soon::after {
@@ -832,8 +845,11 @@ body {
   background: rgba(244, 114, 182, 0.18);
 }
 
+/* No tint: `.menu__button--soon .menu__emoji` above outranks this and draws the
+   dashed outline instead, which is the whole point of that row. The class stays
+   so every mode has one and `menuIcons.test.ts` keeps its symmetry. */
 .menu__emoji--missions {
-  background: rgba(255, 255, 255, 0.05);
+  background: none;
 }
 
 /* ---- the page arriving ---- */
@@ -1077,7 +1093,7 @@ body {
    above, so the page stays one column. */
 .asr {
   width: min(360px, 100%);
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .asr__heading {
@@ -1096,9 +1112,9 @@ body {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   padding: 4px;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 /* The highlight, as one element that moves. Two backgrounds swapping reads as
@@ -1110,8 +1126,13 @@ body {
   z-index: 0;
   inset: 4px 4px 4px 50%;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-  box-shadow: 0 4px 14px rgba(251, 133, 0, 0.26);
+  /* **Quieter than the modes.** It was the same filled amber slab the studio row
+     used to be, with an orange glow under it — which made a settings control the
+     brightest thing on a page whose job is to offer six games. A soft tinted
+     pane instead: it still says plainly which half is live, and it no longer
+     competes. «يحتاج ان يكون الطف». */
+  background: rgba(255, 183, 3, 0.16);
+  border: 1px solid rgba(255, 183, 3, 0.4);
   transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -1151,8 +1172,9 @@ body {
 /* The live half's text, over the thumb. The fill itself is the thumb above —
    an outline on a dark page is the weakest signal there is, and «which one is
    on» was the whole complaint. */
+/* Over the pane rather than over a slab, so the text stays light. */
 .asr__choice--on {
-  color: #26160a;
+  color: var(--text);
   font-weight: 700;
 }
 
