@@ -3,6 +3,7 @@ import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
 import { createBrandMark } from '../brandMark';
+import { createModeIcon } from '../menuIcons';
 import { el, type Screen } from '../Screen';
 import {
   ENGINE_LABELS,
@@ -13,7 +14,6 @@ import {
 
 interface MenuEntry {
   readonly label: string;
-  readonly emoji: string;
   readonly event:
     | 'ui:play-requested'
     | 'ui:studio-requested'
@@ -46,19 +46,19 @@ interface MenuEntry {
 export const MENU_ENTRIES: readonly MenuEntry[] = [
   // The magic dust, which is what this mode actually is. The genie itself is
   // the app's mark at the top of the page and would only be repeating itself.
-  { label: 'ارسم لي', emoji: '✨', event: 'ui:studio-requested', mode: 'studio', modifier: 'primary' },
+  { label: 'ارسم لي', event: 'ui:studio-requested', mode: 'studio', modifier: 'primary' },
   // A letter, not a picture of letters. 🔠 and 🔤 both draw a tiny grid of
   // Latin characters that is unreadable at this size and says "English" for a
   // mode about Arabic. The badge is already a tile, so the letter can sit in it
   // exactly as it does on the answer buttons inside the game.
-  { label: 'احزر الحرف', emoji: 'أ', event: 'ui:arabic-requested', mode: 'arabic', modifier: 'secondary' },
-  { label: 'الإنجليزية', emoji: 'A', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
-  { label: 'العب مع الكلب', emoji: '🐶', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
-  { label: 'حفلة الموسيقى', emoji: '🎶', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
+  { label: 'احزر الحرف', event: 'ui:arabic-requested', mode: 'arabic', modifier: 'secondary' },
+  { label: 'الإنجليزية', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
+  { label: 'العب مع الكلب', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
+  { label: 'حفلة الموسيقى', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
   // Kept on purpose, though it only raises a «قادمة قريباً» notice: asked for
   // as «دع خانة المهمات كتطوير مسبق للبرنامج». The events it will use are
   // already declared in `GameEvents` under «missions (phase 10)».
-  { label: 'المهمّات', emoji: '⭐', event: 'ui:missions-requested', mode: 'missions', modifier: 'soon' },
+  { label: 'المهمّات', event: 'ui:missions-requested', mode: 'missions', modifier: 'soon' },
 ];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
@@ -68,17 +68,41 @@ export class MenuScreen implements Screen {
 
   mount(context: GameContext): HTMLElement {
     const buttons = MENU_ENTRIES.map((entry) => {
+      // Drawn, not an emoji. Why the whole set was redrawn is in `menuIcons.ts`.
+      const badge = el('span', { className: `menu__emoji menu__emoji--${entry.mode}` });
+      badge.appendChild(createModeIcon(entry.mode));
+
       const button = el(
         'button',
         { className: `menu__button menu__button--${entry.modifier}`, attrs: { type: 'button' } },
         [
-          el('span', { className: `menu__emoji menu__emoji--${entry.mode}`, text: entry.emoji }),
+          badge,
           el('span', { className: 'menu__label', text: entry.label }),
         ],
       );
       const onClick = (): void => context.bus.emit(entry.event, {});
       button.addEventListener('click', onClick);
       this.resources.addFn(() => button.removeEventListener('click', onClick));
+
+      // **The light follows the pointer.** The row carries where the cursor is
+      // inside it, and the stylesheet puts a soft highlight there. Asked for as
+      // «اريد عند التمرير بالماوس ان تتفاعل الصفحة».
+      //
+      // `pointermove` rather than `mousemove`, so a pen reaches it too, and
+      // guarded on `pointerType` so a finger does not: on a touch screen the
+      // only pointer event before a tap *is* the tap, so a phone would get a
+      // highlight that appears at the moment it is no longer wanted. The
+      // stylesheet gates the whole effect on `hover: hover` as well — this is
+      // the half of that gate the browser cannot do for us.
+      const onMove = (event: PointerEvent): void => {
+        if (event.pointerType === 'touch') return;
+        const box = button.getBoundingClientRect();
+        button.style.setProperty('--px', `${event.clientX - box.left}px`);
+        button.style.setProperty('--py', `${event.clientY - box.top}px`);
+      };
+      button.addEventListener('pointermove', onMove);
+      this.resources.addFn(() => button.removeEventListener('pointermove', onMove));
+
       return button;
     });
 
@@ -108,6 +132,21 @@ export class MenuScreen implements Screen {
       this.buildHearing(),
       this.buildSettings(context),
       this.buildCredits(),
+      // **Dust, drifting.** Asked for as «اريد شي متحرك في الصفحة». Not an
+      // ornament picked for being pretty: dust gathering into a letter is the
+      // thing the whole project does, so the one moving element on the page is
+      // the same dust, before it has been asked to be anything. Behind
+      // everything and untouchable, so it cannot eat a tap meant for a button.
+      //
+      // Last in the order on purpose. It is positioned absolutely, so where it
+      // sits in the document does not change where it draws — but the entrance
+      // animation staggers by `nth-child`, and putting this first would have
+      // shifted every row's delay by one and left the credits unanimated.
+      el('div', { className: 'motes', attrs: { 'aria-hidden': 'true' } }, [
+        ...Array.from({ length: 9 }, (_, i) =>
+          el('span', { className: `motes__one motes__one--${i + 1}` }),
+        ),
+      ]),
     ]);
   }
 

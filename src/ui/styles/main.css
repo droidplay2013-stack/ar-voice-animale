@@ -243,6 +243,10 @@ body {
   line-height: 1;
   color: var(--text-muted);
   opacity: 0.38;
+  /* Moves the way it points on hover; see the `hover: hover` block. */
+  transition:
+    transform 180ms ease,
+    opacity 180ms ease;
 }
 
 .menu__button:active {
@@ -301,6 +305,8 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 13px;
+  /* Grows a little with the row under a pointer; see the `hover: hover` block. */
+  transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
   background: rgba(255, 255, 255, 0.09);
   font-size: 1.35rem;
   font-weight: 800;
@@ -481,6 +487,227 @@ body {
    been pressed. A native `<details>` folds them away and brings the keyboard
    and screen-reader behaviour with it. Same column width as the buttons, so
    the page stays one column whether it is open or shut. */
+/* ---- the drawn icons ---- */
+
+/* One set, one weight. `currentColor` throughout, so the badge's tint below
+   colours the drawing rather than each icon carrying its own palette — which is
+   what the full-colour emoji did, and why the rows never looked related. */
+.ico {
+  width: 22px;
+  height: 22px;
+  color: var(--text);
+}
+
+.ico__stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ico__fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* The sound leaving the note, and the voice reaching the stone: the same two
+   arcs, and the same fade on the far one. */
+.ico__quiet {
+  opacity: 0.45;
+  stroke-width: 1.7;
+}
+
+.ico__glyph {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---- the pointer ---- */
+
+/* **A light that follows the cursor.** The row carries `--px`/`--py` from
+   `pointermove` and the highlight is drawn there. Asked for as «اريد عند
+   التمرير بالماسو ان يتفاعل الصفحة».
+   
+   Gated on `hover: hover` so it never reaches a phone: on a touch screen the
+   first pointer event is the tap itself, so the highlight would appear exactly
+   when the child has stopped caring and stay until they came back. */
+@media (hover: hover) {
+  .menu__button {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .menu__button::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: radial-gradient(
+      150px circle at var(--px, 50%) var(--py, 50%),
+      rgba(255, 255, 255, 0.11),
+      transparent 70%
+    );
+    opacity: 0;
+    transition: opacity 220ms ease;
+  }
+
+  .menu__button:hover::before {
+    opacity: 1;
+  }
+
+  /* The row lifts, and the arrow moves the way it points — which right-to-left
+     is to the left. Small: 2px and 3px. A row that jumps is a row that was
+     clicked by accident. */
+  .menu__button:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  .menu__button:hover::after {
+    transform: translateX(-3px);
+    opacity: 0.7;
+  }
+
+  .menu__button--primary:hover {
+    box-shadow: 0 16px 34px rgba(251, 133, 0, 0.38);
+  }
+
+  /* The badge catches it too, which is what ties the drawing to the row rather
+     than leaving it a sticker sitting on one. */
+  .menu__button:hover .menu__emoji {
+    transform: scale(1.08);
+  }
+
+  .asr__choice:not(.asr__choice--on):hover {
+    color: var(--text);
+  }
+}
+
+/* ---- the dust ---- */
+
+/* The one thing moving on the page, and it is the project's own subject: dust
+   gathering into a letter. Behind everything, untouchable, and slow — a mote
+   crosses the screen in about half a minute, which is movement you notice only
+   once you have stopped reading. */
+.motes {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.motes__one {
+  position: absolute;
+  bottom: -12px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  animation: mote-drift linear infinite;
+}
+
+@keyframes mote-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+
+  12% {
+    opacity: 0.5;
+  }
+
+  80% {
+    opacity: 0.32;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 18px), -105vh, 0) scale(1);
+  }
+}
+
+/* Nine of them, each with its own column, pace and drift, because nine on one
+   timer is a row of dots rising together rather than dust. */
+.motes__one--1 {
+  left: 8%;
+  animation-duration: 26s;
+  animation-delay: 0s;
+  --drift: 22px;
+}
+
+.motes__one--2 {
+  left: 21%;
+  animation-duration: 34s;
+  animation-delay: 4s;
+  --drift: -16px;
+  width: 3px;
+  height: 3px;
+}
+
+.motes__one--3 {
+  left: 33%;
+  animation-duration: 29s;
+  animation-delay: 11s;
+  --drift: 14px;
+}
+
+.motes__one--4 {
+  left: 46%;
+  animation-duration: 38s;
+  animation-delay: 2s;
+  --drift: -24px;
+  width: 5px;
+  height: 5px;
+}
+
+.motes__one--5 {
+  left: 58%;
+  animation-duration: 24s;
+  animation-delay: 15s;
+  --drift: 18px;
+  width: 3px;
+  height: 3px;
+}
+
+.motes__one--6 {
+  left: 69%;
+  animation-duration: 32s;
+  animation-delay: 7s;
+  --drift: -12px;
+}
+
+.motes__one--7 {
+  left: 81%;
+  animation-duration: 27s;
+  animation-delay: 19s;
+  --drift: 20px;
+  width: 3px;
+  height: 3px;
+}
+
+.motes__one--8 {
+  left: 91%;
+  animation-duration: 36s;
+  animation-delay: 9s;
+  --drift: -18px;
+}
+
+.motes__one--9 {
+  left: 63%;
+  animation-duration: 30s;
+  animation-delay: 23s;
+  --drift: 26px;
+  width: 3px;
+  height: 3px;
+}
+
 /* ---- the icon tints ---- */
 
 /* Seven badges in one grey made a list you had to read word by word: nothing
@@ -541,6 +768,22 @@ body {
 
 .menu > * {
   animation: menu-rise 380ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* Everything above the dust, and the dust behind all of it. */
+.menu {
+  position: relative;
+}
+
+.menu > *:not(.motes) {
+  position: relative;
+  z-index: 1;
+}
+
+/* The dust has its own, much slower animation and must not be given the
+   entrance one as well. */
+.menu > .motes {
+  animation: none;
 }
 
 .menu > *:nth-child(2) {
@@ -609,12 +852,28 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .menu > *,
   .menu__buttons > *,
-  .menu__mark {
+  .menu__mark,
+  .motes__one {
     animation: none;
   }
 
-  .asr__choices::before {
+  /* The dust is motion and nothing else — held still it is nine dots sitting on
+     the page — so it goes rather than freezing. */
+  .motes {
+    display: none;
+  }
+
+  .asr__choices::before,
+  .menu__button,
+  .menu__button::after,
+  .menu__emoji {
     transition: none;
+  }
+
+  .menu__button:hover,
+  .menu__button:hover .menu__emoji,
+  .menu__button:hover::after {
+    transform: none;
   }
 }
 
