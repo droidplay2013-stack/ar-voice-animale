@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GameContext } from '@/app/GameContext';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
-import { readHearingEngine } from '@/voice/hearingPreference';
+import { ENGINE_LABELS, readHearingEngine } from '@/voice/hearingPreference';
 import { MenuScreen } from './MenuScreen';
 
 /**
@@ -91,14 +91,50 @@ describe('the start page keeps the adult controls out of the way', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('folds the engine switch and the device report into one shut drawer', () => {
+  it('folds the device report into a shut drawer', () => {
     const { root, screen } = mount();
 
     expect(drawer(root).open).toBe(false);
-    // Shut, not absent: nothing was taken away, and the tests above still find
-    // both cards because `<details>` keeps its contents in the document.
-    expect(drawer(root).contains(root.querySelector('.asr'))).toBe(true);
+    // Shut, not absent: nothing was taken away, and `<details>` keeps its
+    // contents in the document either way.
     expect(drawer(root).contains(root.querySelector('.status'))).toBe(true);
+    screen.dispose();
+  });
+
+  it('leaves the engine switch out on the page where it can be seen', () => {
+    // Asked for as «اريد ان يكون اختيار التعرف على الصوت واضح في الصفحة». It
+    // spent a while inside the drawer above on the reasoning that a child
+    // should not meet it — but a setting nobody knows exists is not a setting,
+    // and this one decides whether every utterance carries a listening tone.
+    const { root, screen } = mount();
+
+    const asr = root.querySelector('.asr');
+    expect(asr).not.toBeNull();
+    expect(drawer(root).contains(asr)).toBe(false);
+    screen.dispose();
+  });
+
+  it('fills the live half of the switch rather than outlining it', () => {
+    // «واضح» is the whole request. A class that only the stylesheet
+    // distinguishes is not a state an adult can read, so the test holds the
+    // one thing that makes the choice legible: exactly one half is marked.
+    const { root, screen } = mount();
+
+    const on = cards(root).filter((c) => c.classList.contains('asr__choice--on'));
+    expect(on).toHaveLength(1);
+    expect(on[0]!.getAttribute('data-engine')).toBe('server');
+    screen.dispose();
+  });
+
+  it('says what the chosen side does, and only that side', () => {
+    const { root, screen } = mount();
+    const detail = (): string => (root.querySelector('.asr__detail') as HTMLElement).textContent!;
+
+    expect(detail()).toBe(ENGINE_LABELS.server.detail);
+    card(root, 'device').click();
+    // Re-read, not assumed: the line has to follow the switch or it becomes a
+    // sentence about an engine that is no longer running.
+    expect(detail()).toBe(ENGINE_LABELS.device.detail);
     screen.dispose();
   });
 

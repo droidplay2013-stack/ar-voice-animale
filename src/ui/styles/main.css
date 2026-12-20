@@ -524,6 +524,105 @@ body {
    finds. The same width as the buttons above, so the page stays one column. */
 .asr {
   width: min(360px, 100%);
+  margin-top: 16px;
+}
+
+.asr__heading {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+/* A track with two halves, not a stack of cards. A column of two bordered
+   boxes reads as two buttons that both do something; a segmented track reads
+   as one setting with a side currently chosen, which is what it is. */
+.asr__choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.asr__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 9px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+  /* The menu is not an overlay layer, so this is not load-bearing today. It is
+     here because a card that looks pressable and is not cost this project a
+     week once, and because the menu may yet move onto a layer that turns taps
+     off for the whole surface. See `overlayTaps.test.ts` for the real guard. */
+  pointer-events: auto;
+}
+
+/* The live half is filled, not merely outlined. An outline on a dark page is
+   the weakest signal there is, and «which one is on» was the whole complaint. */
+.asr__choice--on {
+  background: var(--accent, #7dd3fc);
+  color: #0b1220;
+  font-weight: 700;
+}
+
+.asr__where {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.asr__name {
+  font-size: 0.66rem;
+  letter-spacing: 0.01em;
+  opacity: 0.75;
+}
+
+.asr__choice--on .asr__name {
+  opacity: 0.68;
+}
+
+/* Only the chosen side's trade-off, so the page carries one sentence of
+   engineering prose instead of two. */
+.asr__detail {
+  margin: 6px 2px 0;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.status {
+  width: 100%;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings__summary::after {
+    transition: none;
+  }
+}
+
+/* The ASR switch on the start page.
+
+   Two cards rather than a sliding toggle. A toggle can only say «on» and
+   «off», and neither engine is the other's off — each has a cost the adult
+   needs to read before choosing, and a tooltip on a phone is a thing nobody
+   finds. The same width as the buttons above, so the page stays one column. */
+.asr {
+  width: min(360px, 100%);
   margin-top: 14px;
 }
 

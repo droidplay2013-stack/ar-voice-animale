@@ -88,6 +88,11 @@ export class MenuScreen implements Screen {
         el('p', { className: 'menu__subtitle', text: 'تعليم تفاعلي صوتي بالواقع المعزّز' }),
       ]),
       el('nav', { className: 'menu__buttons' }, buttons),
+      // On the page, not behind the drawer. Asked for as «اريد ان يكون اختيار
+      // التعرف على الصوت واضح في الصفحة». It is the one setting that changes
+      // what the whole game feels like — a listening tone on every utterance
+      // or none — and an adult who does not know it exists cannot choose.
+      this.buildHearing(),
       this.buildSettings(context),
       this.buildCredits(),
     ]);
@@ -122,7 +127,7 @@ export class MenuScreen implements Screen {
     const trouble = deaf !== undefined || describeArBlocker(caps) !== undefined || !caps.webgl;
 
     const summary = el('summary', { className: 'settings__summary' }, [
-      el('span', { className: 'settings__title', text: 'إعدادات وحالة الجهاز' }),
+      el('span', { className: 'settings__title', text: 'حالة الجهاز' }),
       ...(trouble ? [el('span', { className: 'settings__alert', text: '⚠' })] : []),
     ]);
 
@@ -134,7 +139,7 @@ export class MenuScreen implements Screen {
       },
       [
         summary,
-        el('div', { className: 'settings__body' }, [this.buildHearing(), this.buildStatus(caps)]),
+        el('div', { className: 'settings__body' }, [this.buildStatus(caps)]),
       ],
     );
   }
@@ -154,6 +159,11 @@ export class MenuScreen implements Screen {
   private buildHearing(): HTMLElement {
     const chosen = readHearingEngine();
 
+    // One line, under the switch, saying what the chosen side actually does.
+    // Both details at once was two paragraphs of engineering prose on a page a
+    // child opens, and the adult still had to work out which half was live.
+    const detail = el('p', { className: 'asr__detail', text: ENGINE_LABELS[chosen].detail });
+
     const options: readonly HearingEngine[] = ['server', 'device'];
     const buttons = options.map((engine) => {
       const button = el(
@@ -168,8 +178,8 @@ export class MenuScreen implements Screen {
           },
         },
         [
+          el('span', { className: 'asr__where', text: ENGINE_LABELS[engine].where }),
           el('span', { className: 'asr__name', text: ENGINE_LABELS[engine].name }),
-          el('span', { className: 'asr__detail', text: ENGINE_LABELS[engine].detail }),
         ],
       );
       button.classList.toggle('asr__choice--on', engine === chosen);
@@ -184,6 +194,7 @@ export class MenuScreen implements Screen {
           other.classList.toggle('asr__choice--on', its === now);
           other.setAttribute('aria-checked', String(its === now));
         }
+        detail.textContent = ENGINE_LABELS[now].detail;
       };
       button.addEventListener('click', onClick);
       this.resources.addFn(() => button.removeEventListener('click', onClick));
@@ -192,7 +203,15 @@ export class MenuScreen implements Screen {
 
     return el('div', { className: 'asr' }, [
       el('p', { className: 'asr__heading', text: 'التعرّف الآلي على الكلام (ASR)' }),
-      el('div', { className: 'asr__choices', attrs: { role: 'radiogroup' } }, buttons),
+      el(
+        'div',
+        {
+          className: 'asr__choices',
+          attrs: { role: 'radiogroup', 'aria-label': 'محرّك التعرّف على الكلام' },
+        },
+        buttons,
+      ),
+      detail,
     ]);
   }
 

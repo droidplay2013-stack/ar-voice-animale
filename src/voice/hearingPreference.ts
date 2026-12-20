@@ -77,15 +77,22 @@ export function writeHearingEngine(
  * Asked for as «سمّه بشكل علمي». A setting that said «سريع» and «دقيق» would
  * be a guess dressed as a fact; these say what is actually running and where,
  * and anyone who wants to look either of them up can.
+ *
+ * Split in two because the switch shows both halves at different weights:
+ * `where` is the thing an adult is choosing between, `name` is the engine that
+ * can be looked up, and `detail` is shown only for the side that is live.
  */
-export const ENGINE_LABELS: Readonly<Record<HearingEngine, { name: string; detail: string }>> =
-  Object.freeze({
-    device: {
-      name: 'على الجهاز · Web Speech API',
-      detail: 'محرّك أندرويد. بلا إنترنت وبلا تكلفة، ونغمة استماع عند كل مرّة.',
-    },
-    server: {
-      name: 'على الخادم · ElevenLabs Scribe',
-      detail: 'بلا نغمة، ويُكمل الجملة. يحتاج مفتاحاً واتّصالاً، ونحو ثانية.',
-    },
-  });
+export const ENGINE_LABELS: Readonly<
+  Record<HearingEngine, { where: string; name: string; detail: string }>
+> = Object.freeze({
+  device: {
+    where: 'على الجهاز',
+    name: 'Web Speech API',
+    detail: 'محرّك أندرويد. بلا إنترنت وبلا تكلفة، ونغمة استماع عند كل مرّة.',
+  },
+  server: {
+    where: 'على الخادم',
+    name: 'ElevenLabs Scribe',
+    detail: 'بلا نغمة، ويُكمل الجملة. يحتاج مفتاحاً واتّصالاً، ونحو ثانية.',
+  },
+});

@@ -277,6 +277,42 @@ a `FakeSpeechRecognizer` to drive the entire command pipeline without a micropho
   have refused almost every correct answer. Both the field and this claim are
   gone. What actually decides is the matcher — see [COMMANDS.md](COMMANDS.md).
 
+## Which recogniser listens, and who decides
+
+Two engines ship, and the adult picks between them on the start page
+(`voice/hearingPreference.ts`, `MenuScreen.buildHearing`):
+
+| | On the device | On the server |
+| --- | --- | --- |
+| Engine | Web Speech API (Android's own service) | ElevenLabs Scribe |
+| Cost | none — no key, no quota | a key, and credits per answer |
+| Network | works on a weak connection | a round trip of about a second |
+| Listening tone | on every utterance, unmutable by any web page | none |
+| End of speech | the first pause | the end of the sentence |
+
+**They are not better and worse, they are different trades**, and which one
+wins depends on things the code cannot see: whether there is signal in this
+room, how much of the month's quota is left, whether the chime is bearable
+today. So it is a setting, not a heuristic. `server` is the default — it is the
+better experience wherever it works, and where it does not (no key, no network,
+a spent quota) the game falls back on its own and nobody has to know.
+
+**It is read at startup, not watched.** `chooseRecognition` runs inside the tap
+that opens a mode, so a change applies to the next mode opened — which is the
+next thing the adult does anyway — and a mode cannot have the ground moved
+under it mid-play.
+
+**It sits on the page, not behind the settings drawer.** It spent a while in
+the drawer on the reasoning that a child should not meet an engineering
+control; it came back out when asked, «اريد ان يكون اختيار التعرف على الصوت
+واضح في الصفحة». A setting nobody knows exists is not a setting, and this one
+decides whether every single utterance in the game carries a listening tone.
+
+The names are the engineering ones on purpose — «سمّه بشكل علمي». A switch
+labelled «سريع» and «دقيق» would be a guess dressed as a fact; «على الجهاز ·
+Web Speech API» and «على الخادم · ElevenLabs Scribe» say what runs and where,
+and either can be looked up.
+
 ## When speech is unavailable
 
 Microphone denied, no network, or unsupported browser → the game stays fully
