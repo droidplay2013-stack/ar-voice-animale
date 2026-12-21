@@ -179,6 +179,66 @@ describe('the row of letters already named', () => {
  * the five effect buttons arrived with nothing to say they were anything but a
  * fifth question.
  */
+describe('the press-to-talk chip on a screen that opens late', () => {
+  const mic = (root: HTMLElement): HTMLElement => root.querySelector('.mic') as HTMLElement;
+
+  /**
+   * The real order of events, which is the whole of the bug.
+   *
+   * `App` opens the mode and only then emits `state:changed`, which is what
+   * mounts this screen — so everything the game said about hearing while it was
+   * opening was said to nobody. On the server's ears that was survivable: the
+   * first question opens them by itself and emits a second «listening» that the
+   * mounted screen does hear. On the browser's ears nothing opens them but this
+   * chip, so no second announcement was ever coming: the chip never appeared,
+   * and with it went the only way to tell the game to listen.
+   *
+   * «عندما يكون التعرف الصوتي محلي في احزر الحرف بالعربي والانجليزي ما بتيجي
+   * اضغط لتتحدث. وفي فقرة الكلب لا يطلبها ايضا.»
+   */
+  function openModeThenMount(reopens: boolean): { root: HTMLElement; bus: EventBus<GameEvents> } {
+    const bus = new EventBus<GameEvents>();
+    bus.remember('voice:listening-changed', 'voice:availability');
+    // The mode opens: the game can hear, and is not listening yet.
+    bus.emit('voice:availability', { available: true });
+    bus.emit('voice:listening-changed', { listening: false, reopens });
+    // …and only now does the screen exist.
+    const screen = new EnglishScreen();
+    const root = screen.mount({ bus } as unknown as GameContext);
+    return { root, bus };
+  }
+
+  it('is on screen, and says to press it, on the browser ears', () => {
+    const { root } = openModeThenMount(false);
+
+    expect(mic(root).classList.contains('mic--visible'), 'the chip never appeared').toBe(true);
+    expect(mic(root).classList.contains('mic--asleep')).toBe(true);
+    expect(mic(root).querySelector('.mic__text')?.textContent).toBe('اضغط وتكلّم');
+  });
+
+  it('does not tell a child to press what needs no pressing', () => {
+    // The server's ears: nothing closed and nothing needs a tap, so the honest
+    // word is «wait» rather than an instruction about the game's plumbing.
+    const { root } = openModeThenMount(true);
+
+    expect(mic(root).classList.contains('mic--visible')).toBe(true);
+    expect(mic(root).querySelector('.mic__text')?.textContent).toBe('لحظة…');
+  });
+
+  it('stays hidden where the device cannot hear at all', () => {
+    // A notice about a missing microphone is a problem invented for the child:
+    // the four buttons were always a way to answer.
+    const bus = new EventBus<GameEvents>();
+    bus.remember('voice:listening-changed', 'voice:availability');
+    bus.emit('voice:listening-changed', { listening: false, reopens: false });
+    bus.emit('voice:availability', { available: false });
+    const screen = new EnglishScreen();
+    const root = screen.mount({ bus } as unknown as GameContext);
+
+    expect(mic(root).classList.contains('mic--visible')).toBe(false);
+  });
+});
+
 describe('the footer after a correct answer', () => {
   const mic = (root: HTMLElement): HTMLElement => root.querySelector('.mic') as HTMLElement;
   const hint = (root: HTMLElement): HTMLElement =>

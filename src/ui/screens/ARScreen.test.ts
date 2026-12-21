@@ -118,4 +118,24 @@ describe('the dog mode HUD', () => {
 
     expect(caption(root)).toContain('كلّمه');
   });
+
+  it('asks for a press on a screen that opened after the mode did', () => {
+    // **Named in the report alongside the quiz: «وفي فقرة الكلب لا يطلبها
+    // ايضا».** `startAR` announces what the game can hear, and `state:changed`
+    // mounts this screen afterwards — so on the browser's recogniser, where
+    // nothing opens the ears but this chip, no announcement ever reached the
+    // screen and the chip was never there to press. The comment a few lines
+    // into `ARScreen` had already named the hazard; the bus now carries the
+    // fact instead of each screen working around it.
+    const bus = new EventBus<GameEvents>();
+    bus.remember('voice:listening-changed', 'voice:availability');
+    bus.emit('voice:availability', { available: true });
+    bus.emit('voice:listening-changed', { listening: false, reopens: false });
+
+    const root = new ARScreen().mount({ bus } as unknown as GameContext);
+    const chip = root.querySelector('.mic') as HTMLElement;
+
+    expect(chip.classList.contains('mic--visible'), 'the chip never appeared').toBe(true);
+    expect(caption(root)).toContain('اضغط');
+  });
 });

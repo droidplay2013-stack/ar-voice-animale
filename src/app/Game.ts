@@ -492,6 +492,10 @@ export class Game implements Disposable {
     if (this.mode === 'ar') void this.ar.end();
     this.teardown();
     this.speech.cancel();
+    // The two standing facts stop standing: whatever this mode said about
+    // hearing was about *its* recogniser, which has just been disposed. A mode
+    // that opens without one of its own must not inherit the last one's chip.
+    this.context.bus.forget('voice:listening-changed', 'voice:availability');
     this.barks = [];
     this.mode = 'preview';
     this.logger.info('session stopped');

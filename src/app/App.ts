@@ -46,6 +46,11 @@ export class App implements Disposable {
     this.bus = new EventBus<GameEvents>((event, error) => {
       this.logger.child('EventBus').error(`handler for "${String(event)}" threw`, error);
     });
+    // **Two standing facts, not two moments.** Both are announced while a mode
+    // is opening, which is strictly before the screen that needs them is built
+    // — `state:changed` is emitted after `startAR` resolves. See
+    // `EventBus.remember` for what that cost.
+    this.bus.remember('voice:listening-changed', 'voice:availability');
     this.ticker = new Ticker();
   }
 
