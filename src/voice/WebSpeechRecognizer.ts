@@ -273,6 +273,17 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   private quiet = false;
   /** Lets go of `quiet` if nobody ever does. See `QUIET_EXPIRY_MS`. */
   private quietTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Spent the first time a local session fails, so the cloud is tried once. */
+  private mayLeaveTheDevice = true;
+  /**
+   * Whether the next session should run on the device.
+   *
+   * Held here rather than written straight onto the engine, because the pack it
+   * waits for is hundreds of megabytes: the `await` can land in the middle of a
+   * live session, and changing what an engine is while it runs is undefined.
+   * Applied where a session actually opens.
+   */
+  private localSpeechWanted = false;
   private restartWanted = false;
 
   constructor(logger: Logger, options: WebSpeechOptions = {}) {
@@ -359,14 +370,22 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
           // A pack is hundreds of megabytes: asked for, never waited on, and
           // the cloud path keeps working for every session until it arrives.
           this.logger.info('asking for an on-device voice pack', { locale: this.locale });
-          await statics.install({ langs: [this.locale] });
+          // **What it answered, not that it answered.** This threw the result
+          // away and called the pack installed either way, so a refused or
+          // unfinished download still switched the engine to local processing —
+          // and a local engine with no pack hears nothing at all.
+          const installed = await statics.install({ langs: [this.locale] });
+          if (!installed) {
+            this.logger.info('the voice pack did not install; staying in the cloud');
+            return;
+          }
           state = 'available';
         }
         if (state !== 'available') {
           this.logger.info('speech stays in the cloud, with its tone', { state });
           return;
         }
-        engine.processLocally = true;
+        this.localSpeechWanted = true;
         this.logger.info('speech runs on the phone; no listening tone', {
           locale: this.locale,
         });
@@ -573,6 +592,9 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     // The turn is over: whatever was said has been answered or dropped, and
     // the next session is a fresh one.
     this.justHeard = false;
+    // Applied here and nowhere else — see `localSpeechWanted`. A session that
+    // is already open keeps whatever it opened with.
+    this.engine.processLocally = this.localSpeechWanted;
     try {
       this.engine.start();
     } catch (error) {
@@ -665,6 +687,25 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
             code === 'language-not-supported'
             ? SpeechErrorCode.NotSupported
             : SpeechErrorCode.Unknown;
+
+    // **A local engine that cannot hear is worse than no local engine.**
+    //
+    // `processLocally` is the one thing that removes the listening tone, so it
+    // is taken whenever the browser offers it — and desktop Chrome offers it
+    // for `en-US` and almost nothing else, which is why this failed in the
+    // English lesson and only there. If the pack is not really usable the
+    // session dies the instant it opens, which from the outside is a chip that
+    // vanishes the moment it is pressed with nothing written down.
+    //
+    // Nobody is told. The cloud path is what the game ran on for its whole life
+    // and it works; the only cost is the tone, and a tone beats silence.
+    if (this.localSpeechWanted && this.mayLeaveTheDevice) {
+      this.logger.warn('on-device speech failed; going back to the cloud', { code });
+      this.mayLeaveTheDevice = false;
+      this.localSpeechWanted = false;
+      this.scheduleRestart();
+      return;
+    }
 
     // **One retry in a language the phone has, before giving the mode up.**
     // See `fallbackLocale`. Not an error anybody is told about: nothing has

@@ -627,6 +627,9 @@ describe('speech that runs on the phone', () => {
     await Promise.resolve();
     await Promise.resolve();
 
+    // Asked for at a session, not the instant the answer came back: the answer
+    // can arrive while a session is already running.
+    open(ears);
     expect(FakeEngine.last?.processLocally).toBe(true);
     ears.dispose();
   });
@@ -639,7 +642,73 @@ describe('speech that runs on the phone', () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
 
     expect(install).toHaveBeenCalled();
+    open(ears);
     expect(FakeEngine.last?.processLocally).toBe(true);
+    ears.dispose();
+  });
+
+  it('stays in the cloud when the voice pack does not install', async () => {
+    // Chrome answers 'downloadable' for a pack it then refuses to fetch. The
+    // old code read the answer and not the outcome, and handed the lesson to
+    // an engine with nothing behind it.
+    const install = vi.fn(() => Promise.resolve(false));
+    withStatics({ available: () => Promise.resolve('downloadable'), install });
+
+    const ears = makeRecognizer();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+
+    expect(install).toHaveBeenCalled();
+    open(ears);
+    expect(FakeEngine.last?.processLocally).toBe(false);
+    ears.dispose();
+  });
+
+  it('leaves a failed on-device session for the cloud, in silence', async () => {
+    // **«انا اجب البرنامج على الحاسوب … اضغط للتكلم فتختفي».** Desktop Chrome
+    // offers a local pack for `en-US` and for almost nothing else, so the
+    // English lesson is the only one that ever takes this road — and a local
+    // engine with nothing truly behind it dies on the press that opened it.
+    withStatics({ available: () => Promise.resolve('available') });
+    const errors: string[] = [];
+    const ears = makeRecognizer();
+    ears.onError((error) => errors.push(error.code));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    open(ears);
+    expect(FakeEngine.last?.processLocally).toBe(true);
+
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+    FakeEngine.last?.onend?.();
+    vi.advanceTimersByTime(1000);
+
+    // The child heard nothing about it, and the next session is a cloud one.
+    expect(errors, 'the child was told something had failed').toEqual([]);
+    expect(FakeEngine.last?.processLocally).toBe(false);
+    expect(FakeEngine.last?.running, 'the press bought no listening round').toBe(true);
+    ears.dispose();
+  });
+
+  it('gives the cloud the blame the second time', async () => {
+    // One retry, not a loop: if the cloud fails at the same thing, the four
+    // buttons carry the lesson, exactly as they do without a local pack.
+    withStatics({ available: () => Promise.resolve('available') });
+    const errors: string[] = [];
+    const ears = makeRecognizer();
+    ears.onError((error) => errors.push(error.code));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    open(ears);
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+    FakeEngine.last?.onend?.();
+    vi.advanceTimersByTime(1000);
+    expect(errors).toEqual([]);
+
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+    FakeEngine.last?.onend?.();
+    vi.advanceTimersByTime(1000);
+    expect(errors).toHaveLength(1);
     ears.dispose();
   });
 
