@@ -10,6 +10,14 @@ export enum AnimalClip {
   Idle = 'idle',
   Walk = 'walk',
   Run = 'run',
+  /**
+   * Haunches down, chest and elbows on the floor, head up — what a child calls
+   * sitting. Found by measuring: 8.44 is standing and 8.80 is this pose, 0.9 cm
+   * from the one the roll-over settles into, so the artist animated a clean way
+   * down into it that has nothing to do with the roll.
+   */
+  Sit = 'sit',
+  /** Flat out, head on the ground. A different thing, and a different word. */
   LieDown = 'lie-down',
   Stand = 'stand',
   Jump = 'jump',

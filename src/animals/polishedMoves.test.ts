@@ -14,7 +14,7 @@ describe('the four moves the dog does well', () => {
     // الجلوس والوقوف والمصافحة والتدحرج. If this grows, every list below has
     // to grow with it, which is the point of the tests that follow.
     expect(POLISHED_MOVES).toHaveLength(4);
-    expect(POLISHED_CLIPS).toEqual(['lie-down', 'stand', 'shake-paw', 'roll-over']);
+    expect(POLISHED_CLIPS).toEqual(['sit', 'stand', 'shake-paw', 'roll-over']);
   });
 
   it('can each be asked for out loud', () => {
@@ -29,14 +29,14 @@ describe('the four moves the dog does well', () => {
   });
 
   it('names a word the dog will actually answer to', () => {
-    // The genie says «جرّب أن تقول له: نم» and the child says «نم». The
+    // The genie says «جرّب أن تقول له: اجلس» and the child says «اجلس». The
     // first draft of the standing prompt said «قف», which parses to `Stop` —
     // the genie would have taught a child the word that halts the dog. The
     // lesson is one prompt now, so this holds the one that is still spoken.
     const asked = ANIMAL_LINES.example.split(':').pop()?.trim() ?? '';
 
-    expect(asked).toBe('نم');
-    expect(parseCommand(asked)).toBe(CommandAction.LieDown);
+    expect(asked).toBe('اجلس');
+    expect(parseCommand(asked)).toBe(CommandAction.Sit);
   });
 
   it('has a recording for the one line the lesson speaks', () => {
@@ -54,12 +54,12 @@ describe('the four moves the dog does well', () => {
       'walk',
       'roll-over',
       'run',
-      'lie-down',
+      'sit',
       'shake-paw',
       'stand',
     ]);
 
-    expect(polished).toEqual(['lie-down', 'stand', 'shake-paw', 'roll-over']);
+    expect(polished).toEqual(['sit', 'stand', 'shake-paw', 'roll-over']);
     expect(extras).toEqual(['walk', 'run']);
   });
 
@@ -67,9 +67,9 @@ describe('the four moves the dog does well', () => {
     // A button that animates nothing is worse than a missing one: the child
     // presses it, the dog ignores them, and nothing says which of the two is
     // broken.
-    const { polished, extras } = orderClipButtons(['lie-down', 'walk']);
+    const { polished, extras } = orderClipButtons(['sit', 'walk']);
 
-    expect(polished).toEqual(['lie-down']);
+    expect(polished).toEqual(['sit']);
     expect(extras).toEqual(['walk']);
   });
 

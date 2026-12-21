@@ -136,4 +136,44 @@ describe("the dog's lie-down, measured against its own animation", () => {
     // for one frame and then cut to the idle pose.
     expect(Math.abs(heightAt(window.exitTo) - standing)).toBeLessThan(0.5);
   });
+
+  /**
+   * The sit, which is a different clip and a different claim.
+   *
+   * It exists because of what a child saw: «الجلوس هي في نهاية الدحرجة. بعد ان
+   * يتلوى على الارض يجلس». That is right — the roll settles into haunches down,
+   * chest on the floor, head up, and holds it — and the measurement adds the
+   * part that matters: the dog passes through that same pose on the way *in*,
+   * before any rolling. So the sit does not need the roll, and these checks say
+   * exactly that.
+   */
+  describe('and the sit, which the roll-over was hiding', () => {
+    const sit = dog?.clips[AnimalClip.Sit] as { from: number; to: number; exitTo?: number };
+
+    it('starts from standing', () => {
+      const idleWindow = idle as { from: number };
+      expect(Math.abs(heightAt(sit.from) - heightAt(idleWindow.from))).toBeLessThan(0.5);
+    });
+
+    it('ends in the pose the roll-over holds, without rolling to get there', () => {
+      // The roll's long hold, which is the pose a child points at.
+      const held = heightAt(13.0);
+      expect(Math.abs(heightAt(sit.to) - held)).toBeLessThan(0.5);
+      // And it is over before the dog ever leaves its feet: the roll proper
+      // drops the body to a quarter of standing height around 9.4 s.
+      expect(sit.to).toBeLessThan(9.1);
+    });
+
+    it('is short enough to read as one movement', () => {
+      expect(sit.to - sit.from).toBeLessThan(1);
+      expect(sit.to - sit.from).toBeGreaterThan(0.2);
+    });
+
+    it('has no animated exit, because forward from the sit is the roll', () => {
+      // `AnimalAnimator` rewinds a window that declares no `exitTo`, which
+      // stands the dog up through the artist's own motion played backwards.
+      // An `exitTo` here would roll the dog over on its way out of a sit.
+      expect(sit.exitTo).toBeUndefined();
+    });
+  });
 });

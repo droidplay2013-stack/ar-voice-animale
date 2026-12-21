@@ -22,17 +22,17 @@ export const COMMAND_DEFINITIONS: readonly CommandDefinition[] = Object.freeze([
     feedback: 'جاي!',
   },
   {
-    // **Not «اجلس».** The word was there for four months and the dog never
-    // sat: measured against the standing pose, this animation puts the head
-    // 2.6 cm off the floor with the hindquarters up — a dog lying down with
-    // its head on the ground. The whole 35.7-second timeline was searched and
-    // there is no sitting pose anywhere in this model; what looks like one
-    // after the roll-over is the dog standing with its head raised, its head
-    // within 5 cm of standing height and all four paws down.
-    //
-    // A child who says «اجلس» and watches a dog lie down and sleep learns
-    // that the word means something it does not. The command now says what
-    // the animation does, so the word and the picture agree.
+    action: CommandAction.Sit,
+    phrases: ['اجلس', 'اقعد', 'قاعد', 'اجلس هنا'],
+    feedback: 'جلس!',
+  },
+  {
+    // **«نم» is a second move, not a renamed sit.** This clip lays the dog
+    // flat with its head on the ground — the head ends 2.6 cm off the floor
+    // against 70 cm standing — which is not sitting and was bound to «اجلس»
+    // for four months. The sit it was mistaken for is its own clip now, found
+    // by measuring; see `config/animals.ts`. Both are kept, because a dog that
+    // can lie down *and* sit is worth more than one that can do either.
     action: CommandAction.LieDown,
     // «ارقد» is not here on purpose: it is one letter from «أريد», and the
     // parser forgives one letter, so «لا أريد» put the dog to sleep. Caught by

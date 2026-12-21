@@ -33,7 +33,7 @@ export const ANIMAL_LINES = {
   /** The rule, in the fewest words that carry it. */
   invite: 'تحدث إليه بصوتك… هو يسمعك!',
   /** A sentence to repeat, because a rule alone is not a thing a child can do. */
-  example: 'جرّب أن تقول له: نم',
+  example: 'جرّب أن تقول له: اجلس',
   /**
    * Said when the microphone has plainly not been working, and then it stops
    * asking. A guide that keeps requesting a word the device cannot hear is the

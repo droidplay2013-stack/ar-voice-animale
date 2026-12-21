@@ -121,6 +121,23 @@ export const ANIMALS: readonly AnimalDefinition[] = Object.freeze([
       // 1.45 matches Idle's height to within 0.06, so sitting starts from a
       // real stand; 5.60 is inside the flat hold; 7.20 matches Idle to within
       // 0.03, so getting up and returning to Idle is one continuous move.
+      // **The sit, and it was hiding in the roll-over all along.**
+      //
+      // «الجلوس هي في نهاية الدحرجة» — and that is true: the pose the roll
+      // settles into and holds for six and a half seconds is haunches down,
+      // chest and elbows on the floor, head up at 0.398 against 0.703
+      // standing. A child reads that as sitting.
+      //
+      // But the roll is not the only way in. Measured against that held pose,
+      // the dog passes through it 0.9 cm away at **8.80** — on its way down,
+      // before any rolling — and 8.44 is full standing height. So sitting is
+      // the artist's own 0.36-second descent, with no roll in it.
+      //
+      // **No `exitTo` on purpose.** Forward from 8.80 leads into the roll, so
+      // the way out is the way in, reversed: `AnimalAnimator` rewinds the
+      // window when a clip has no animated exit, which stands the dog back up
+      // through the artist's own motion played backwards.
+      [AnimalClip.Sit]: { clip: DOG_TIMELINE, from: 8.44, to: 8.8 },
       [AnimalClip.LieDown]: { clip: DOG_TIMELINE, from: 1.45, to: 5.6, exitTo: 7.2 },
       [AnimalClip.RollOver]: { clip: DOG_TIMELINE, from: 8.6, to: 17.0 },
       [AnimalClip.ShakePaw]: { clip: DOG_TIMELINE, from: 17.2, to: 21.4 },

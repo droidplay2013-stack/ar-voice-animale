@@ -9,11 +9,10 @@ import { CommandAction } from '@/commands/Command';
  * than a mesh changing pose. Named by the person who watched a child use it:
  * «الحركات المتقنة للكلب هي الجلوس والوقوف والمصافحة والتدحرج».
  *
- * **One of the four was not what it was called.** «الجلوس» was `AnimalClip.Sit`
- * until the curves were measured: it lies the dog down with its head on the
- * floor, and no sitting pose exists anywhere in this model. The move is still
- * one of the four the dog does well — it is a clean animation — but it is
- * `LieDown` now, and the word the child says is «نم».
+ * **The sit here is not the clip that used to carry the name.** That one lies
+ * the dog flat with its head on the ground and is `LieDown` now, offered as an
+ * extra under «نم». The sit is the 0.36 seconds the artist animated on the way
+ * into the roll-over, measured out of it; see `config/animals.ts`.
  *
  * They are what the genie teaches and what the button bar puts first. The rest
  * stay reachable — nothing was taken away — but they are offered second, and
@@ -35,7 +34,7 @@ export const POLISHED_MOVES: readonly {
   readonly action: CommandAction;
   readonly clip: AnimalClip;
 }[] = Object.freeze([
-  { action: CommandAction.LieDown, clip: AnimalClip.LieDown },
+  { action: CommandAction.Sit, clip: AnimalClip.Sit },
   { action: CommandAction.Stand, clip: AnimalClip.Stand },
   { action: CommandAction.ShakePaw, clip: AnimalClip.ShakePaw },
   { action: CommandAction.RollOver, clip: AnimalClip.RollOver },
