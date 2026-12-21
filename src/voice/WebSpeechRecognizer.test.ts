@@ -131,6 +131,58 @@ describe('WebSpeechRecognizer', () => {
     delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
+  it('asks again in the phone\u2019s own language before giving the mode up', () => {
+    // **«اضغط لاتكلم فتختفي دون ان تميز كلامي او تكتبه».** The English quiz asks
+    // for `en-US`; a phone set up in Arabic answers `language-not-supported`,
+    // the session dies on the press that opened it, and the chip disappears
+    // without a word ever being written down.
+    //
+    // The English letters already carry the Arabic spelling of every name they
+    // are asked by — «بي», «سي», «جاي» — written for exactly this. A mode that
+    // can be answered in the phone's language beats one with no voice at all.
+    const ears = new WebSpeechRecognizer(Logger.create(LogLevel.Silent, new MemorySink()), {
+      locale: 'en-US',
+      fallbackLocale: 'ar-SA',
+      autoRestart: true,
+    });
+    const errors: string[] = [];
+    ears.onError((error) => errors.push(error.code));
+    ears.start();
+    vi.advanceTimersByTime(1000);
+    expect(FakeEngine.last?.lang).toBe('en-US');
+
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+    FakeEngine.last?.onend?.();
+    vi.advanceTimersByTime(1000);
+
+    expect(errors, 'the child was told something had failed').toEqual([]);
+    expect(FakeEngine.last?.lang).toBe('ar-SA');
+    expect(FakeEngine.last?.running, 'the press bought no listening round').toBe(true);
+    ears.dispose();
+  });
+
+  it('gives up after the one retry, rather than cycling languages', () => {
+    const ears = new WebSpeechRecognizer(Logger.create(LogLevel.Silent, new MemorySink()), {
+      locale: 'en-US',
+      fallbackLocale: 'ar-SA',
+      autoRestart: true,
+    });
+    const errors: string[] = [];
+    ears.onError((error) => errors.push(error.code));
+    ears.start();
+    vi.advanceTimersByTime(1000);
+
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+    FakeEngine.last?.onend?.();
+    vi.advanceTimersByTime(1000);
+    // The phone has neither. Now it is a thing the device cannot do, and the
+    // four buttons carry the lesson.
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+
+    expect(errors).toEqual(['not-supported']);
+    ears.dispose();
+  });
+
   it('treats a missing language pack as a thing it cannot do, not a crash', () => {
     // **«في احزر بالانجليزية يكتب تعذر السمع».** Android answers
     // `language-not-supported` when its recognition service has no pack for the

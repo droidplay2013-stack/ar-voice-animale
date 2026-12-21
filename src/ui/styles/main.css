@@ -1622,15 +1622,22 @@ body {
 /**
  * The moves the dog does less well.
  *
- * Kept and reachable — nothing was taken away — but quieter than the four it
- * does properly, so a child's eye lands on «جلوس» and «صافحني» before it lands
- * on «ركض». Dimmer and without the filled background, which is the difference
- * between a button offered and a button available.
+ * Kept and reachable, and **quieter without looking switched off**. It was a
+ * dashed outline at 0.68 on no background, which is how every interface on
+ * earth draws a disabled control: beside a filled amber chip it read as «this
+ * one you may press, that one you may not», and the four the dog does properly
+ * were the only moves anybody tried. Reported as «لماذا الكلمات المراد
+ * استخدامها شي فاتح وشي غامق؟ اجعل الاشياء التي ممكن استخدامها ظاهرة».
+ *
+ * So it is a solid button in the panel's own colour at full opacity — plainly
+ * pressable, plainly second. The hierarchy survives because the primary chips
+ * are the one warm thing in the row, which is enough: an eye lands on colour
+ * long before it weighs two shades of the same grey.
  */
 .hud__clip--extra {
-  opacity: 0.68;
-  background: transparent;
-  border-style: dashed;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgb(244 247 251 / 0.22);
 }
 
 /* Out of the way while the genie's question is up: the animal is not on the

@@ -33,4 +33,18 @@ describe('what the game says about hearing is a standing fact', () => {
       /forget\(\s*'voice:listening-changed',\s*'voice:availability',\s*'guide:phase',?\s*\)/,
     );
   });
+
+  it('gives the English lesson a language the phone is likely to have', () => {
+    // **Read from the source for the same reason as the two above.** The
+    // recogniser's own tests pass `fallbackLocale` in by hand, so every one of
+    // them goes on passing with this argument deleted — and the English quiz
+    // goes back to dying on the press that opened it, which is what «اضغط
+    // لاتكلم فتختفي دون ان تميز كلامي او تكتبه» looked like from the phone.
+    //
+    // The Arabic lesson asks for nothing, because it is already in the
+    // language the phone is set up in.
+    expect(GAME).toMatch(
+      /this\.content === 'arabic' \? undefined : this\.context\.config\.voice\.locale/,
+    );
+  });
 });

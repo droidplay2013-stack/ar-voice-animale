@@ -95,6 +95,23 @@ export interface WebSpeechOptions {
    * raise it: see the note on `EMPTY_ROUNDS_BEFORE_GIVING_UP`.
    */
   readonly silenceBudget?: number;
+  /**
+   * The language to fall back to when the device has no pack for `locale`.
+   *
+   * **A mode that cannot be answered aloud is worse than one answered in the
+   * wrong language.** The English quiz asks for `en-US`, and a phone set up in
+   * Arabic often has no pack for it: Android answers `language-not-supported`,
+   * the session dies, and the chip vanishes the instant it is pressed — «اضغط
+   * لاتكلم فتختفي دون ان تميز كلامي او تكتبه».
+   *
+   * The English letters already carry the Arabic spelling of every name they
+   * are asked by — «بي», «سي», «جاي» — written for exactly this case, with a
+   * note that «a phone whose recogniser falls back to the system language still
+   * produces them». Nothing used it, because nothing ever fell back. This is
+   * that fallback: one retry, in the language the phone actually has, where the
+   * alternative is a mode with no voice in it at all.
+   */
+  readonly fallbackLocale?: string;
 }
 
 /**
@@ -229,7 +246,10 @@ const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 const QUIET_EXPIRY_MS = 25_000;
 
 export class WebSpeechRecognizer implements SpeechRecognizer {
-  readonly locale: string;
+  /** Not `readonly`: it changes once, if the device has no pack for it. */
+  locale: string;
+  /** Spent on the first `language-not-supported`, so this is tried once. */
+  private fallbackLocale: string | undefined;
 
   private readonly logger: Logger;
   private readonly autoRestart: boolean;
@@ -258,6 +278,10 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   constructor(logger: Logger, options: WebSpeechOptions = {}) {
     this.logger = logger.child('WebSpeech');
     this.locale = options.locale ?? 'ar-SA';
+    this.fallbackLocale =
+      options.fallbackLocale && options.fallbackLocale !== this.locale
+        ? options.fallbackLocale
+        : undefined;
     this.autoRestart = options.autoRestart ?? true;
     this.silenceBudget = Math.max(1, options.silenceBudget ?? EMPTY_ROUNDS_BEFORE_GIVING_UP);
 
@@ -641,6 +665,24 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
             code === 'language-not-supported'
             ? SpeechErrorCode.NotSupported
             : SpeechErrorCode.Unknown;
+
+    // **One retry in a language the phone has, before giving the mode up.**
+    // See `fallbackLocale`. Not an error anybody is told about: nothing has
+    // failed from the child's side, and the names they will say are spelled in
+    // the fallback language already.
+    if (mapped === SpeechErrorCode.NotSupported && this.fallbackLocale && this.engine) {
+      this.logger.info('no pack for this language; asking in the phone\u2019s own', {
+        from: this.locale,
+        to: this.fallbackLocale,
+      });
+      this.locale = this.fallbackLocale;
+      this.fallbackLocale = undefined;
+      this.engine.lang = this.locale;
+      // Still wanted, so the press that opened this session still stands: the
+      // child pressed once and is owed one listening round for it.
+      this.scheduleRestart();
+      return;
+    }
 
     // Neither will come right by asking again: a refused microphone is refused
     // a second time, and a language pack the phone does not have will not

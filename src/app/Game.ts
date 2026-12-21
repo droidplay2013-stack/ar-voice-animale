@@ -1066,6 +1066,14 @@ export class Game implements Disposable {
     this.startVoiceAnswering(
       alphabet.letters,
       this.content === 'arabic' ? this.context.config.voice.locale : 'en-US',
+      // **And back to Arabic if the phone has no English.** Asking for `en-US`
+      // on a phone set up in Arabic is answered with `language-not-supported`,
+      // which killed the session the moment the chip was pressed. The English
+      // letters carry the Arabic spelling of every name — «بي», «سي», «جاي» —
+      // so a fallback round is a mode that works rather than a mode with no
+      // voice in it. Nothing to fall back *to* in the Arabic lesson, which is
+      // already in the phone's own language.
+      this.content === 'arabic' ? undefined : this.context.config.voice.locale,
     );
 
     this.resources.add(
@@ -1103,9 +1111,14 @@ export class Game implements Disposable {
    * microphone, leaves the four buttons exactly as they were: speaking is a
    * second way to answer, never the only one.
    */
-  private startVoiceAnswering(letters: readonly HearableLetter[], locale: string): void {
+  private startVoiceAnswering(
+    letters: readonly HearableLetter[],
+    locale: string,
+    fallbackLocale?: string,
+  ): void {
     const recognizer = createRecognizer(this.context.logger, {
       locale,
+      ...(fallbackLocale ? { fallbackLocale } : {}),
       interimResults: this.context.config.voice.interimResults,
       autoRestart: this.context.config.voice.autoRestart,
       // **A standing question is not an empty room.** The low default is for

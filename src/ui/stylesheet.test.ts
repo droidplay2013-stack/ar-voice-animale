@@ -188,6 +188,20 @@ describe('the stylesheet', () => {
       expect(rule_of(css, '.menu__rule')).toMatch(/linear-gradient\(\s*90deg,\s*transparent/);
     });
 
+    it('draws the dog\u2019s other moves as pressable, not as switched off', () => {
+      // They were a dashed outline at 0.68 opacity on no background, which is
+      // how every interface draws a disabled control — so beside a filled amber
+      // chip the row read «this one you may press, that one you may not», and
+      // nobody tried «ركض» or «نوم» at all. The hierarchy is carried by colour
+      // alone now: the primary chips are the one warm thing in the row.
+      const extra = rule_of(css, '.hud__clip--extra');
+      expect(extra, '.hud__clip--extra is not in the stylesheet').not.toBe('');
+      expect(extra, 'a dashed border reads as disabled').not.toMatch(/border-style:\s*dashed/);
+      expect(extra, 'transparent reads as unavailable').not.toMatch(/background:\s*transparent/);
+      const faded = /opacity:\s*([\d.]+)/.exec(extra);
+      expect(Number(faded?.[1] ?? 1)).toBeGreaterThanOrEqual(1);
+    });
+
     it('moves the dust fast enough and bright enough to be seen', () => {
       // **Why a threshold at all.** The dust was 4 px at 0.32 opacity crossing
       // the screen in 26–38 s: about a pixel of travel every 40 ms, which the
