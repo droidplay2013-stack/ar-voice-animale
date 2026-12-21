@@ -204,6 +204,30 @@ const MAX_EMPTY_DELAY_MS = 3000;
  */
 const EMPTY_ROUNDS_BEFORE_GIVING_UP = 3;
 
+/**
+ * The longest the caller's «the phone is talking» may be believed, in ms.
+ *
+ * **Deafness has no way back on this engine, so the flag that causes it expires.**
+ * `setQuiet(true)` shuts the microphone for the guide's line and only
+ * `setQuiet(false)` opens it again — there is no tick, no retry and no press
+ * that can get past it, because every one of them is deliberately held back to
+ * save a tone. One missing `setQuiet(false)` therefore means a game that never
+ * hears another word, which is both the worst failure this file has and the
+ * hardest to see: nothing errors, the chip reads «اضغط وتكلّم», and the child
+ * presses it for ever.
+ *
+ * The cause found was a guide line cut short, whose ending was never announced
+ * — fixed where it belongs, in `SpeechVoice`. This is the net under it, and it
+ * is cheap: when the pairing is honest the flag is cleared long before this,
+ * and the timer never fires.
+ *
+ * Far longer than any line the guide has: the recordings run a few seconds and
+ * the silent fallback is capped by the length of the text. Short enough that a
+ * child who presses the chip again gets a working microphone rather than a game
+ * to restart.
+ */
+const QUIET_EXPIRY_MS = 25_000;
+
 export class WebSpeechRecognizer implements SpeechRecognizer {
   readonly locale: string;
 
@@ -227,6 +251,8 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
   private disposed = false;
   /** True while the phone is talking: no new session, and so no tone. */
   private quiet = false;
+  /** Lets go of `quiet` if nobody ever does. See `QUIET_EXPIRY_MS`. */
+  private quietTimer: ReturnType<typeof setTimeout> | undefined;
   private restartWanted = false;
 
   constructor(logger: Logger, options: WebSpeechOptions = {}) {
@@ -374,6 +400,21 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     if (this.quiet === quiet) return;
     this.quiet = quiet;
 
+    if (this.quietTimer) {
+      clearTimeout(this.quietTimer);
+      this.quietTimer = undefined;
+    }
+    if (quiet) {
+      this.quietTimer = setTimeout(() => {
+        this.quietTimer = undefined;
+        if (!this.quiet) return;
+        // Said loudly, because it means a line somewhere never announced its
+        // end and the only visible symptom is a game that stopped hearing.
+        this.logger.warn('nobody said the guide had finished; opening the ears anyway');
+        this.setQuiet(false);
+      }, QUIET_EXPIRY_MS);
+    }
+
     // **A restart already armed must be disarmed, not just un-wanted.**
     //
     // The ordinary order of events is the engine ending a moment *before* the
@@ -477,6 +518,10 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
 
   dispose(): void {
     this.disposed = true;
+    if (this.quietTimer) {
+      clearTimeout(this.quietTimer);
+      this.quietTimer = undefined;
+    }
     this.stop();
     this.resultHandlers.clear();
     this.errorHandlers.clear();

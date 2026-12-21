@@ -131,6 +131,49 @@ describe('WebSpeechRecognizer', () => {
     delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
+  it('lets go of the quiet flag if nobody ever does', () => {
+    // **The net under the one failure this file cannot recover from.** Nothing
+    // but `setQuiet(false)` reopens these ears — no tick, no retry, and the chip
+    // is deliberately held back to save a tone — so one missing call means a
+    // game that never hears another word, with nothing on screen to say why.
+    // The cause found was a guide line cut short whose end was never announced,
+    // and it is fixed in `SpeechVoice`; this makes the whole class of mistake
+    // cost a few seconds instead of the session.
+    const ears = makeRecognizer();
+    ears.start();
+    vi.advanceTimersByTime(1000);
+    const engine = FakeEngine.last;
+    expect(engine?.starts).toBe(1);
+
+    ears.setQuiet(true); // the guide starts a line…
+    vi.advanceTimersByTime(5000);
+    expect(engine?.running, 'it kept listening through the line').toBe(false);
+
+    // …and nothing ever says the line finished.
+    vi.advanceTimersByTime(25_000);
+
+    expect(engine?.running, 'the ears never came back').toBe(true);
+    ears.dispose();
+  });
+
+  it('keeps quiet for as long as the guide really is talking', () => {
+    // The net must not fire under a line of ordinary length, or it becomes the
+    // very chime over the guide's voice that `setQuiet` exists to prevent.
+    const ears = makeRecognizer();
+    ears.start();
+    vi.advanceTimersByTime(1000);
+    const engine = FakeEngine.last;
+
+    ears.setQuiet(true);
+    vi.advanceTimersByTime(10_000); // longer than any recorded line
+    expect(engine?.running, 'it opened over the guide').toBe(false);
+
+    ears.setQuiet(false);
+    vi.advanceTimersByTime(1000);
+    expect(engine?.running).toBe(true);
+    ears.dispose();
+  });
+
   it('waits for the other holder of the microphone to let go before taking it', () => {
     const ears = makeRecognizer();
     ears.start();

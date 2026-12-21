@@ -61,6 +61,44 @@ describe('the listening proxy', () => {
     expect(service).not.toHaveBeenCalled();
   });
 
+  it('tells the service the child is speaking Arabic', async () => {
+    // **The reported fault, and the whole of it.** With no hint the detector
+    // guesses, and on a clip of one word — «جيم» — it was guessing English or
+    // Turkish and then spelling Arabic phonemes in that language, so no matcher
+    // downstream could read the answer. Every line of this game is Arabic;
+    // there was never anything to detect.
+    let sent: FormData | undefined;
+    const service = vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
+      sent = init?.body as FormData;
+      return new Response(JSON.stringify({ text: 'جيم' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    await handleListen(AUDIO, 'audio/webm', { apiKey: 'k', fetch: service });
+
+    expect(sent?.get('language_code'), 'the service was left to guess').toBe('ara');
+  });
+
+  it('lets one mode override the language without touching the rest', async () => {
+    // The English alphabet is answered in English — «jay», «bee» — and an
+    // Arabic engine transliterating foreign phonemes is the same guess in the
+    // other direction.
+    let sent: FormData | undefined;
+    const service = vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
+      sent = init?.body as FormData;
+      return new Response(JSON.stringify({ text: 'jay' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    await handleListen(AUDIO, 'audio/webm', { apiKey: 'k', language: 'eng', fetch: service });
+
+    expect(sent?.get('language_code')).toBe('eng');
+  });
+
   it('returns what was heard, and what language it thought it was', async () => {
     const service = serviceReturning({
       text: '  اجلس  ',

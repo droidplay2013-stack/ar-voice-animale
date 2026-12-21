@@ -31,6 +31,26 @@ const ENDPOINT = 'https://api.elevenlabs.io/v1/speech-to-text';
 const DEFAULT_MODEL = 'scribe_v2';
 
 /**
+ * The language the child is speaking, told to the service rather than guessed.
+ *
+ * **Automatic detection is wrong for this game's clips.** A whole sentence
+ * gives the detector plenty to work with; «جيم» does not. An answer here is one
+ * or two words, often under a second, and on those the detector was returning
+ * English or Turkish and then transcribing Arabic phonemes into that language's
+ * spelling — so the game heard a word that no Arabic matcher could ever read.
+ * Reported in exactly those words: «يفهم الكلام العربي كأنه إنجليزي أو تركي».
+ *
+ * There is nothing to detect here: every line of this game is Arabic, and the
+ * one mode that is not passes its own code. Pinning it removes a guess from the
+ * path, and a guess on a one-word clip is a coin toss.
+ *
+ * Confirmed against the live API before being written down, because the comment
+ * this replaces was right to refuse an unconfirmed field name: both `ara` and
+ * `ar` are accepted, and the service answers with `ara` either way.
+ */
+const DEFAULT_LANGUAGE = 'ara';
+
+/**
  * The most audio one request may carry.
  *
  * A child's answer is a word or a short sentence — two seconds of Opus is a few
@@ -79,11 +99,11 @@ export async function handleListen(audio, type, options = {}) {
 
   const form = new FormData();
   form.append('model_id', options.model ?? process.env.SCRIBE_MODEL ?? DEFAULT_MODEL);
-  // No language hint. The field name is not confirmed in the API reference, and
-  // a wrong field is a 400 on every request — while automatic detection is
-  // itself worth having: it reports what it thought it heard, which is the one
-  // signal that separates «the child was misheard» from «the child was not
-  // speaking Arabic at all».
+  // See `DEFAULT_LANGUAGE`. The reported code is still passed back below, but it
+  // now echoes this pin rather than reporting a detection — so it no longer
+  // separates «misheard» from «not speaking Arabic», and nothing reads it as if
+  // it did.
+  form.append('language_code', options.language ?? process.env.SCRIBE_LANGUAGE ?? DEFAULT_LANGUAGE);
   form.append('file', new Blob([audio], { type: type || 'audio/webm' }), 'speech.webm');
 
   const fetchImpl = options.fetch ?? fetch;

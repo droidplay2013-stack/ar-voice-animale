@@ -46,6 +46,74 @@ describe('SpeechVoice', () => {
     delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
   });
 
+  it('announces the end of a line that was cut short', () => {
+    // **The bug that made the game deaf.** A line that is cancelled fired
+    // `onStart` and then nothing at all: the three tiers signal their end
+    // through a clip's `onended`, an utterance's `onend` and a timer, and
+    // `cancel()` tears all three down.
+    //
+    // It survived everywhere but one place. `VoiceAnswering.setTalking` shuts
+    // the microphone while the guide speaks, and the browser's recogniser has
+    // no way back from shut — no tick, no retry, and the chip is deliberately
+    // held back to save a tone. So a cancelled last line left the on-device
+    // engine deaf for the rest of the session while the server-side one healed
+    // itself: «عند وضع التعرف على الكلام محلياً لا يعمل في بعض الفقرات».
+    installSpeech([]);
+    const voice = new SpeechVoice(silentLogger(), 'ar-SA');
+    const started = vi.fn();
+    const ended = vi.fn();
+
+    voice.speak('ما هذا الحرف؟', { onStart: started, onEnd: ended });
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(ended, 'it ended before it was cancelled').not.toHaveBeenCalled();
+
+    voice.cancel();
+
+    expect(ended, 'the line was cut short and nobody was told').toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a line exactly once, however it ends', () => {
+    // Two endings for one line would reopen the microphone in the middle of the
+    // next sentence, which is the same fault in the opposite direction.
+    installSpeech([]);
+    const voice = new SpeechVoice(silentLogger(), 'ar-SA');
+    const ended = vi.fn();
+
+    voice.speak('مرحباً', { onEnd: ended });
+    vi.advanceTimersByTime(5000); // the silent line runs its course
+    expect(ended).toHaveBeenCalledTimes(1);
+
+    voice.cancel();
+    voice.cancel();
+
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('pays out the old line before starting the new one', () => {
+    // So that anything held open across a line boundary closes and reopens,
+    // rather than being switched on twice and never off.
+    installSpeech([]);
+    const voice = new SpeechVoice(silentLogger(), 'ar-SA');
+    const order: string[] = [];
+
+    voice.speak('السطر الأول', { onEnd: () => order.push('first ended') });
+    voice.speak('السطر الثاني', { onStart: () => order.push('second started') });
+
+    expect(order).toEqual(['first ended', 'second started']);
+  });
+
+  it('drops the pending ending when the whole voice goes away', () => {
+    // A teardown must not call back into the session being torn down.
+    installSpeech([]);
+    const voice = new SpeechVoice(silentLogger(), 'ar-SA');
+    const ended = vi.fn();
+
+    voice.speak('مرحباً', { onEnd: ended });
+    voice.dispose();
+
+    expect(ended).not.toHaveBeenCalled();
+  });
+
   it('speaks with an Arabic voice when the device has one and it is allowed', () => {
     const spoken = installSpeech([{ lang: 'en-US' }, { lang: 'ar-SA' }]);
     const voice = new SpeechVoice(silentLogger(), 'ar-SA', true);
@@ -129,25 +197,38 @@ describe('SpeechVoice', () => {
     expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
-  it('drops a pending silent line when cancelled', () => {
+  it('does not let a cancelled silent line come back later', () => {
+    // **This asserted `not.toHaveBeenCalled()` and was the bug.** The intent
+    // was right — a timer from a line that is over must not fire into the next
+    // one — but «never» was the wrong way to get it, because `onEnd` is also
+    // how the game learns the guide stopped talking, and a listener that is
+    // never told holds the microphone shut for ever. The end is paid out at the
+    // cancel instead, which is both when it actually happened and early enough
+    // to be of use.
     const voice = new SpeechVoice(silentLogger());
     const onEnd = vi.fn();
 
     voice.speak('مرحباً', { onEnd });
     voice.cancel();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+
     vi.advanceTimersByTime(5000);
 
-    expect(onEnd).not.toHaveBeenCalled();
+    expect(onEnd, 'the cleared timer fired anyway').toHaveBeenCalledTimes(1);
   });
 
   it('replaces the previous line instead of overlapping it', () => {
+    // Same correction as above: the first line ends as the second begins, and
+    // its own timer never arrives on top of the second.
     const voice = new SpeechVoice(silentLogger());
     const first = vi.fn();
 
     voice.speak('الأولى', { onEnd: first });
     voice.speak('الثانية');
+    expect(first).toHaveBeenCalledTimes(1);
+
     vi.advanceTimersByTime(5000);
 
-    expect(first).not.toHaveBeenCalled();
+    expect(first, 'the first line ended twice').toHaveBeenCalledTimes(1);
   });
 });

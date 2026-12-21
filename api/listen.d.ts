@@ -30,7 +30,7 @@ export declare function forgetReadiness(): void;
 export declare function handleListen(
   audio: Uint8Array | undefined,
   type: string | undefined,
-  options?: { apiKey?: string; model?: string; fetch?: typeof fetch },
+  options?: { apiKey?: string; model?: string; language?: string; fetch?: typeof fetch },
 ): Promise<{ status: number; body: ListenResult | { error: string; detail?: string } }>;
 
 /**

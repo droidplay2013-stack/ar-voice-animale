@@ -33,6 +33,26 @@ export class SpeechVoice implements Disposable {
   private silentTimer: ReturnType<typeof setTimeout> | undefined;
   /** Bumped per line, so a slow clip cannot start after the next line began. */
   private generation = 0;
+  /**
+   * The live line's ending, still owed to whoever asked for the line.
+   *
+   * **A line that is cut short has ended, and the game has to be told.** Every
+   * one of the three tiers signals its end through a different channel — the
+   * clip through `audio.onended`, synthesis through `utterance.onend`, silence
+   * through a timer — and `cancel()` tears all three down. So a cancelled line
+   * fired `onStart` and then nothing, for ever.
+   *
+   * That is survivable almost everywhere, because the next line fires its own
+   * pair and whatever the first one switched on gets switched off again. It is
+   * not survivable in one place: `VoiceAnswering.setTalking` holds the
+   * microphone shut while the guide speaks, and the browser's recogniser has no
+   * way back from shut — nothing reopens it but another `setQuiet(false)`, and
+   * the one that was coming never arrived. A cancelled last line therefore left
+   * the game permanently deaf on the on-device engine while the server-side one
+   * recovered by itself, which is exactly the shape of «عند وضع التعرف على
+   * الكلام محلياً لا يعمل في بعض الفقرات».
+   */
+  private ending: (() => void) | undefined;
 
   /**
    * @param allowSynthesis whether the *device's* voice may read lines that have
@@ -97,25 +117,42 @@ export class SpeechVoice implements Disposable {
   }
 
   speak(text: string, options: SpeakOptions = {}): void {
+    // Ends the line that was running, which also pays out its `onEnd` — see
+    // `ending`. The old line's end lands a tick before the new line's start, so
+    // anything held open across a line boundary closes and reopens rather than
+    // staying stuck in either state.
     this.cancel();
 
     const mine = ++this.generation;
+    // **Exactly once, from whichever tier gets there first.** The clip path can
+    // reach both `audio.onended` and the fallback; a cancel can race a real
+    // ending. Two `onEnd`s for one line would let the microphone reopen in the
+    // middle of a sentence, so the second is dropped here rather than guarded
+    // at each of the four call sites.
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      if (this.ending === finish) this.ending = undefined;
+      options.onEnd?.();
+    };
+    this.ending = finish;
+
     const clip = this.clipFor(text);
     if (clip) {
       options.onStart?.();
-      void this.clips.play(clip, () => options.onEnd?.()).then((played) => {
+      void this.clips.play(clip, finish).then((played) => {
         // A clip that arrives after the child has already moved on must not
         // start talking over the next line.
         if (played || this.generation !== mine) return;
         // `onStart` already fired above; the fallback must not fire it twice or
         // the guide's mouth restarts mid-sentence.
-        const { onStart: _started, ...rest } = options;
-        this.speakWithoutClip(text, rest);
+        this.speakWithoutClip(text, { onEnd: finish });
       });
       return;
     }
 
-    this.speakWithoutClip(text, options);
+    this.speakWithoutClip(text, { ...options, onEnd: finish });
   }
 
   /** The two lower tiers: the browser's own voice, or silence of the right length. */
@@ -158,9 +195,19 @@ export class SpeechVoice implements Disposable {
       this.silentTimer = undefined;
     }
     if (this.isSupported) window.speechSynthesis.cancel();
+    // Last, so that whoever is told the line ended sees a voice that has
+    // already stopped — a listener that reopens the microphone here must not
+    // find a clip still playing into it.
+    const ending = this.ending;
+    this.ending = undefined;
+    ending?.();
   }
 
   dispose(): void {
+    // Dropped rather than paid out: the line's owner is being torn down in the
+    // same breath, and calling back into a half-disposed session is how a
+    // teardown turns into a crash.
+    this.ending = undefined;
     this.cancel();
     this.clips.dispose();
   }
