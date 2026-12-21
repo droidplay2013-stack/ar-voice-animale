@@ -1,5 +1,6 @@
 import { AnimalClip, AnimalSound } from '@/animals/Animal';
 import type { JawSettings } from '@/animals/JawGesture';
+import type { GaitSettings } from '@/animals/GaitGesture';
 
 /**
  * How a logical clip maps onto the model's own animation data:
@@ -59,6 +60,8 @@ export interface AnimalDefinition {
   readonly sounds: Partial<Record<AnimalSound, string | readonly string[]>>;
   /** Rigged jaw, used to generate a mouth movement for barking. */
   readonly jaw?: JawSettings;
+  /** Rigged legs, used to generate a walk the model has no clip for. */
+  readonly gait?: GaitSettings;
   /** Shape of one bark: dogs rarely bark once — "woof woof" is the natural unit. */
   readonly barkPattern?: {
     readonly count: number;
@@ -166,6 +169,27 @@ export const ANIMALS: readonly AnimalDefinition[] = Object.freeze([
       sensitivity: 4,
       release: 0.25,
       durationSeconds: 0.18,
+    },
+    // The walk, generated the same way: the model has no walk cycle, but it has
+    // four fully jointed legs. A trot — diagonal pairs together, so two phase
+    // values — because it is what a dog actually uses to cross a room, and what
+    // a child recognises as a dog moving.
+    //
+    // `foldSign` is per pair and not per side: a dog's elbow folds backwards and
+    // its stifle forwards. The swing axis is not configured at all; it is
+    // measured off the bind pose, because this rig's two sides were mirrored and
+    // the left knee does not share the right knee's local axis.
+    gait: {
+      legs: [
+        { swing: 'L_shoulder_jnt.105_103', fold: 'L_elbow_jnt.106_104', phase: 0, foldSign: -1 },
+        { swing: 'R_hip_jnt.14_12', fold: 'R_knee_jnt.15_13', phase: 0, foldSign: 1 },
+        { swing: 'R_shoulder_jnt.115_113', fold: 'R_elbow_jnt.116_114', phase: 0.5, foldSign: -1 },
+        { swing: 'L_hip_jnt.24_22', fold: 'L_knee_jnt.25_23', phase: 0.5, foldSign: 1 },
+      ],
+      swingDegrees: 17,
+      foldDegrees: 26,
+      crouchDegrees: 22,
+      tuckDegrees: 34,
     },
     barkPattern: { count: 2, gapSeconds: 0.26 },
     introLetter: 'ك',

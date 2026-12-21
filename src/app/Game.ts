@@ -20,6 +20,7 @@ import { CommandLesson } from '@/animals/CommandLesson';
 import { letterChoices } from '@/animals/letterChoices';
 import { INTRO_LINES } from '@/config/introLines';
 import { hearLetter } from '@/quiz/hearLetter';
+import { GaitGesture } from '@/animals/GaitGesture';
 import { JawGesture } from '@/animals/JawGesture';
 import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
 import { AudioManager, type Playback } from '@/audio/AudioManager';
@@ -257,6 +258,8 @@ export class Game implements Disposable {
   private stage: Stage | undefined;
   private animator: AnimalAnimator | undefined;
   private jaw: JawGesture | undefined;
+  /** The generated walk. The model ships no walk cycle; the rig has legs. */
+  private gait: GaitGesture | undefined;
   private intro: IntroShow | undefined;
   private introGiveUp: ReturnType<typeof setTimeout> | undefined;
   /** The letter the genie is asking about, and the row it is offering. */
@@ -619,6 +622,7 @@ export class Game implements Disposable {
     this.stage = undefined;
     this.animator = undefined;
     this.jaw = undefined;
+    this.gait = undefined;
     this.intro = undefined;
     this.studio = undefined;
     this.animal = undefined;
@@ -712,6 +716,11 @@ export class Game implements Disposable {
 
       if (definition.jaw) {
         this.jaw = new JawGesture(model.scene, definition.jaw, this.context.logger);
+      }
+      if (definition.gait) {
+        // Before the first mixer frame on purpose: the swing axes are measured
+        // off the bind pose, which the resting clip is about to overwrite.
+        this.gait = new GaitGesture(model.scene, definition.gait, this.context.logger);
       }
 
       bus.emit('assets:ready', {
@@ -1806,6 +1815,9 @@ export class Game implements Disposable {
     const reading = motion.update(delta);
     dog.position.set(reading.x, reading.lift, reading.z);
     dog.rotation.y = reading.yaw;
+    // The legs. Applied after the mixer, in `renderFrame`, so only handed over
+    // here — the body's part of the motion is the three lines above.
+    this.gait?.drive(reading);
     // The shadow belongs to the stage, not to the animal, so it has to be told.
     if (this.stage instanceof ARStage) this.stage.setAnimalOffset(reading.x, reading.z);
 
@@ -2429,6 +2441,7 @@ export class Game implements Disposable {
     //     bone, so the jaw must be bent after it, never before.
     this.driveJawFromBarks();
     this.jaw?.update(frame.delta);
+    this.gait?.update();
     // 2. draw
     this.renderer.render(this.stage.scene);
     // 3. measure — the raw interval, not the clamped one the simulation uses,

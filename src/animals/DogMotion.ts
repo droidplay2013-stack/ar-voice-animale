@@ -15,12 +15,18 @@
  * them to the model each frame, and the animator keeps playing the resting
  * clip underneath.
  *
- * **The legs do not move, so the body hops.** A static pose sliding across a
- * table reads as a toy being pushed. The same pose rising and falling in short
- * arcs reads as a small animal bounding over — children recognise a hop
- * instantly, and it is honest about what the model can do rather than
- * pretending to a gait it does not have. The arcs are keyed to *distance
- * travelled*, never to time, so a dog standing still never bobs.
+ * **The legs move.** They did not once: the body hopped in short arcs instead,
+ * which reads as a toy being bounced rather than an animal walking — reported
+ * as «المشي غير جيد وبعيد عن الواقعية». The rig has all four legs
+ * jointed (hip, knee, ankle behind; shoulder, elbow, wrist in front), so this
+ * class reports a *gait phase* and `GaitGesture` swings them.
+ *
+ * What is left here is the body's own small rise and fall, at twice the stride
+ * frequency, because a trot has two support transitions per cycle. It is a
+ * centimetre, not three: the legs carry the walk now.
+ *
+ * Everything is keyed to *distance travelled*, never to time, so a dog standing
+ * still never moves its feet.
  */
 
 /** Radians per second the dog turns on the spot. A dog pivots fast. */
@@ -34,17 +40,51 @@ const TURN_RATE = 4.5;
  */
 const MOVE_CONE = 0.7;
 
-/** Metres between one bound and the next. */
-const STRIDE = 0.32;
+/**
+ * Metres of travel in one complete gait cycle.
+ *
+ * One cycle is every leg returning to where it began — for a trot, two steps
+ * of the body. About 46 cm for a dog 55 cm tall, which puts the step length a
+ * little under its own shoulder height, where a trotting dog's is.
+ */
+const GAIT_CYCLE = 0.46;
 
-/** How high the body rises mid-bound, in metres, for a 55 cm dog. */
-const BOUND_HEIGHT = 0.035;
+/**
+ * How far the body rises between footfalls, in metres.
+ *
+ * A trot has two support transitions per cycle, so this runs at twice the
+ * stride frequency. One centimetre: the legs do the walking, and a body that
+ * also heaves is the toy-being-bounced look this replaced.
+ */
+const BODY_BOB = 0.01;
 
 /** How high a deliberate jump goes, in metres. */
 const HOP_HEIGHT = 0.12;
 
-/** How long one jump takes, in seconds. */
-const HOP_SECONDS = 0.45;
+/**
+ * The three parts of one jump, in seconds.
+ *
+ * A jump was a bare sine arc: the dog rose out of a standing pose and landed
+ * back in it, which reads as an object being lifted rather than an animal
+ * pushing off — «وكذلك القفز». Real ones have a before and an after:
+ * the animal gathers itself, flies, and absorbs the landing. The legs can now
+ * be bent, so all three parts exist.
+ */
+const CROUCH_SECONDS = 0.16;
+const FLIGHT_SECONDS = 0.34;
+const LANDING_SECONDS = 0.18;
+const HOP_SECONDS = CROUCH_SECONDS + FLIGHT_SECONDS + LANDING_SECONDS;
+
+/**
+ * How much of a spin's turn counts as a step, in radians per gait cycle.
+ *
+ * A dog turning on the spot walks its feet round. Frozen legs under a turning
+ * body look exactly as wrong as frozen legs under a travelling one.
+ */
+const SPIN_PER_CYCLE = Math.PI;
+
+/** How quickly the legs stop swinging once motion ends, per second. */
+const GAIT_FADE = 4;
 
 /** How fast the body falls back to the floor when motion ends, in m/s. */
 const SETTLE_SPEED = 0.6;
@@ -104,8 +144,21 @@ export interface MotionReading {
   /** Metres from where the animal was put down, along the floor. */
   readonly x: number;
   readonly z: number;
-  /** Metres above the floor: the arc of a bound or a jump. */
+  /** Metres above the floor: the body's bob between footfalls, or a jump. */
   readonly lift: number;
+  /**
+   * Where in the gait cycle the legs are, 0..1. Wraps.
+   *
+   * Reported rather than applied: this class owns no bones. `GaitGesture`
+   * turns it into four swinging legs.
+   */
+  readonly stridePhase: number;
+  /** How much of the leg swing to show, 0..1. Rises and falls with the pace. */
+  readonly gaitIntensity: number;
+  /** Legs compressed under the body, 0..1: gathering for a jump, or landing. */
+  readonly crouch: number;
+  /** Legs drawn up, 0..1: airborne. */
+  readonly tuck: number;
   /** Heading in radians. Zero faces +Z, which is where a prepared model looks. */
   readonly yaw: number;
   /** True while it is doing something, for whoever wants to wait for the end. */
@@ -144,6 +197,11 @@ export class DogMotion {
   private z = 0;
   private yaw = 0;
   private lift = 0;
+  /** Position in the gait cycle, 0..1. Advanced by distance, never by time. */
+  private stridePhase = 0;
+  private gaitIntensity = 0;
+  private crouch = 0;
+  private tuck = 0;
   private kind: MotionKind = 'still';
   private justFinished = false;
 
@@ -167,6 +225,10 @@ export class DogMotion {
       x: this.x,
       z: this.z,
       lift: this.lift,
+      stridePhase: this.stridePhase,
+      gaitIntensity: this.gaitIntensity,
+      crouch: this.crouch,
+      tuck: this.tuck,
       yaw: this.yaw,
       busy: this.busy,
       finished: this.justFinished,
@@ -240,6 +302,10 @@ export class DogMotion {
     this.z = 0;
     this.yaw = 0;
     this.lift = 0;
+    this.stridePhase = 0;
+    this.gaitIntensity = 0;
+    this.crouch = 0;
+    this.tuck = 0;
     this.justFinished = false;
   }
 
@@ -306,9 +372,17 @@ export class DogMotion {
       this.pace = Math.max(0, this.pace - PACE_CHANGE * delta);
     }
 
-    // Keyed to distance, so the bound freezes with the dog rather than
-    // bobbing on the spot while it turns.
-    this.lift = Math.abs(Math.sin((Math.PI * this.travelled) / STRIDE)) * BOUND_HEIGHT;
+    // Keyed to distance, so the feet freeze with the dog rather than running
+    // on the spot while it turns.
+    this.stridePhase = (this.travelled / GAIT_CYCLE) % 1;
+    // The legs swing as hard as the dog is actually moving, so the lean into a
+    // walk and the braking at the end are in the feet as well as the speed.
+    this.gaitIntensity = destination.speed > 0 ? Math.min(1, this.pace / destination.speed) : 0;
+    this.crouch = 0;
+    this.tuck = 0;
+    // Twice the stride frequency: a trot lifts the body at each of the two
+    // support transitions in a cycle, not once.
+    this.lift = Math.abs(Math.sin(Math.PI * 2 * this.stridePhase)) * BODY_BOB * this.gaitIntensity;
   }
 
   private advanceHops(delta: number): void {
@@ -319,19 +393,56 @@ export class DogMotion {
     }
     if (this.hopsLeft <= 0) {
       this.lift = 0;
+      this.crouch = 0;
+      this.tuck = 0;
       this.finish();
       return;
     }
-    this.lift = Math.sin((Math.PI * this.hopElapsed) / HOP_SECONDS) * HOP_HEIGHT;
+
+    // The legs stay where the walk left them; a jump is not a stride.
+    this.gaitIntensity = 0;
+    const t = this.hopElapsed;
+
+    if (t < CROUCH_SECONDS) {
+      // Gathering. The paws stay planted and the body sinks over them, which
+      // is what `crouch` means to `GaitGesture` — bent legs, not a sunk root.
+      this.crouch = t / CROUCH_SECONDS;
+      this.tuck = 0;
+      this.lift = 0;
+      return;
+    }
+
+    const afterCrouch = t - CROUCH_SECONDS;
+    if (afterCrouch < FLIGHT_SECONDS) {
+      const flight = afterCrouch / FLIGHT_SECONDS;
+      this.lift = Math.sin(Math.PI * flight) * HOP_HEIGHT;
+      // The push-off straightens the legs out of the crouch over the first
+      // part of the rise; then they draw up under the body at the apex and
+      // reach for the ground again before it arrives.
+      this.crouch = Math.max(0, 1 - flight * 4);
+      this.tuck = Math.sin(Math.PI * flight) ** 2;
+      return;
+    }
+
+    // Down. The landing is absorbed and then let out, so the dog does not
+    // arrive rigid — the half of a jump that was missing entirely.
+    const landing = (afterCrouch - FLIGHT_SECONDS) / LANDING_SECONDS;
+    this.lift = 0;
+    this.tuck = 0;
+    this.crouch = landing < 0.35 ? landing / 0.35 : Math.max(0, 1 - (landing - 0.35) / 0.65);
   }
 
   private advanceSpin(delta: number): void {
     const step = Math.min(SPIN_RATE * delta, this.spinLeft);
     this.yaw += step;
     this.spinLeft -= step;
-    // Bouncing while it turns, keyed to the turn itself for the same reason the
-    // bound is keyed to distance.
-    this.lift = Math.abs(Math.sin(this.yaw * 3)) * BOUND_HEIGHT;
+    // Stepping while it turns, keyed to the turn itself for the same reason the
+    // walk is keyed to distance.
+    this.stridePhase = (this.stridePhase + step / SPIN_PER_CYCLE) % 1;
+    this.gaitIntensity = 1;
+    this.crouch = 0;
+    this.tuck = 0;
+    this.lift = Math.abs(Math.sin(Math.PI * 2 * this.stridePhase)) * BODY_BOB;
     if (this.spinLeft <= 0) {
       this.lift = 0;
       this.finish();
@@ -340,6 +451,13 @@ export class DogMotion {
 
   /** Back to the floor, quickly, whenever motion has ended mid-arc. */
   private settle(delta: number): void {
+    // The legs stop swinging over a few frames rather than in one. Stopping a
+    // gait dead is the one thing that gives a generated walk away.
+    if (this.gaitIntensity > 0) {
+      this.gaitIntensity = Math.max(0, this.gaitIntensity - GAIT_FADE * delta);
+    }
+    if (this.crouch > 0) this.crouch = Math.max(0, this.crouch - GAIT_FADE * delta);
+    if (this.tuck > 0) this.tuck = Math.max(0, this.tuck - GAIT_FADE * delta);
     if (this.lift <= 0) return;
     this.lift = Math.max(0, this.lift - SETTLE_SPEED * delta);
   }

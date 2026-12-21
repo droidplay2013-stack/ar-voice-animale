@@ -97,26 +97,80 @@ describe('DogMotion', () => {
 
     let lowest = Infinity;
     let highest = -Infinity;
+    const phases: number[] = [];
     run(motion, 6, (reading) => {
       lowest = Math.min(lowest, reading.lift);
       highest = Math.max(highest, reading.lift);
+      phases.push(reading.stridePhase);
     });
 
     expect(lowest).toBeGreaterThanOrEqual(0);
-    // It really did bound rather than slide.
-    expect(highest).toBeGreaterThan(0.02);
-    // And it is standing on the floor at the end, not frozen mid-air.
+    // The body barely moves now: a centimetre between footfalls. Three and a
+    // half was the toy-being-bounced look, reported as «المشي … بعيد عن
+    // الواقعية». What carries the walk is the gait phase.
+    expect(highest).toBeGreaterThan(0.004);
+    expect(highest).toBeLessThan(0.02);
+    // And the legs really did go round, more than once.
+    expect(Math.max(...phases)).toBeGreaterThan(0.9);
+    expect(new Set(phases.map((p) => Math.floor(p * 4))).size).toBe(4);
+    // Standing on the floor at the end, not frozen mid-air.
     expect(motion.reading.lift).toBe(0);
   });
 
-  it('does not bob while standing still', () => {
+  it('does not bob or step while standing still', () => {
     const motion = new DogMotion();
     let moved = false;
     run(motion, 3, (reading) => {
       if (reading.lift !== 0 || reading.x !== 0 || reading.z !== 0) moved = true;
+      if (reading.gaitIntensity !== 0) moved = true;
     });
     expect(moved).toBe(false);
     expect(motion.reading.busy).toBe(false);
+  });
+
+  it('gathers itself before a jump and absorbs the landing', () => {
+    // **«وكذلك القفز».** A bare sine arc rose out of a standing pose and
+    // landed back in it — an object being lifted, not an animal pushing off.
+    const motion = new DogMotion();
+    motion.hop(1);
+
+    let crouchBeforeFlight = 0;
+    let highest = 0;
+    let tuckAloft = 0;
+    let crouchAfterFlight = 0;
+    let seenAirborne = false;
+
+    run(motion, 2, (reading) => {
+      if (reading.lift > 0) {
+        seenAirborne = true;
+        highest = Math.max(highest, reading.lift);
+        tuckAloft = Math.max(tuckAloft, reading.tuck);
+      } else if (seenAirborne) {
+        crouchAfterFlight = Math.max(crouchAfterFlight, reading.crouch);
+      } else {
+        crouchBeforeFlight = Math.max(crouchBeforeFlight, reading.crouch);
+      }
+    });
+
+    // It bent its legs before it left the ground …
+    expect(crouchBeforeFlight).toBeGreaterThan(0.8);
+    // … drew them up while it was off it …
+    expect(tuckAloft).toBeGreaterThan(0.8);
+    // … and took the landing on them instead of arriving rigid.
+    expect(crouchAfterFlight).toBeGreaterThan(0.8);
+    expect(highest).toBeGreaterThan(0.1);
+    // Flat on the floor and unbent when it is over.
+    expect(motion.reading.lift).toBe(0);
+    expect(motion.reading.crouch).toBe(0);
+    expect(motion.reading.tuck).toBe(0);
+  });
+
+  it('walks its feet round a spin instead of turning on frozen legs', () => {
+    const motion = new DogMotion();
+    motion.spin(1);
+    const phases: number[] = [];
+    run(motion, 2, (reading) => phases.push(reading.stridePhase));
+    expect(new Set(phases.map((p) => Math.floor(p * 4))).size).toBeGreaterThan(1);
   });
 
   it('stops where it stands when told to', () => {
