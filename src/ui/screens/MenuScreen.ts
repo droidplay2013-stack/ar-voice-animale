@@ -88,13 +88,17 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
 /**
  * The drifting specks, and which of them are letters.
  *
- * Nine letters among twenty-two motes. All of them as letters would be an
+ * Fifteen letters among twenty-two motes. All of them as letters would be an
  * alphabet chart floating behind the page; none would be dust that means
- * nothing. The ratio is what matters and it is unchanged at a little under
- * half — kept as the count went nine → fourteen → twenty-two, each time
- * because the page still read as too still: «كثر الانميشن في الخلفية
- * اجعل الحركة اكثر ووضوحا». Twenty-two at these paces keeps seven or eight
- * in the air at once.
+ * nothing.
+ *
+ * The ratio held at a little under half through nine → fourteen → twenty-two,
+ * and then went past it on purpose: «كثر في الخلفية حركة الحروف». What
+ * changed is not just the count — the letters now turn as they rise (see
+ * `.motes__one--letter`), so the page behind the buttons reads as writing
+ * drifting through it rather than specks with a few characters among them.
+ * Plain dust is still a third of them, which is what keeps it from being a
+ * chart.
  *
  * `undefined` is a plain speck. They are listed rather than chosen at random so
  * that the letters land in columns that are spread across the page — the random
@@ -103,25 +107,25 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
 const MOTES: readonly (string | undefined)[] = [
   'أ',
   undefined,
-  undefined,
+  'د',
   'ب',
   undefined,
   'س',
-  undefined,
+  'ط',
   undefined,
   'م',
   undefined,
   'ر',
-  undefined,
+  'ل',
   undefined,
   'ن',
   undefined,
   'ج',
-  undefined,
+  'ق',
   undefined,
   'ع',
   undefined,
-  undefined,
+  'ح',
   'هـ',
 ];
 
@@ -173,13 +177,15 @@ export class MenuScreen implements Screen {
     // The badge is a wrapper around the drawing rather than the drawing itself,
     // so the glow stays the stylesheet's business.
     const mark = el('span', { className: 'menu__mark' });
-    // Sound leaving him, behind the drawing. The page is about speaking to
-    // him; this is the piece of motion that says so instead of decorating.
+    // Letters lifting away from him. Three widening rings were here and read as
+    // a wifi symbol, which is a fair reading of three concentric arcs; what
+    // replaced them is the thing he actually does. See `.menu__rings` for why
+    // these are not a repeat of the sparkles already inside the drawing.
     mark.appendChild(
       el('span', { className: 'menu__rings', attrs: { 'aria-hidden': 'true' } }, [
-        el('span'),
-        el('span'),
-        el('span'),
+        el('span', { text: 'أ' }),
+        el('span', { text: 'ب' }),
+        el('span', { text: 'ج' }),
       ]),
     );
     mark.appendChild(createGuideFace());

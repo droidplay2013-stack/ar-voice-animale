@@ -66,6 +66,17 @@ function where(root: Object3D, paw: Object3D): Vector3 {
   return paw.getWorldPosition(new Vector3());
 }
 
+/**
+ * One resting frame, which is where the standing reference comes from.
+ *
+ * The gesture will not walk until it has seen one: the bind pose of the real
+ * model is a T-pose, and a walk built on that is a dog doing the splits.
+ */
+function standStill(gait: GaitGesture): void {
+  gait.drive({ stridePhase: 0, gaitIntensity: 0, crouch: 0, tuck: 0 });
+  gait.update();
+}
+
 describe('GaitGesture', () => {
   it('finds every leg of a rig it is configured for', () => {
     const { root } = skeleton();
@@ -80,6 +91,7 @@ describe('GaitGesture', () => {
     const { root, paw } = skeleton();
     const gait = new GaitGesture(root, { legs: LEGS }, silent());
 
+    standStill(gait);
     const before = {
       L: where(root, paw('L', 'front')).clone(),
       R: where(root, paw('R', 'front')).clone(),
@@ -113,6 +125,7 @@ describe('GaitGesture', () => {
     const { root, paw } = skeleton();
     const gait = new GaitGesture(root, { legs: LEGS }, silent());
 
+    standStill(gait);
     const leftFront = where(root, paw('L', 'front')).clone();
     const rightRear = where(root, paw('R', 'rear')).clone();
 
@@ -141,6 +154,7 @@ describe('GaitGesture', () => {
   it('folds every leg when the dog gathers itself, and unfolds it after', () => {
     const { root, paw } = skeleton();
     const gait = new GaitGesture(root, { legs: LEGS }, silent());
+    standStill(gait);
     const standing = where(root, paw('R', 'rear')).y;
 
     gait.drive({ stridePhase: 0, gaitIntensity: 0, crouch: 1, tuck: 0 });
@@ -161,6 +175,7 @@ describe('GaitGesture', () => {
     // gives a dog whose knees bend the way a person's do.
     const { root } = skeleton();
     const gait = new GaitGesture(root, { legs: LEGS }, silent());
+    standStill(gait);
     gait.drive({ stridePhase: 0, gaitIntensity: 0, crouch: 1, tuck: 0 });
     gait.update();
 
@@ -177,6 +192,82 @@ describe('GaitGesture', () => {
       return turned.z;
     };
     expect(Math.sign(spin(added('R_elbow_jnt')))).toBe(-Math.sign(spin(added('R_knee_jnt'))));
+  });
+
+  it('will not walk from a pose it has never seen standing', () => {
+    // The real model's bind pose is a T-pose — the front paws stick straight
+    // out sideways, level with the shoulders. Walking from that reference is a
+    // dog doing the splits, so it does not walk until a resting frame has given
+    // it a real standing pose to build on.
+    const { root, paw } = skeleton();
+    const gait = new GaitGesture(root, { legs: LEGS }, silent());
+
+    const before = where(root, paw('L', 'front')).clone();
+    gait.drive({ stridePhase: 0.3, gaitIntensity: 1, crouch: 0, tuck: 0 });
+    gait.update();
+
+    expect(where(root, paw('L', 'front')).distanceTo(before)).toBe(0);
+  });
+
+  it('builds the walk on where the clip stands the dog, not on the T-pose', () => {
+    // **«تخرب حركة الكلب».** The clip is the only thing in the whole
+    // model that holds the dog on its legs; the file it was exported from does
+    // not. So the reference is whatever the clip last held the legs in.
+    const { root, paw } = skeleton();
+    const gait = new GaitGesture(root, { legs: LEGS }, silent());
+    const splayed = where(root, paw('L', 'front')).clone();
+
+    // The mixer stands the dog up: a pose nothing like the one it was modelled
+    // in, which is the situation on the real rig every frame.
+    const shoulder = root.getObjectByName('L_shoulder_jnt') as Object3D;
+    shoulder.quaternion.setFromEuler(new Euler(0.9, -0.5, 0.25));
+    const standing = where(root, paw('L', 'front')).clone();
+    expect(standing.distanceTo(splayed)).toBeGreaterThan(0.05);
+    standStill(gait);
+
+    // Now walk. The paw must move off the *standing* pose, not snap back to
+    // the one the model was built in.
+    gait.drive({ stridePhase: 0.25, gaitIntensity: 1, crouch: 0, tuck: 0 });
+    gait.update();
+    const walking = where(root, paw('L', 'front'));
+
+    expect(walking.distanceTo(standing)).toBeLessThan(walking.distanceTo(splayed));
+    // At a quarter phase the swing is at zero, so a walk from the standing pose
+    // leaves the paw almost exactly where the clip had it.
+    expect(walking.distanceTo(standing)).toBeLessThan(0.02);
+  });
+
+  it('hands the legs back to the clip as the dog slows to a stop', () => {
+    // Half intensity is half the clip and half the walk, not one or the other:
+    // a gait that switches on and off is the thing that gives a generated walk
+    // away, which is why `DogMotion` fades it.
+    const { root, paw } = skeleton();
+    const gait = new GaitGesture(root, { legs: LEGS }, silent());
+    standStill(gait);
+    const resting = where(root, paw('L', 'front')).clone();
+
+    // The test of a blend is that the clip's pose still shows through: run the
+    // same half-pace frame twice from two different clip poses and the paw must
+    // land in two different places. Overwriting the clip outright would put it
+    // in the same place both times, whatever the mixer had written — and that
+    // is the walk laid over a clip that is also moving the legs.
+    const shoulder = root.getObjectByName('L_shoulder_jnt') as Object3D;
+    const halfPace = (clipPose: Euler): Vector3 => {
+      shoulder.quaternion.setFromEuler(clipPose);
+      gait.drive({ stridePhase: 0, gaitIntensity: 0.5, crouch: 0, tuck: 0 });
+      gait.update();
+      return where(root, paw('L', 'front')).clone();
+    };
+
+    const fromOne = halfPace(new Euler(1.1, -0.6, 0.4));
+    const fromAnother = halfPace(new Euler(-0.7, 0.5, -0.2));
+
+    expect(fromOne.distanceTo(fromAnother), 'the clip has no say at half pace').toBeGreaterThan(
+      0.01,
+    );
+    // And both are a walk, not just the clip: neither is where the dog rested.
+    expect(fromOne.distanceTo(resting)).toBeGreaterThan(0);
+    expect(fromAnother.distanceTo(resting)).toBeGreaterThan(0);
   });
 
   it('says so, with the bones it can see, when the rig does not match', () => {

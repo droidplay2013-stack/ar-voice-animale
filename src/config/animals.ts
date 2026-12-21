@@ -186,7 +186,7 @@ export const ANIMALS: readonly AnimalDefinition[] = Object.freeze([
         { swing: 'R_shoulder_jnt.115_113', fold: 'R_elbow_jnt.116_114', phase: 0.5, foldSign: -1 },
         { swing: 'L_hip_jnt.24_22', fold: 'L_knee_jnt.25_23', phase: 0.5, foldSign: 1 },
       ],
-      swingDegrees: 17,
+      swingDegrees: 23,
       foldDegrees: 26,
       crouchDegrees: 22,
       tuckDegrees: 34,

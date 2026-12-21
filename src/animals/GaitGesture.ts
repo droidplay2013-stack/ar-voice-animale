@@ -41,7 +41,20 @@ export interface GaitSettings {
   readonly tuckDegrees?: number;
 }
 
-const DEFAULT_SWING = 17;
+/**
+ * Degrees the leg swings either side of upright, at full pace.
+ *
+ * **Not a taste setting.** A paw must stay where it was put down while the body
+ * passes over it, or it skates along the ground — which is most of what reads
+ * as a laboured walk. In a trot each leg stands for half the cycle, during
+ * which the body advances half a stride, so the foot has to travel that far
+ * backwards relative to the hip: `2 · L · sin(A) = cycle / 2`.
+ *
+ * With a 46 cm cycle and a leg about 29 cm long on a dog 55 cm at the shoulder,
+ * that is `asin(0.46 / (4 · 0.29))` — 23°. Seventeen was a guess, and it left
+ * the paws sliding a third of every step.
+ */
+const DEFAULT_SWING = 23;
 const DEFAULT_FOLD = 26;
 const DEFAULT_CROUCH = 22;
 const DEFAULT_TUCK = 34;
@@ -61,17 +74,27 @@ const DEFAULT_TUCK = 34;
  * turns about its local X and the left knee about a vector two-thirds of the
  * way towards Y, because the two sides were mirrored rather than built twice.
  * Naming an axis per bone would silently bend one knee sideways. Instead the
- * dog's own left-right axis is carried down into each bone's parent frame once,
- * at construction, off the bind pose, and the rotation goes about that vector.
+ * dog's own left-right axis is carried down into each bone's parent frame and
+ * the rotation goes about that vector — re-measured every resting frame, for
+ * the reason in `captureStanding`.
  *
  * The fold axes are measured off the same bind pose, so while a leg is mid-swing
  * its knee folds about an axis a few degrees out of true. At a swing of 17° that
  * is not visible, and the alternative — re-deriving four world transforms every
  * frame, after the mixer and before the render — costs more than it buys.
  *
+ * **It replaces the clip's legs rather than adding to them.** The jaw adds,
+ * because nothing else in the resting clip opens the jaw. The legs are not
+ * like that: the resting clip shifts the dog's weight and moves all four of
+ * them, so a swing laid on top of that gave each leg two motions at once — the
+ * laboured, broken-looking walk reported as «الحركة ثقيلة وتخرب حركة
+ * الكلب». So the generated pose is built on the **bind** pose, captured once
+ * at construction, and blended over whatever the mixer wrote by how much the
+ * dog is actually moving. A walking dog's legs are the walk's; a resting dog's
+ * legs are entirely the artist's, untouched.
+ *
  * **Must be updated after the animation mixer**, which rewrites every bone from
- * the resting clip each frame. Like the jaw, this layers on top, and so cannot
- * accumulate.
+ * the clip each frame, so the blend has something to blend from.
  */
 export class GaitGesture {
   private readonly legs: readonly {
@@ -79,6 +102,9 @@ export class GaitGesture {
     readonly fold: Object3D;
     readonly swingAxis: Vector3;
     readonly foldAxis: Vector3;
+    /** The standing pose. What the generated walk is built on top of. */
+    readonly swingRest: Quaternion;
+    readonly foldRest: Quaternion;
     readonly phase: number;
     readonly foldSign: number;
   }[];
@@ -94,23 +120,30 @@ export class GaitGesture {
 
   /** Scratch, so a frame allocates nothing. */
   private readonly turn = new Quaternion();
+  private readonly pose = new Quaternion();
+  private readonly scratch = new Quaternion();
+  private readonly side = new Vector3();
 
-  constructor(root: Object3D, settings: GaitSettings, logger: Logger) {
+  /** False until a standing frame has been seen and measured. */
+  private ready = false;
+
+  constructor(
+    private readonly root: Object3D,
+    settings: GaitSettings,
+    logger: Logger,
+  ) {
     this.swingAngle = MathUtils.degToRad(settings.swingDegrees ?? DEFAULT_SWING);
     this.foldAngle = MathUtils.degToRad(settings.foldDegrees ?? DEFAULT_FOLD);
     this.crouchAngle = MathUtils.degToRad(settings.crouchDegrees ?? DEFAULT_CROUCH);
     this.tuckAngle = MathUtils.degToRad(settings.tuckDegrees ?? DEFAULT_TUCK);
-
-    // The bind pose, before any clip has written a frame: the axes below are
-    // only correct against the rest skeleton.
-    root.updateMatrixWorld(true);
-    const side = new Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new Quaternion()));
 
     const found: {
       swing: Object3D;
       fold: Object3D;
       swingAxis: Vector3;
       foldAxis: Vector3;
+      swingRest: Quaternion;
+      foldRest: Quaternion;
       phase: number;
       foldSign: number;
     }[] = [];
@@ -127,8 +160,12 @@ export class GaitGesture {
       found.push({
         swing,
         fold,
-        swingAxis: axisWithin(swing, side),
-        foldAxis: axisWithin(fold, side),
+        // Filled in from the clip, every frame the dog is resting. See
+        // `captureStanding`.
+        swingAxis: new Vector3(1, 0, 0),
+        foldAxis: new Vector3(1, 0, 0),
+        swingRest: new Quaternion(),
+        foldRest: new Quaternion(),
         phase: leg.phase,
         foldSign: leg.foldSign,
       });
@@ -166,9 +203,21 @@ export class GaitGesture {
 
   update(): void {
     if (this.legs.length === 0) return;
-    // Nothing to add: leave the clip exactly as the mixer wrote it, so a
-    // resting dog is the dog the artist animated.
-    if (this.intensity <= 0 && this.crouch <= 0 && this.tuck <= 0) return;
+
+    // How far the generated walk wins over the clip. At a full-pace walk it
+    // wins outright; at rest it has no say at all; in between they are blended.
+    const blend = Math.max(this.intensity, this.crouch, this.tuck);
+    if (blend <= 0) {
+      // Resting. Leave the clip exactly as the mixer wrote it — a resting dog
+      // is the dog the artist animated — and take this frame's pose as the
+      // standing reference the next walk will be built on.
+      this.captureStanding();
+      this.ready = true;
+      return;
+    }
+    // Never walk from a reference that was never taken: the bind pose is a
+    // T-pose and would put the dog in the splits.
+    if (!this.ready) return;
 
     // Gathering and flying bend every joint the same way, so they are the same
     // fold for all four legs. Only the swing is per-leg.
@@ -187,10 +236,37 @@ export class GaitGesture {
       // a parent-frame axis as though it were a bone-frame one swings the paw
       // out sideways instead of forward — a dog doing the splits.
       this.turn.setFromAxisAngle(leg.swingAxis, swing);
-      leg.swing.quaternion.premultiply(this.turn);
+      this.pose.copy(leg.swingRest).premultiply(this.turn);
+      leg.swing.quaternion.slerp(this.pose, blend);
 
       this.turn.setFromAxisAngle(leg.foldAxis, (lift + gathered) * leg.foldSign);
-      leg.fold.quaternion.premultiply(this.turn);
+      this.pose.copy(leg.foldRest).premultiply(this.turn);
+      leg.fold.quaternion.slerp(this.pose, blend);
+    }
+  }
+
+  /**
+   * Takes this frame's leg pose as the standing reference, and re-measures the
+   * axes against it.
+   *
+   * **Why not the bind pose.** This model's bind pose is a T-pose: the front
+   * paws stick straight out sideways, level with the shoulders, 43 cm clear of
+   * them. A walk built on that reference is a dog doing the splits, and a swing
+   * axis measured in that pose turns the front legs in the wrong plane
+   * entirely — which is what «تخرب حركة الكلب» was.
+   *
+   * The clip has what the bind pose does not: a dog standing on its legs. So
+   * the reference is simply whatever the mixer last held the legs in while the
+   * dog was not moving, re-taken every resting frame. It costs eight parent
+   * chains a frame, and only while the dog is still.
+   */
+  private captureStanding(): void {
+    this.side.set(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(this.scratch));
+    for (const leg of this.legs) {
+      leg.swingRest.copy(leg.swing.quaternion);
+      leg.foldRest.copy(leg.fold.quaternion);
+      axisWithin(leg.swing, this.side, leg.swingAxis);
+      axisWithin(leg.fold, this.side, leg.foldAxis);
     }
   }
 }
@@ -201,12 +277,15 @@ export class GaitGesture {
  * That frame is the bone's *parent*, which is why this asks the parent and not
  * the bone: a rotation written to `bone.quaternion` is applied inside it.
  */
-function axisWithin(bone: Object3D, world: Vector3): Vector3 {
+function axisWithin(bone: Object3D, world: Vector3, into: Vector3): Vector3 {
   const parent = bone.parent;
-  if (!parent) return world.clone().normalize();
-  const inverse = parent.getWorldQuaternion(new Quaternion()).invert();
-  return world.clone().applyQuaternion(inverse).normalize();
+  if (!parent) return into.copy(world).normalize();
+  const inverse = parent.getWorldQuaternion(AXIS_SCRATCH).invert();
+  return into.copy(world).applyQuaternion(inverse).normalize();
 }
+
+/** Module-level, so the per-frame capture allocates nothing. */
+const AXIS_SCRATCH = new Quaternion();
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));

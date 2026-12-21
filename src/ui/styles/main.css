@@ -176,54 +176,75 @@ body {
   margin-bottom: 2px;
 }
 
-/* **Rings of sound, leaving him.** The page is about talking to him, and this
-   is the one piece of motion that says so rather than decorating around it:
-   three rings widening and fading out, on the beat a voice would.
+/* **Letters, rising out of him.** Three concentric rings widening out of his
+   head were here first, and they read as a wifi symbol — «الانميشن على
+   الرمز مثل بث الوايفاي غير ملائم», and fairly: a ring is the one shape
+   a phone has spent fifteen years teaching people means signal strength.
 
-   Behind the drawing and larger than it, so they read as sound in the air and
-   not as a frame around a logo. Scale and opacity only. */
+   What is in its place is the thing he actually does. Letters lift away from
+   him, drift, turn a little and dissolve — the same letters the dust in the
+   background gathers into, coming from the one who teaches them. It cannot be
+   mistaken for a signal icon, because it is writing.
+
+   Not a repeat of his sparkles: those twinkle where they are, inside the
+   drawing. These leave. */
 .menu__rings {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 96px;
-  height: 96px;
-  margin: -48px 0 0 -48px;
+  width: 0;
+  height: 0;
   pointer-events: none;
 }
 
 .menu__rings span {
   position: absolute;
+  /* Each starts at his own centre and is nudged out by the keyframes, so one
+     box serves all three and the drift is the only thing that differs. */
   inset: 0;
-  border: 1.5px solid rgb(255 183 3 / 0.5);
-  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 10px rgb(255 183 3 / 0.55);
   opacity: 0;
-  animation: menu-ring 3.6s cubic-bezier(0.2, 0.55, 0.3, 1) infinite;
+  white-space: nowrap;
+  animation: menu-letter-lift 5.4s ease-out infinite;
 }
 
-/* A third of a cycle apart, so one is always on its way out. */
+/* A third of a cycle apart, so one is always on its way up, and each leaning a
+   different way: three letters on the same path is a ticker. */
 .menu__rings span:nth-child(2) {
-  animation-delay: 1.2s;
+  animation-delay: 1.8s;
+  --lift-x: -26px;
+  --lift-turn: -14deg;
 }
 
 .menu__rings span:nth-child(3) {
-  animation-delay: 2.4s;
+  animation-delay: 3.6s;
+  --lift-x: 13px;
+  --lift-turn: 9deg;
 }
 
-@keyframes menu-ring {
+@keyframes menu-letter-lift {
   0% {
     opacity: 0;
-    transform: scale(0.55);
+    transform: translate3d(0, 6px, 0) scale(0.55) rotate(0deg);
   }
 
   18% {
-    opacity: 0.6;
+    opacity: 0.85;
+  }
+
+  55% {
+    opacity: 0.7;
   }
 
   100% {
     opacity: 0;
-    /* Out past the drawing, which is why the ring box is smaller than he is. */
-    transform: scale(2.4);
+    transform: translate3d(var(--lift-x, 20px), -62px, 0) scale(1.15)
+      rotate(var(--lift-turn, 12deg));
   }
 }
 
@@ -978,17 +999,23 @@ body {
   pointer-events: none;
 }
 
-/* **The slow wash behind everything.** Reported as «الخلفية غير انيقة …
-   كثر الانميشن في الخلفية». Fourteen specks on a flat dark field is a page
-   with one moving thing on it; what a finished product has underneath is a
-   field that is itself never quite still.
+/* **The slow wash behind everything.** Fourteen specks on a flat dark field is
+   a page with one moving thing on it; what a finished product has underneath is
+   a field that is itself never quite still.
 
-   Three very large, very soft blobs of colour on long co-prime cycles. Each is
-   a single radial gradient moved by `transform` and `opacity` alone — the two
-   properties a browser animates on the compositor — so three of them cost
-   about as much as nothing. Blur is deliberately absent: a gradient with no
-   hard edge is already blurred, and `filter: blur()` on an element this size
-   is the one thing here that would cost a frame. */
+   Three very large, very soft blobs on long co-prime cycles. Each is a single
+   radial gradient moved by `transform` and `opacity` alone — the two properties
+   a browser animates on the compositor — so three of them cost about as much as
+   nothing. Blur is deliberately absent: a gradient with no hard edge is already
+   blurred, and `filter: blur()` on something this size is the one thing here
+   that would cost a frame.
+
+   **All three are the same warm light, and far fainter than they were.** The
+   first attempt put amber against cool blue at a fifth opacity, which gave the
+   page a second lighting system fighting the one `body` already carries — a
+   vertical field, a warm glow where فوفو is, and a floor tint, all tuned
+   together. Reported as «الاضاءة في الخلفية سيئة». A wash belongs *under*
+   that light, modulating it: the page should breathe, not change colour. */
 .aurora {
   position: absolute;
   inset: 0;
@@ -1005,41 +1032,41 @@ body {
   animation: aurora-wander ease-in-out infinite alternate;
 }
 
-/* Amber, from the top left: the accent the whole page is built on. */
+/* From the top left, where the page's own light already comes from. */
 .aurora__one--1 {
   top: -28vh;
   left: -22vw;
   width: 78vw;
   height: 78vw;
-  background: radial-gradient(circle, rgb(255 183 3 / 0.22), rgb(255 183 3 / 0) 68%);
+  background: radial-gradient(circle, rgb(255 183 3 / 0.07), rgb(255 183 3 / 0) 68%);
   animation-duration: 23s;
   --wander-x: 16vw;
   --wander-y: 9vh;
 }
 
-/* Cooler, from the lower right, so the field has two temperatures rather than
-   one tint turned up. */
+/* From the lower right. Warm too: the cool blue that was here read as a second
+   light source in a different colour, which is what made the page look lit by
+   two rooms at once. */
 .aurora__one--2 {
   right: -26vw;
   bottom: -24vh;
   width: 86vw;
   height: 86vw;
-  background: radial-gradient(circle, rgb(109 168 255 / 0.17), rgb(109 168 255 / 0) 70%);
+  background: radial-gradient(circle, rgb(255 160 60 / 0.05), rgb(255 160 60 / 0) 70%);
   animation-duration: 31s;
   animation-delay: -7s;
   --wander-x: -13vw;
   --wander-y: -11vh;
 }
 
-/* A third, warmer and dimmer, crossing the middle: with two the page reads as
-   a corner lit and a corner shaded, which is a gradient. Three never settles
-   into a shape. */
+/* A third, crossing the middle: with two the page reads as a corner lit and a
+   corner shaded, which is a gradient. Three never settles into a shape. */
 .aurora__one--3 {
   top: 24vh;
   left: 34vw;
   width: 62vw;
   height: 62vw;
-  background: radial-gradient(circle, rgb(255 126 71 / 0.13), rgb(255 126 71 / 0) 72%);
+  background: radial-gradient(circle, rgb(255 126 71 / 0.05), rgb(255 126 71 / 0) 72%);
   animation-duration: 41s;
   animation-delay: -19s;
   --wander-x: -19vw;
@@ -1073,9 +1100,47 @@ body {
   text-shadow: 0 0 12px rgba(255, 183, 3, 0.6);
   color: var(--accent);
   font-family: var(--font);
-  font-size: 1.35rem;
+  font-size: 1.5rem;
   font-weight: 700;
   line-height: 1;
+  /* **Letters turn; dust does not.** A letter rising dead straight and dead
+     level is a character pasted on the background. Giving the letters their own
+     keyframes — the same rise, with a lean that builds and then unwinds — is
+     what makes them read as writing drifting through the page: «كثر في
+     الخلفية حركة الحروف».
+
+     The turn is small on purpose. A letter past about fifteen degrees stops
+     being read and starts being a shape, and an Arabic letter upside down is
+     not a letter at all. */
+  animation-name: letter-drift;
+}
+
+@keyframes letter-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6) rotate(-6deg);
+  }
+
+  12% {
+    opacity: 0.78;
+  }
+
+  33% {
+    transform: translate3d(calc(var(--drift, 18px) * 1.6), -35vh, 0) scale(0.9) rotate(9deg);
+  }
+
+  66% {
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), -70vh, 0) scale(1) rotate(-4deg);
+  }
+
+  80% {
+    opacity: 0.6;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 18px), -105vh, 0) scale(1.08) rotate(7deg);
+  }
 }
 
 /* **Visible, which it was not.** Reported as «الحركة في الصفحة بالكاد

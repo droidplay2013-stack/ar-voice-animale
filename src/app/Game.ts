@@ -14,6 +14,7 @@ import { Reticle } from '@/world/Reticle';
 import { AssetManager } from '@/assets/AssetManager';
 import { prepareModel } from '@/assets/ModelPreparer';
 import { AnimalAnimator } from '@/animals/AnimalAnimator';
+import type { Destination } from '@/animals/DogMotion';
 import { DogMotion } from '@/animals/DogMotion';
 import { AliveClock } from '@/animals/AliveClock';
 import { CommandLesson } from '@/animals/CommandLesson';
@@ -260,6 +261,16 @@ export class Game implements Disposable {
   private jaw: JawGesture | undefined;
   /** The generated walk. The model ships no walk cycle; the rig has legs. */
   private gait: GaitGesture | undefined;
+  /**
+   * Where the dog is going once it is back on its feet.
+   *
+   * A dog told «تعال» while it is lying down used to set off lying down, which
+   * is a sitting pose sliding across a table — «اذا كان نائما او جالسا فليقف
+   * قبل ان يمشي». The journey waits here while the animator plays the pose's
+   * own exit, and the walk's standing reference is taken during that exit, so
+   * waiting is what makes the walk right as well as the posture.
+   */
+  private standingUpFor: Destination | undefined;
   private intro: IntroShow | undefined;
   private introGiveUp: ReturnType<typeof setTimeout> | undefined;
   /** The letter the genie is asking about, and the row it is offering. */
@@ -623,6 +634,7 @@ export class Game implements Disposable {
     this.animator = undefined;
     this.jaw = undefined;
     this.gait = undefined;
+    this.standingUpFor = undefined;
     this.intro = undefined;
     this.studio = undefined;
     this.animal = undefined;
@@ -718,8 +730,6 @@ export class Game implements Disposable {
         this.jaw = new JawGesture(model.scene, definition.jaw, this.context.logger);
       }
       if (definition.gait) {
-        // Before the first mixer frame on purpose: the swing axes are measured
-        // off the bind pose, which the resting clip is about to overwrite.
         this.gait = new GaitGesture(model.scene, definition.gait, this.context.logger);
       }
 
@@ -1699,6 +1709,8 @@ export class Game implements Disposable {
       // across the table with a sitting animation playing on top of it.
       this.motion?.halt();
       this.fetchLeg = undefined;
+      // A dog told to sit while it is still getting up to walk sits down.
+      this.standingUpFor = undefined;
       this.playClip(clip);
       return true;
     }
@@ -1726,6 +1738,25 @@ export class Game implements Disposable {
     }
   }
 
+  /**
+   * Sets off, or stands up and then sets off.
+   *
+   * The animator already knows how to leave a held pose — it plays the clip's
+   * own exit, or rewinds it when there is none. What it cannot do is tell the
+   * motion to wait, so that happens here.
+   */
+  private setOff(destination: Destination): void {
+    const animator = this.animator;
+    const down = animator?.playing;
+    if (animator && down && !isLoopingClip(down)) {
+      this.standingUpFor = destination;
+      animator.play(AnimalClip.Idle);
+      return;
+    }
+    this.standingUpFor = undefined;
+    this.motion?.travelTo(destination);
+  }
+
   /** Metres per second for one of the animal's two gaits. */
   private speedOf(gait: 'walk' | 'run'): number {
     const definition = this.definition;
@@ -1739,7 +1770,7 @@ export class Game implements Disposable {
     if (!spot || !this.motion) return false;
     this.fetchLeg = undefined;
     this.barkOnArrival = true;
-    this.motion.travelTo({
+    this.setOff({
       x: spot.x,
       z: spot.z,
       speed: this.speedOf(gait),
@@ -1762,7 +1793,7 @@ export class Game implements Disposable {
     if (away < 1e-3) return false;
     this.fetchLeg = 'out';
     this.barkOnArrival = true;
-    this.motion.travelTo({
+    this.setOff({
       // Directly away from the child, as far as it is allowed to go.
       x: (-spot.x / away) * FETCH_DISTANCE,
       z: (-spot.z / away) * FETCH_DISTANCE,
@@ -1792,6 +1823,15 @@ export class Game implements Disposable {
     const motion = this.motion;
     const dog = this.animalScaler;
     if (!motion || !dog) return;
+
+    // On its feet at last: the pose's exit has finished playing, so the journey
+    // it was holding up can start.
+    const waiting = this.standingUpFor;
+    if (waiting && this.animator?.transitioning === false) {
+      this.standingUpFor = undefined;
+      motion.travelTo(waiting);
+    }
+
     if (!motion.busy && !this.following) return;
 
     // A child being followed is a moving target, and the goalposts move with

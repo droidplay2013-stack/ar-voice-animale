@@ -267,15 +267,47 @@ describe('the stylesheet', () => {
       expect(body).toMatch(/opacity/);
     });
 
-    it('sends rings of sound out of \u0641\u0648\u0641\u0648, past the drawing', () => {
-      // The page is about speaking to him; this is the motion that says so.
-      const ring = css.slice(css.indexOf('@keyframes menu-ring'));
-      const body = ring.slice(0, ring.indexOf('\n}'));
-      const scales = [...body.matchAll(/scale\(([\d.]+)\)/g)].map(([, value]) => Number(value));
-      expect(Math.min(...scales)).toBeLessThan(1);
-      // Out past him, or they are a frame around a logo rather than sound.
-      expect(Math.max(...scales)).toBeGreaterThan(2);
+    it('lifts letters out of \u0641\u0648\u0641\u0648 rather than broadcasting a signal', () => {
+      // **«الانميشن على الرمز مثل بث الوايفاي غير ملائم».** Three concentric
+      // rings widening out of his head were here, and a ring is the one shape a
+      // phone has spent fifteen years teaching people means signal strength.
+      expect(css, 'the rings are back').not.toContain('@keyframes menu-ring ');
+      expect(rule_of(css, '.menu__rings span'), 'no border, or they are rings again').not.toMatch(
+        /border:/,
+      );
+
+      const lift = css.slice(css.indexOf('@keyframes menu-letter-lift'));
+      const body = lift.slice(0, lift.indexOf('\n}'));
+      // They leave him: upwards, far enough to clear the drawing.
+      // The y component: the one before the final `, 0)`. Matching on the first
+      // comma instead reads the fallback out of `var(--lift-x, 20px)`.
+      const ups = [...body.matchAll(/,\s*(-?[\d.]+)px,\s*0\)/g)].map(([, y]) => Number(y));
+      expect(Math.min(...ups), 'the letters do not get clear of him').toBeLessThan(-40);
+      // And they are letters, not shapes: the span carries text, in the app's
+      // own face.
+      expect(rule_of(css, '.menu__rings span')).toMatch(/font-family:\s*var\(--font\)/);
       expect(rule_of(css, '.menu__mark')).toMatch(/position:\s*relative/);
+    });
+
+    it('turns the drifting letters, and only the letters', () => {
+      // A letter rising dead straight and dead level is a character pasted on
+      // the background: «كثر في الخلفية حركة الحروف».
+      expect(rule_of(css, '.motes__one--letter')).toMatch(/animation-name:\s*letter-drift/);
+
+      const letter = css.slice(css.indexOf('@keyframes letter-drift'));
+      const body = letter.slice(0, letter.indexOf('\n}'));
+      const turns = [...body.matchAll(/rotate\((-?[\d.]+)deg\)/g)].map(([, deg]) => Number(deg));
+      expect(turns.length, 'the letters rise dead level').toBeGreaterThanOrEqual(3);
+      // It leans both ways rather than spinning one way.
+      expect(Math.min(...turns)).toBeLessThan(0);
+      expect(Math.max(...turns)).toBeGreaterThan(0);
+      // Small: past about fifteen degrees a letter stops being read, and an
+      // Arabic letter upside down is not a letter at all.
+      expect(Math.max(...turns.map(Math.abs))).toBeLessThanOrEqual(15);
+
+      // The plain specks keep the untilted rise; dust does not turn.
+      const drift = css.slice(css.indexOf('@keyframes mote-drift'));
+      expect(drift.slice(0, drift.indexOf('\n}'))).not.toMatch(/rotate\(/);
     });
 
     it('turns all of it off when the system asks', () => {
@@ -287,6 +319,8 @@ describe('the stylesheet', () => {
       expect(opens, 'the dust is listed outside a reduced-motion block').toBeGreaterThan(0);
       const block = css.slice(opens, at + 3000);
       for (const selector of ['.motes__one', '.aurora__one', '.menu__rings span']) {
+        // (the letters' own keyframes ride on `.motes__one`, so stopping that
+        // stops them too)
         expect(block, `${selector} still moves`).toContain(selector);
       }
       // The two that carry no meaning standing still go away entirely: a ring
