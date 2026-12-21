@@ -222,10 +222,76 @@ describe('the stylesheet', () => {
       // Every column crosses in under half a minute, and there are enough of
       // them that the page is never empty.
       const columns = [...css.matchAll(/\.motes__one--(\d+) \{[\s\S]*?animation-duration:\s*(\d+)s/g)];
-      expect(columns.length).toBeGreaterThanOrEqual(12);
+      expect(columns.length).toBeGreaterThanOrEqual(20);
       for (const [, which, seconds] of columns) {
         expect(Number(seconds), `column ${which} drifts too slowly to notice`).toBeLessThan(25);
       }
+      // Two speeds in the field, not one: a single pace is a conveyor belt
+      // however many specks are on it.
+      const paces = columns.map(([, , seconds]) => Number(seconds));
+      // Some that cross while you are reading a line, and the slow ones behind
+      // them. The spread alone is not enough: four fast columns slowed to the
+      // middle of the range leaves the spread wide and the field uniform.
+      expect(paces.filter((seconds) => seconds <= 14).length).toBeGreaterThanOrEqual(3);
+      expect(paces.filter((seconds) => seconds >= 19).length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('wanders the dust up instead of firing it in a straight line', () => {
+      // Two keyframes meant every speck travelled a perfectly straight line at a
+      // constant rate, and twenty straight lines at once read as rain.
+      const drift = css.slice(css.indexOf('@keyframes mote-drift'));
+      const frame = drift.slice(0, drift.indexOf('\n}'));
+      const sideways = [...frame.matchAll(/translate3d\(([^,]+),/g)].map(([, x]) => x);
+      expect(sideways.length, 'the rise has no middle').toBeGreaterThanOrEqual(4);
+      // At least one waypoint pushes the other way from the one before it.
+      expect(frame).toMatch(/\*\s*-/);
+    });
+
+    it('keeps a wash moving behind the page, on properties a frame can afford', () => {
+      // **«الخلفية غير انيقة … كثر الانميشن في الخلفية».** Specks over a flat
+      // dark field is a page with one moving thing on it.
+      const blobs = [...css.matchAll(/\.aurora__one--(\d+) \{([\s\S]*?)\n\}/g)];
+      expect(blobs.length, 'two blobs is a corner lit and a corner shaded').toBeGreaterThanOrEqual(3);
+
+      const periods = blobs.map(([, , body]) => Number(/animation-duration:\s*(\d+)s/.exec(body ?? '')?.[1] ?? 0));
+      for (const period of periods) expect(period).toBeGreaterThan(15);
+      // Co-prime, or the three fall into step and the field becomes a pulse.
+      expect(new Set(periods).size).toBe(periods.length);
+
+      // Compositor-only. `filter: blur()` on something this size is the one
+      // thing here that would cost a frame, and a gradient needs none.
+      const wander = css.slice(css.indexOf('@keyframes aurora-wander'));
+      const body = wander.slice(0, wander.indexOf('\n}'));
+      expect(body).not.toMatch(/filter|width|height|left|top/);
+      expect(body).toMatch(/transform/);
+      expect(body).toMatch(/opacity/);
+    });
+
+    it('sends rings of sound out of \u0641\u0648\u0641\u0648, past the drawing', () => {
+      // The page is about speaking to him; this is the motion that says so.
+      const ring = css.slice(css.indexOf('@keyframes menu-ring'));
+      const body = ring.slice(0, ring.indexOf('\n}'));
+      const scales = [...body.matchAll(/scale\(([\d.]+)\)/g)].map(([, value]) => Number(value));
+      expect(Math.min(...scales)).toBeLessThan(1);
+      // Out past him, or they are a frame around a logo rather than sound.
+      expect(Math.max(...scales)).toBeGreaterThan(2);
+      expect(rule_of(css, '.menu__mark')).toMatch(/position:\s*relative/);
+    });
+
+    it('turns all of it off when the system asks', () => {
+      // There are eleven reduced-motion blocks in the sheet; this is the one
+      // the start page's layers live in.
+      const at = css.indexOf('.motes__one,');
+      expect(at, 'the dust is not listed anywhere').toBeGreaterThan(0);
+      const opens = css.lastIndexOf('@media (prefers-reduced-motion: reduce)', at);
+      expect(opens, 'the dust is listed outside a reduced-motion block').toBeGreaterThan(0);
+      const block = css.slice(opens, at + 3000);
+      for (const selector of ['.motes__one', '.aurora__one', '.menu__rings span']) {
+        expect(block, `${selector} still moves`).toContain(selector);
+      }
+      // The two that carry no meaning standing still go away entirely: a ring
+      // frozen mid-travel is a stray circle round his head.
+      expect(block).toMatch(/\.aurora,\s*\n\s*\.menu__rings \{\s*\n\s*display: none/);
     });
   });
 });

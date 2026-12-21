@@ -170,9 +170,61 @@ body {
    the wrong thing: an icon sits still in a grid, and he is never still. What is
    left is a box to size him in — the halo is his own, drawn inside the SVG. */
 .menu__mark {
+  position: relative;
   display: grid;
   place-items: center;
   margin-bottom: 2px;
+}
+
+/* **Rings of sound, leaving him.** The page is about talking to him, and this
+   is the one piece of motion that says so rather than decorating around it:
+   three rings widening and fading out, on the beat a voice would.
+
+   Behind the drawing and larger than it, so they read as sound in the air and
+   not as a frame around a logo. Scale and opacity only. */
+.menu__rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  pointer-events: none;
+}
+
+.menu__rings span {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid rgb(255 183 3 / 0.5);
+  border-radius: 50%;
+  opacity: 0;
+  animation: menu-ring 3.6s cubic-bezier(0.2, 0.55, 0.3, 1) infinite;
+}
+
+/* A third of a cycle apart, so one is always on its way out. */
+.menu__rings span:nth-child(2) {
+  animation-delay: 1.2s;
+}
+
+.menu__rings span:nth-child(3) {
+  animation-delay: 2.4s;
+}
+
+@keyframes menu-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+
+  18% {
+    opacity: 0.6;
+  }
+
+  100% {
+    opacity: 0;
+    /* Out past the drawing, which is why the ring box is smaller than he is. */
+    transform: scale(2.4);
+  }
 }
 
 /* ---- فوفو ---- */
@@ -926,6 +978,86 @@ body {
   pointer-events: none;
 }
 
+/* **The slow wash behind everything.** Reported as «الخلفية غير انيقة …
+   كثر الانميشن في الخلفية». Fourteen specks on a flat dark field is a page
+   with one moving thing on it; what a finished product has underneath is a
+   field that is itself never quite still.
+
+   Three very large, very soft blobs of colour on long co-prime cycles. Each is
+   a single radial gradient moved by `transform` and `opacity` alone — the two
+   properties a browser animates on the compositor — so three of them cost
+   about as much as nothing. Blur is deliberately absent: a gradient with no
+   hard edge is already blurred, and `filter: blur()` on an element this size
+   is the one thing here that would cost a frame. */
+.aurora {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.aurora__one {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: aurora-wander ease-in-out infinite alternate;
+}
+
+/* Amber, from the top left: the accent the whole page is built on. */
+.aurora__one--1 {
+  top: -28vh;
+  left: -22vw;
+  width: 78vw;
+  height: 78vw;
+  background: radial-gradient(circle, rgb(255 183 3 / 0.22), rgb(255 183 3 / 0) 68%);
+  animation-duration: 23s;
+  --wander-x: 16vw;
+  --wander-y: 9vh;
+}
+
+/* Cooler, from the lower right, so the field has two temperatures rather than
+   one tint turned up. */
+.aurora__one--2 {
+  right: -26vw;
+  bottom: -24vh;
+  width: 86vw;
+  height: 86vw;
+  background: radial-gradient(circle, rgb(109 168 255 / 0.17), rgb(109 168 255 / 0) 70%);
+  animation-duration: 31s;
+  animation-delay: -7s;
+  --wander-x: -13vw;
+  --wander-y: -11vh;
+}
+
+/* A third, warmer and dimmer, crossing the middle: with two the page reads as
+   a corner lit and a corner shaded, which is a gradient. Three never settles
+   into a shape. */
+.aurora__one--3 {
+  top: 24vh;
+  left: 34vw;
+  width: 62vw;
+  height: 62vw;
+  background: radial-gradient(circle, rgb(255 126 71 / 0.13), rgb(255 126 71 / 0) 72%);
+  animation-duration: 41s;
+  animation-delay: -19s;
+  --wander-x: -19vw;
+  --wander-y: 14vh;
+}
+
+@keyframes aurora-wander {
+  from {
+    opacity: 0.55;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(var(--wander-x, 10vw), var(--wander-y, 8vh), 0) scale(1.22);
+  }
+}
+
 /* Some of the motes are letters. The dust gathering into a letter is the whole
    project, so the drifting specks say it outright every few of them — and a
    letter is the one shape that cannot be mistaken for decoration. */
@@ -969,6 +1101,11 @@ body {
   animation: mote-drift linear infinite;
 }
 
+/* The rise used to be a straight diagonal: two keyframes, so every speck
+   travelled a perfectly straight line at a perfectly constant rate, and
+   fourteen straight lines at once read as rain rather than dust. The sway is
+   what fixes that — the sideways drift arrives in thirds, reversing, so each
+   mote wanders up instead of being fired up. */
 @keyframes mote-drift {
   0% {
     opacity: 0;
@@ -977,6 +1114,14 @@ body {
 
   12% {
     opacity: 0.68;
+  }
+
+  33% {
+    transform: translate3d(calc(var(--drift, 18px) * 1.6), -35vh, 0) scale(0.85);
+  }
+
+  66% {
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), -70vh, 0) scale(0.95);
   }
 
   80% {
@@ -1114,6 +1259,77 @@ body {
   --drift: -22px;
 }
 
+/* Fifteen to twenty-two, added when fourteen still read as too still. Paced
+   faster than the first fourteen — twelve to seventeen seconds rather than
+   sixteen to twenty-three — so the field has two speeds in it: a few specks
+   that cross while you are reading a line, and the slow ones behind them. A
+   single pace is a conveyor belt however many things are on it. */
+.motes__one--15 {
+  left: 4%;
+  animation-duration: 13s;
+  animation-delay: 6s;
+  --drift: -20px;
+  width: 4px;
+  height: 4px;
+}
+
+.motes__one--16 {
+  left: 21%;
+  animation-duration: 16s;
+  animation-delay: 22s;
+  --drift: 26px;
+}
+
+.motes__one--17 {
+  left: 38%;
+  animation-duration: 12s;
+  animation-delay: 13s;
+  --drift: -15px;
+  width: 3px;
+  height: 3px;
+}
+
+.motes__one--18 {
+  left: 47%;
+  animation-duration: 17s;
+  animation-delay: 31s;
+  --drift: 19px;
+  width: 5px;
+  height: 5px;
+}
+
+.motes__one--19 {
+  left: 56%;
+  animation-duration: 14s;
+  animation-delay: 9s;
+  --drift: -27px;
+}
+
+.motes__one--20 {
+  left: 72%;
+  animation-duration: 15s;
+  animation-delay: 24s;
+  --drift: 13px;
+  width: 4px;
+  height: 4px;
+}
+
+.motes__one--21 {
+  left: 84%;
+  animation-duration: 12s;
+  animation-delay: 35s;
+  --drift: -18px;
+  width: 3px;
+  height: 3px;
+}
+
+.motes__one--22 {
+  left: 92%;
+  animation-duration: 16s;
+  animation-delay: 16s;
+  --drift: 21px;
+}
+
 /* ---- the icon tints ---- */
 
 /* Seven badges in one grey made a list you had to read word by word: nothing
@@ -1185,14 +1401,16 @@ body {
   position: relative;
 }
 
-.menu > *:not(.motes) {
+.menu > *:not(.motes):not(.aurora) {
   position: relative;
   z-index: 1;
 }
 
-/* The dust has its own, much slower animation and must not be given the
-   entrance one as well. */
-.menu > .motes {
+/* The backdrop layers have their own, much slower animations and must not be
+   given the entrance one as well — it would cut them off after 380 ms, which
+   is what `both` does to a fill mode. */
+.menu > .motes,
+.menu > .aurora {
   animation: none;
 }
 
@@ -1247,6 +1465,8 @@ body {
   .menu > *,
   .menu__buttons > *,
   .motes__one,
+  .aurora__one,
+  .menu__rings span,
   .foufou__float,
   .foufou__eye,
   .foufou__open,
@@ -1255,6 +1475,15 @@ body {
   .foufou__spark,
   .foufou__letter {
     animation: none;
+  }
+
+  /* The wash and the sound rings are the two that vanish rather than freeze.
+     A ring held at a random point of its travel is a stray circle round his
+     head, and a blob of colour parked off-centre is a smudge; neither carries
+     any meaning standing still, unlike the dust, which is still dust. */
+  .aurora,
+  .menu__rings {
+    display: none;
   }
 
   /* Held still he keeps everything: the sparkles are drawn four-point stars and

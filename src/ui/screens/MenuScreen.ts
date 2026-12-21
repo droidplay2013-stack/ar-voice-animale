@@ -88,11 +88,13 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
 /**
  * The drifting specks, and which of them are letters.
  *
- * Six letters among fourteen motes. All of them as letters would be an alphabet
- * chart floating behind the page; none would be dust that means nothing. The
- * ratio is what matters and it is unchanged at a little under half — kept as
- * the count went from nine to fourteen, because nine left the page empty for
- * long stretches.
+ * Nine letters among twenty-two motes. All of them as letters would be an
+ * alphabet chart floating behind the page; none would be dust that means
+ * nothing. The ratio is what matters and it is unchanged at a little under
+ * half — kept as the count went nine → fourteen → twenty-two, each time
+ * because the page still read as too still: «كثر الانميشن في الخلفية
+ * اجعل الحركة اكثر ووضوحا». Twenty-two at these paces keeps seven or eight
+ * in the air at once.
  *
  * `undefined` is a plain speck. They are listed rather than chosen at random so
  * that the letters land in columns that are spread across the page — the random
@@ -113,6 +115,14 @@ const MOTES: readonly (string | undefined)[] = [
   undefined,
   undefined,
   'ن',
+  undefined,
+  'ج',
+  undefined,
+  undefined,
+  'ع',
+  undefined,
+  undefined,
+  'هـ',
 ];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
@@ -163,6 +173,15 @@ export class MenuScreen implements Screen {
     // The badge is a wrapper around the drawing rather than the drawing itself,
     // so the glow stays the stylesheet's business.
     const mark = el('span', { className: 'menu__mark' });
+    // Sound leaving him, behind the drawing. The page is about speaking to
+    // him; this is the piece of motion that says so instead of decorating.
+    mark.appendChild(
+      el('span', { className: 'menu__rings', attrs: { 'aria-hidden': 'true' } }, [
+        el('span'),
+        el('span'),
+        el('span'),
+      ]),
+    );
     mark.appendChild(createGuideFace());
 
     return el('section', { className: 'screen menu' }, [
@@ -225,6 +244,15 @@ export class MenuScreen implements Screen {
       // sits in the document does not change where it draws — but the entrance
       // animation staggers by `nth-child`, and putting this first would have
       // shifted every row's delay by one and left the credits unanimated.
+      // **The wash under the dust.** Three very large, very soft blobs of
+      // colour on long co-prime cycles, so the field behind the page is never
+      // quite still. Asked for as «الخلفية غير انيقة» — fourteen specks on
+      // a flat dark field is a page with one moving thing on it.
+      el('div', { className: 'aurora', attrs: { 'aria-hidden': 'true' } }, [
+        el('span', { className: 'aurora__one aurora__one--1' }),
+        el('span', { className: 'aurora__one aurora__one--2' }),
+        el('span', { className: 'aurora__one aurora__one--3' }),
+      ]),
       el('div', { className: 'motes', attrs: { 'aria-hidden': 'true' } }, [
         ...Array.from({ length: MOTES.length }, (_, i) =>
           el('span', {
