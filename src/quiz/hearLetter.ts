@@ -37,6 +37,37 @@ export interface HearableLetter {
 const FLOOR = 40;
 
 /**
+ * One-character names that are also ordinary words, and so cannot be trusted
+ * inside a sentence.
+ *
+ * **Why the rule they replace was too broad.** A bare letter found anywhere in
+ * a phrase used to be ignored once the child had said more than two words,
+ * because «it is a B» named A and B equally well and was thrown away as
+ * ambiguous. That reasoning is about `a` and `i` and nothing else: they are
+ * the article and the pronoun, so they turn up in sentences that are not about
+ * them. No English sentence contains a standalone «b» or «h» by accident.
+ *
+ * It mattered much more once the game started hearing through Scribe, which —
+ * unlike the browser's recogniser — waits for the end of a sentence instead of
+ * cutting at the first pause. So the transcripts grew from «B» to «It is a B»,
+ * and a child naming the letter perfectly, transcribed perfectly, got nothing:
+ * «يسمع صوتي ويفهمهم لكن لا يعطي جواب صحيح».
+ *
+ * The Arabic particles are here for the same reason rather than a reported
+ * fault: و, ب, ل, ك and ف are words in their own right, and the quiz's own
+ * letters include four of them.
+ */
+const WORDS_IN_THEIR_OWN_RIGHT: ReadonlySet<string> = new Set([
+  'a',
+  'i',
+  'و',
+  'ب',
+  'ل',
+  'ك',
+  'ف',
+]);
+
+/**
  * Every spelling that counts as naming this letter.
  *
  * Derived rather than listed, with `heard` for what no rule covers. The two
@@ -116,12 +147,11 @@ function pick(
 
     let mine = 0;
     for (const name of namesFor(entry, fold)) {
-      // A name of one character is only looked for in a **short** utterance.
-      // «a» is the commonest word in English and «I» is a pronoun, so a bare
-      // letter found anywhere in a sentence collides constantly: "it is a B"
-      // named A and B equally well and was thrown away as ambiguous. A child
-      // answering says the letter, at most with one word beside it.
-      if (name.length <= 1 && spoken > 2) continue;
+      // A one-character name that is also a word is only looked for in a
+      // **short** utterance — see `WORDS_IN_THEIR_OWN_RIGHT`. Every other bare
+      // letter is read wherever it appears, because nothing else in a sentence
+      // looks like it.
+      if (name.length <= 1 && spoken > 2 && WORDS_IN_THEIR_OWN_RIGHT.has(name)) continue;
       for (const word of words) mine = Math.max(mine, score(word, name, loose));
     }
     if (mine === 0) continue;

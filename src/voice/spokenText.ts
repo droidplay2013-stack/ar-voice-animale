@@ -27,23 +27,33 @@ const PUNCTUATION = /[^\p{L}\p{N} ]/gu;
  * «تا» differ by a letter nobody pronounced.
  */
 export function normalizeSpoken(text: string): string {
-  return text
-    .replace(MARKS, '')
-    // «جييييم» is «جيم». A child holding a vowel is saying the same word, and
-    // an engine transcribing a held vowel writes every one of them down. Safe
-    // to collapse entirely because no letter name in either alphabet has a
-    // doubled letter once the shadda above has been stripped — and because
-    // both sides of every comparison come through here.
-    .replace(/(.)\1+/gu, '$1')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/ؤ/g, 'و')
-    .replace(/ئ/g, 'ي')
-    .replace(PUNCTUATION, ' ')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    text
+      .replace(MARKS, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(PUNCTUATION, ' ')
+      // **Case first, then the doubles.** This ran the other way round, and a
+      // repeat is only a repeat once both halves are the same character: a
+      // transcript that capitalises its first letter — which is every
+      // sentence Scribe returns — kept its double. «Ee» stayed «ee», and `E`
+      // was then compared against a name of one character, which scores
+      // nothing; «ef» is one edit from «ee», so a child saying E out loud was
+      // told they had said **F**. A wrong letter, confidently, from a
+      // perfectly transcribed answer.
+      .toLowerCase()
+      // «جييييم» is «جيم». A child holding a vowel is saying the same word, and
+      // an engine transcribing a held vowel writes every one of them down. Safe
+      // to collapse entirely because no letter name in either alphabet has a
+      // doubled letter once the shadda above has been stripped — and because
+      // both sides of every comparison come through here.
+      .replace(/(.)\1+/gu, '$1')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 /**

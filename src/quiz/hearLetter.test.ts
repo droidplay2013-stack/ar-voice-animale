@@ -218,6 +218,62 @@ describe('hearLetter in the English mode', () => {
     expect(deaf).toEqual([]);
   });
 
+  it('hears it the way a transcript actually writes it, with a capital', () => {
+    // **The sweep above misses this, and did.** Its words come from the config,
+    // where every name is lower case — but no transcript is. Scribe returns a
+    // capitalised sentence, and the repeats were collapsed *before* the case
+    // was folded, so «Ee» kept its double while «ee» in the config lost it.
+    // `E` was then compared against a name of one character, which scores
+    // nothing, and «ef» is a single edit from «ee» — so a child saying E, heard
+    // perfectly and transcribed perfectly, was told they had said **F**.
+    //
+    // A wrong letter is worse than no letter: the child is corrected for being
+    // right, and the celebration goes to the wrong stone.
+    const wrong: string[] = [];
+    for (const [index, entry] of ENGLISH_LETTERS.entries()) {
+      const four = [0, 1, 2, 3].map(
+        (step) => ENGLISH_LETTERS[(index + step) % ENGLISH_LETTERS.length]?.letter as string,
+      );
+      for (const said of [entry.name, ...(entry.heard ?? [])]) {
+        const capitalised = said.charAt(0).toUpperCase() + said.slice(1);
+        const got = hearLetter(capitalised, four, ENGLISH_QUIZ.letters);
+        if (got !== entry.letter) {
+          wrong.push(`${entry.letter} on [${four.join('')}]: "${capitalised}" -> ${got ?? 'nothing'}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('reads a bare letter inside the sentence a child really says', () => {
+    // **Why this changed when the ears did.** The browser's recogniser cuts an
+    // utterance at the first pause, so an answer arrived as «B». Scribe waits
+    // for the end of the sentence, so the same answer arrives as «It is a B» —
+    // and a bare letter inside a phrase of more than two words used to be
+    // ignored outright. The child was heard, transcribed correctly, and told
+    // nothing had been understood: «يسمع صوتي ويفهمهم لكن لا يعطي جواب صحيح».
+    const offer = ['A', 'B', 'C', 'D'];
+    expect(hearLetter('It is a B', offer, ENGLISH_LETTERS)).toBe('B');
+    expect(hearLetter('The letter C', offer, ENGLISH_LETTERS)).toBe('C');
+    expect(hearLetter('Yes, D', offer, ENGLISH_LETTERS)).toBe('D');
+    expect(hearLetter('I think it is a C', offer, ENGLISH_LETTERS)).toBe('C');
+    // And the same in Arabic, which is how a four-year-old answers out loud.
+    expect(hearLetter('هذا ب', CHOICES, ALPHABET)).toBe('ب');
+    expect(hearLetter('أظن أنه الباء', CHOICES, ALPHABET)).toBe('ب');
+  });
+
+  it('still refuses the two letters that are also words', () => {
+    // `a` is the article and `i` is the pronoun, so inside a sentence neither
+    // is evidence of anything — «it is a B» names A as well as B, and that
+    // collision is the whole reason bare letters were distrusted. The guard
+    // stays, for those two and nothing else.
+    expect(hearLetter('I think it is the one', ['A', 'B', 'C', 'D'], ENGLISH_LETTERS)).toBeUndefined();
+    expect(hearLetter('I think I', ['G', 'I', 'J', 'B'], ENGLISH_LETTERS)).toBeUndefined();
+    // Said on its own, both are answers again.
+    expect(hearLetter('A', ['A', 'B', 'C', 'D'], ENGLISH_LETTERS)).toBe('A');
+    expect(hearLetter('I', ['G', 'I', 'J', 'B'], ENGLISH_LETTERS)).toBe('I');
+  });
+
 
   // The recogniser listens in Arabic, because that is the language the mode is
   // taught in and the one the child is speaking. A child saying "bee" is
