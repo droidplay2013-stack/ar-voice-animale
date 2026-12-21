@@ -88,9 +88,11 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
 /**
  * The drifting specks, and which of them are letters.
  *
- * Four letters among nine motes. All nine as letters would be an alphabet chart
- * floating behind the page; none would be dust that means nothing. Four is
- * enough that one is nearly always on screen and never enough to read as a row.
+ * Six letters among fourteen motes. All of them as letters would be an alphabet
+ * chart floating behind the page; none would be dust that means nothing. The
+ * ratio is what matters and it is unchanged at a little under half — kept as
+ * the count went from nine to fourteen, because nine left the page empty for
+ * long stretches.
  *
  * `undefined` is a plain speck. They are listed rather than chosen at random so
  * that the letters land in columns that are spread across the page — the random
@@ -104,8 +106,13 @@ const MOTES: readonly (string | undefined)[] = [
   undefined,
   'س',
   undefined,
+  undefined,
   'م',
   undefined,
+  'ر',
+  undefined,
+  undefined,
+  'ن',
 ];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
@@ -170,6 +177,20 @@ export class MenuScreen implements Screen {
         // same name, not a tagline, so it stays in the subtitle slot.
         el('h1', { className: 'menu__title', text: 'Educational AR Audio Interactive' }),
         el('p', { className: 'menu__subtitle', text: 'تعليم تفاعلي صوتي بالواقع المعزّز' }),
+        // **What the thing actually is, in one sentence.** Asked for as «تحت
+        // العنوان اكتب نبذة مختصرة عن اللعبة». Until now the page opened with a
+        // category — «تعليم تفاعلي صوتي» — which tells a parent what shelf it
+        // belongs on and nothing about what their child will do.
+        //
+        // It names فوفو, because he is the one thing on the page a child
+        // recognises, and then the two things the modes actually are: answering
+        // out loud, and asking for something to be drawn. «في غرفتك» is the
+        // whole point of the augmented reality and is the part a parent reading
+        // a store page would not guess.
+        el('p', {
+          className: 'menu__tagline',
+          text: 'فُوفُو مساعدٌ صغير يُعلّمك الحروف بصوتك، ويرسم لك ما تطلبه في غرفتك',
+        }),
       ]),
       // **Above the modes, not under them.** Asked for as «اريد اختيار سيرفر
       // التعرف على الكلام ظاهر في البداية وليس في نهاية الصفحة». It was on the
@@ -192,7 +213,7 @@ export class MenuScreen implements Screen {
       // animation staggers by `nth-child`, and putting this first would have
       // shifted every row's delay by one and left the credits unanimated.
       el('div', { className: 'motes', attrs: { 'aria-hidden': 'true' } }, [
-        ...Array.from({ length: 9 }, (_, i) =>
+        ...Array.from({ length: MOTES.length }, (_, i) =>
           el('span', {
             className: MOTES[i]
               ? `motes__one motes__one--${i + 1} motes__one--letter`

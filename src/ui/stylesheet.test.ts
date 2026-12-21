@@ -141,4 +141,47 @@ describe('the stylesheet', () => {
     // In view heights, anything from about a fifth down is over the reticle.
     if (unit === 'vh') expect(Number(amount)).toBeLessThan(18);
   });
+
+  /**
+   * The two things that made the start page read as unfinished, both of which
+   * are numbers rather than opinions.
+   */
+  describe('the start page', () => {
+    it('says what the game is, under the name', () => {
+      const markup = readFileSync(
+        join(process.cwd(), 'src', 'ui', 'screens', 'MenuScreen.ts'),
+        'utf8',
+      );
+      // A sentence about the game, not another name for it.
+      expect(markup).toContain('menu__tagline');
+      expect(markup).toMatch(/menu__tagline[\s\S]{0,120}فُوفُو/);
+      expect(css, '.menu__tagline is written but never styled').toContain('.menu__tagline');
+    });
+
+    it('moves the dust fast enough and bright enough to be seen', () => {
+      // **Why a threshold at all.** The dust was 4 px at 0.32 opacity crossing
+      // the screen in 26–38 s: about a pixel of travel every 40 ms, which the
+      // eye does not read as motion. Reported as «الحركة في الصفحة بالكاد
+      // ملحوطة». These are the floors, not the values — the point is that
+      // nobody quietly tunes it back below them.
+      const speck = css.slice(css.indexOf('.motes__one {'));
+      const rule = speck.slice(0, speck.indexOf('}'));
+      const size = /width:\s*(\d+)px/.exec(rule);
+      expect(Number(size?.[1] ?? 0)).toBeGreaterThanOrEqual(5);
+
+      const drift = css.slice(css.indexOf('@keyframes mote-drift'));
+      const peak = [...drift.slice(0, drift.indexOf('100%')).matchAll(/opacity:\s*([\d.]+)/g)]
+        .map((match) => Number(match[1]))
+        .filter((value) => value > 0);
+      expect(Math.max(...peak)).toBeGreaterThanOrEqual(0.6);
+
+      // Every column crosses in under half a minute, and there are enough of
+      // them that the page is never empty.
+      const columns = [...css.matchAll(/\.motes__one--(\d+) \{[\s\S]*?animation-duration:\s*(\d+)s/g)];
+      expect(columns.length).toBeGreaterThanOrEqual(12);
+      for (const [, which, seconds] of columns) {
+        expect(Number(seconds), `column ${which} drifts too slowly to notice`).toBeLessThan(25);
+      }
+    });
+  });
 });

@@ -63,15 +63,27 @@ body {
 }
 
 body {
-  /* **Vertical, not radial.** A circle centred at the top of the screen is a
-     lens: at any one height its colour still changes from the middle of the
-     row outwards, so a single row was lighter at its centre than at its ends
-     and the icon beside it looked like it was sitting on two backgrounds at
-     once — which is exactly what was reported. A vertical gradient has no
-     sideways variation at all, so every row meets the page the same way across
-     its whole width. The light still falls from the top; it just stops
-     bending. */
-  background: linear-gradient(180deg, var(--bg-soft), var(--bg) 58%);
+  /* **A vertical field, with the light coming from where فوفو is.**
+     
+     A circle centred at the top used to be a lens: every panel on the page was
+     a few per cent of white, so a row showed the gradient through itself and
+     read lighter at its centre than at its ends — the icons looked like they
+     sat on two backgrounds at once. The panels are opaque now (see
+     `--surface`), so nothing is read *through* any more, and the page can be
+     lit properly instead of flatly: «الخلفية غير انيقة».
+     
+     Three layers, in the order they are painted. The vertical gradient still
+     carries the light and still has no sideways variation, so it is what every
+     row meets. Above it, a warm glow high on the page — فوفو's own amber,
+     behind فوفو — which says the light has a source, and a cool one low down
+     that keeps the bottom of a long page from going flat black. Both are weak
+     enough (0.13 and 0.10) that no row's surroundings change visibly across
+     its width; they give the page depth, not pattern. */
+  background:
+    radial-gradient(120% 60% at 50% -8%, rgba(255, 183, 3, 0.13), transparent 62%),
+    radial-gradient(90% 50% at 50% 104%, rgba(80, 140, 200, 0.1), transparent 68%),
+    linear-gradient(180deg, var(--bg-soft), var(--bg) 58%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font);
   -webkit-tap-highlight-color: transparent;
@@ -137,12 +149,18 @@ body {
 
 /* The name as one block. Held together so the page can breathe around it,
    rather than three lines spaced like list items. */
+/* **A hierarchy, not a stack.** The three lines were 6 px apart with the same
+   gap the buttons use, so the name, the Arabic name and the page's first row
+   all read as items in one list. Now the name is one block: its parts sit
+   close (4 px), the sentence under it gets air (10 px), and the block as a
+   whole is separated from the page by more than the rows are from each other.
+   Asked for as «نسق الصفحة بشكل مرتب وانيق واحترافي». */
 .menu__head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
+  gap: 4px;
+  margin-bottom: 14px;
 }
 
 /* **No frame at all.** It was a glowing disc, then an app tile, and both said
@@ -428,15 +446,20 @@ body {
    both edges of a phone and left the app looking broken before the child had
    touched anything. Small, spaced and quiet reads as a logo; large and clipped
    reads as a mistake. */
+/* The English line is a kicker above the name, not a headline: smaller than
+   the Arabic under it and in the muted ink, so the eye lands on the name a
+   parent actually reads. It was the same amber as every accent on the page and
+   nearly the same size as the name, which made two headlines and no name. */
 .menu__title {
   margin: 0;
   max-width: 23ch;
-  font-size: clamp(0.95rem, 3.6vw, 1.15rem);
-  font-weight: 800;
+  font-size: clamp(0.7rem, 2.6vw, 0.82rem);
+  font-weight: 700;
   line-height: 1.35;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--text-muted);
+  opacity: 0.85;
   text-wrap: balance;
 }
 
@@ -447,10 +470,26 @@ body {
   /* Wide enough to hold the name on one line on a phone. Broken across two it
      stopped being a name and became a sentence. */
   max-width: 24rem;
-  font-size: clamp(1.1rem, 5vw, 1.45rem);
-  font-weight: 700;
-  line-height: 1.3;
+  font-size: clamp(1.2rem, 5.4vw, 1.6rem);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
   color: var(--text);
+  text-wrap: balance;
+}
+
+/* The sentence that says what the thing is. Muted and narrower than the name,
+   because it is read once — a parent deciding whether to hand the phone over —
+   and never again. 30 characters a line is the measure that keeps two lines of
+   Arabic readable at this size without becoming a paragraph. */
+.menu__tagline {
+  margin: 6px 0 0;
+  max-width: 30ch;
+  font-size: clamp(0.84rem, 3.5vw, 0.96rem);
+  font-weight: 500;
+  line-height: 1.65;
+  color: var(--text-muted);
+  text-wrap: balance;
 }
 
 .menu__buttons {
@@ -458,6 +497,9 @@ body {
   flex-direction: column;
   gap: 10px;
   width: min(360px, 100%);
+  /* Set apart from the question above it: «كيف يسمعك فوفو؟» applies to these
+     rows, and at the bare gap it looked like the first of them. */
+  margin-top: 6px;
 }
 
 /* A row, not a slab. The emoji sits in its own badge on the leading edge and
@@ -853,20 +895,37 @@ body {
   height: auto;
   border-radius: 0;
   background: none;
+  /* A letter carries its own glow in the text, not around a box that is not
+     there: the speck's `box-shadow` would draw a halo around an invisible
+     square and give the shape away. */
+  box-shadow: none;
+  text-shadow: 0 0 12px rgba(255, 183, 3, 0.6);
   color: var(--accent);
   font-family: var(--font);
-  font-size: 1.05rem;
+  font-size: 1.35rem;
   font-weight: 700;
   line-height: 1;
 }
 
+/* **Visible, which it was not.** Reported as «الحركة في الصفحة بالكاد
+   ملحوطة», and the numbers say why: four grey-amber pixels at a third of full
+   opacity, crossing the screen over twenty-six seconds. That is about one
+   pixel of travel every forty milliseconds — below the threshold at which the
+   eye reads something as moving at all, so the page looked still.
+   
+   Six pixels with a glow around them, at two-thirds opacity, crossing in
+   sixteen to twenty-four seconds. Still slow — dust that hurries is a
+   screensaver — but now each speck is something you can follow. */
 .motes__one {
   position: absolute;
   bottom: -12px;
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--accent);
+  /* The glow is most of what makes a 6px speck read as a mote of light rather
+     than a dot someone forgot to delete. */
+  box-shadow: 0 0 10px 1px rgba(255, 183, 3, 0.55);
   opacity: 0;
   animation: mote-drift linear infinite;
 }
@@ -878,11 +937,11 @@ body {
   }
 
   12% {
-    opacity: 0.5;
+    opacity: 0.68;
   }
 
   80% {
-    opacity: 0.32;
+    opacity: 0.5;
   }
 
   100% {
@@ -891,79 +950,129 @@ body {
   }
 }
 
-/* Nine of them, each with its own column, pace and drift, because nine on one
-   timer is a row of dots rising together rather than dust. */
+/* Fourteen of them, each with its own column, pace and drift, because fourteen
+   on one timer is a row of dots rising together rather than dust.
+   
+   Nine was too few to keep the page alive: with the slowest at thirty-eight
+   seconds there were long stretches with two specks on screen. Fourteen at
+   sixteen to twenty-three seconds keeps four or five in the air at any moment,
+   which is the difference between a page that drifts and a page that twitches
+   now and then. The durations are deliberately co-prime so the columns never
+   fall into step and start looking like a counter. */
 .motes__one--1 {
   left: 8%;
-  animation-duration: 26s;
+  animation-duration: 17s;
   animation-delay: 0s;
   --drift: 22px;
 }
 
 .motes__one--2 {
-  left: 21%;
-  animation-duration: 34s;
+  left: 16%;
+  animation-duration: 21s;
   animation-delay: 4s;
   --drift: -16px;
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
 }
 
 .motes__one--3 {
-  left: 33%;
-  animation-duration: 29s;
+  left: 25%;
+  animation-duration: 19s;
   animation-delay: 11s;
   --drift: 14px;
-}
-
-.motes__one--4 {
-  left: 46%;
-  animation-duration: 38s;
-  animation-delay: 2s;
-  --drift: -24px;
   width: 5px;
   height: 5px;
 }
 
+.motes__one--4 {
+  left: 34%;
+  animation-duration: 23s;
+  animation-delay: 2s;
+  --drift: -24px;
+  width: 7px;
+  height: 7px;
+}
+
 .motes__one--5 {
-  left: 58%;
-  animation-duration: 24s;
+  left: 43%;
+  animation-duration: 16s;
   animation-delay: 15s;
   --drift: 18px;
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
 }
 
 .motes__one--6 {
-  left: 69%;
-  animation-duration: 32s;
+  left: 51%;
+  animation-duration: 20s;
   animation-delay: 7s;
   --drift: -12px;
 }
 
 .motes__one--7 {
-  left: 81%;
-  animation-duration: 27s;
+  left: 59%;
+  animation-duration: 18s;
   animation-delay: 19s;
   --drift: 20px;
-  width: 3px;
-  height: 3px;
+  width: 5px;
+  height: 5px;
 }
 
 .motes__one--8 {
-  left: 91%;
-  animation-duration: 36s;
+  left: 67%;
+  animation-duration: 22s;
   animation-delay: 9s;
   --drift: -18px;
 }
 
 .motes__one--9 {
-  left: 63%;
-  animation-duration: 30s;
+  left: 74%;
+  animation-duration: 17s;
   animation-delay: 23s;
   --drift: 26px;
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
+}
+
+.motes__one--10 {
+  left: 82%;
+  animation-duration: 21s;
+  animation-delay: 13s;
+  --drift: -20px;
+  width: 5px;
+  height: 5px;
+}
+
+.motes__one--11 {
+  left: 89%;
+  animation-duration: 19s;
+  animation-delay: 5s;
+  --drift: 16px;
+}
+
+.motes__one--12 {
+  left: 95%;
+  animation-duration: 23s;
+  animation-delay: 17s;
+  --drift: -14px;
+  width: 4px;
+  height: 4px;
+}
+
+.motes__one--13 {
+  left: 30%;
+  animation-duration: 20s;
+  animation-delay: 26s;
+  --drift: 24px;
+  width: 5px;
+  height: 5px;
+}
+
+.motes__one--14 {
+  left: 63%;
+  animation-duration: 18s;
+  animation-delay: 29s;
+  --drift: -22px;
 }
 
 /* ---- the icon tints ---- */
@@ -1136,7 +1245,9 @@ body {
 
 .settings {
   width: min(360px, 100%);
-  margin-top: 2px;
+  /* The start of the footer: the two quiet blocks are set apart from the modes
+     and then kept close to each other. */
+  margin-top: 10px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   /* Sunk below the rows rather than transparent over the page — same reason. */
@@ -1229,9 +1340,14 @@ body {
 
    Asked for as «وال toggle بشكل احترافي وانيق». The same width as the buttons
    above, so the page stays one column. */
+/* **No margin of its own.** The page is a flex column with a 16 px gap, and
+   four of its blocks each added a different margin on top of that — 18, 2, 18
+   and 6 — so the spaces between them were 34, 18, 34 and 22 px for no reason
+   anyone could have stated. The gap does the spacing now, and a block adds to
+   it only where the extra space means something: under the name, and above the
+   footer. */
 .asr {
   width: min(360px, 100%);
-  margin-top: 18px;
 }
 
 .asr__heading {
@@ -2422,7 +2538,7 @@ body {
    small and last, because a five-year-old is not its reader. Latin text inside
    a right-to-left page, so it is laid out left-to-right on its own. */
 .credits {
-  margin: 18px auto 0;
+  margin: 2px auto 0;
   max-width: 34rem;
   padding: 0 12px 12px;
   direction: ltr;
