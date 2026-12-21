@@ -285,6 +285,33 @@ describe('hearing through the listening proxy', () => {
     ears.dispose();
   });
 
+  it('tells the proxy which language the lesson is in', async () => {
+    // **The proxy pins Arabic**, because guessing a language from one spoken
+    // word is a coin toss — a half-second clip of «جرب» was detected as Hindi
+    // and transcribed in Devanagari. But the English alphabet is answered in
+    // English, and that clip sent to an Arabic-pinned service comes back as
+    // Arabic letters spelling the sound. The locale this class is built with is
+    // the fact that settles it, and it was kept here and never sent.
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify({ text: 'jay' }), { status: 200 });
+      }),
+    );
+
+    const ears = new ScribeRecognizer(silent(), { locale: 'en-US' });
+    await listening(ears);
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    // The primary subtag only: the region is not something the service wants.
+    expect(urls[0], 'the English lesson was transcribed as Arabic').toContain('lang=en');
+    ears.dispose();
+  });
+
   it('sends the sentence once the child has plainly finished', async () => {
     const ears = new ScribeRecognizer(silent());
     const heard: SpeechResult[] = [];

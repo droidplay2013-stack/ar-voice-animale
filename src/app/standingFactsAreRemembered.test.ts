@@ -23,12 +23,14 @@ describe('what the game says about hearing is a standing fact', () => {
     // the browser's recogniser nothing opens the ears but the chip, so there is
     // no second announcement to catch — the first one is the only one.
     expect(APP).toMatch(
-      /remember\(\s*'voice:listening-changed',\s*'voice:availability',?\s*\)/,
+      /remember\(\s*'voice:listening-changed',\s*'voice:availability',\s*'guide:phase',?\s*\)/,
     );
   });
 
   it('stops standing when the mode that asserted it closes', () => {
     // The fact was about that mode's recogniser, which has just been disposed.
-    expect(GAME).toMatch(/forget\(\s*'voice:listening-changed',\s*'voice:availability',?\s*\)/);
+    expect(GAME).toMatch(
+      /forget\(\s*'voice:listening-changed',\s*'voice:availability',\s*'guide:phase',?\s*\)/,
+    );
   });
 });

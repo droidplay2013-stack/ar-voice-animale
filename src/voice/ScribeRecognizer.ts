@@ -421,7 +421,18 @@ export class ScribeRecognizer implements SpeechRecognizer {
 
   private async transcribe(audio: Blob): Promise<void> {
     try {
-      const response = await fetch(this.endpoint, {
+      // **The language goes with the clip.** The proxy pins Arabic, because
+      // guessing it from one spoken word is a coin toss — but the English
+      // alphabet is answered in English («jay», «bee»), and a clip of that sent
+      // to an Arabic-pinned service comes back as Arabic letters that spell the
+      // sound. The locale this recogniser was built with is the one fact that
+      // settles it, and it was being kept and never sent.
+      //
+      // The primary subtag only: `ar-SA` carries a region the service does not
+      // want, and it accepts a two-letter code as readily as a three-letter one.
+      const language = this.locale.split('-')[0];
+      const url = language ? `${this.endpoint}?lang=${encodeURIComponent(language)}` : this.endpoint;
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': audio.type || 'audio/webm' },
         body: audio,

@@ -111,11 +111,16 @@ export class VoiceAnswering implements Disposable {
 
     this.resources.add(
       this.recognizer.onError((error) => {
-        // A refused microphone is final. The buttons are still there, the game
-        // is unaffected, and asking again only produces a second refusal.
-        if (error.code === SpeechErrorCode.PermissionDenied) {
+        // A refused microphone is final, and so is a language the device has no
+        // pack for — which on a phone set up in Arabic is every English
+        // session. The buttons are still there, the game is unaffected, and
+        // asking again only produces the same answer.
+        if (
+          error.code === SpeechErrorCode.PermissionDenied ||
+          error.code === SpeechErrorCode.NotSupported
+        ) {
           this.blocked = true;
-          this.logger.info('no microphone; the buttons carry the mode');
+          this.logger.info('cannot hear this lesson; the buttons carry the mode');
         }
         this.options.onError?.(error.code);
       }),

@@ -64,12 +64,39 @@ export class EnglishScreen implements Screen {
     const askAgain = (): void => context.bus.emit('ui:listen-again', {});
     mic.addEventListener('click', askAgain);
     this.resources.addFn(() => mic.removeEventListener('click', askAgain));
+
+    /**
+     * Whether the chip belongs on screen, which is **one question with one
+     * answer**: is it the child's turn to speak, on a device that can hear?
+     *
+     * **It used to be two half-answers and neither owned it.** The listening
+     * event added the chip and the phase took it away, so a chip removed at the
+     * end of a question only came back if the recogniser happened to say
+     * something about listening at the start of the next one. On the server's
+     * ears it does — they reopen by themselves. On the browser's ears nothing
+     * opens them but this chip, so nothing was announced, and the second letter
+     * of the lesson had no way to be answered aloud: «عندما احزر الحرف بالعربي
+     * وانتقل للي بعده لا ياتيني اضغط للتكلم».
+     *
+     * Asking it as one question also answers the second half of the same
+     * report. «اضغط للتكلم» during the genie introducing himself is an
+     * instruction to interrupt him — the greeting is not a question, and the
+     * quiz is in `idle` while it plays. The chip now waits for the turn it is
+     * actually about: «اريدها ان تظهر فقط عندما يجب على الطفل ان يتحدث».
+     */
+    let childsTurn = false;
+    let canHear = true;
+    const paintChip = (): void => {
+      mic.classList.toggle('mic--visible', childsTurn && canHear);
+      if (!(childsTurn && canHear)) mic.classList.remove('mic--heard');
+    };
+
     this.resources.add(
       context.bus.on('voice:listening-changed', ({ listening, reopens }) => {
-        // Kept on screen once it has appeared, asleep rather than gone. A chip
-        // that vanishes takes the way back with it, and nothing tells the child
-        // that tapping where it used to be would help.
-        mic.classList.add('mic--visible');
+        // What the chip *says*, not whether it is there. A sleeping chip is
+        // kept rather than hidden while the turn stands: one that vanishes
+        // takes the way back with it, and nothing tells the child that tapping
+        // where it used to be would help.
         mic.classList.toggle('mic--asleep', !listening);
         // **The sleeping state says how to wake it.** It said the same thing
         // awake or asleep, on the reasoning that telling a child to press
@@ -111,7 +138,8 @@ export class EnglishScreen implements Screen {
         // Nothing is said about a device that cannot hear. The four buttons
         // were always the way to answer; speaking is a second way, and a
         // notice about a missing one is a problem invented for the child.
-        if (!available) mic.classList.remove('mic--visible');
+        canHear = available;
+        paintChip();
       }),
     );
     // **What the engine actually heard, written down and left on the screen.**
@@ -291,14 +319,14 @@ export class EnglishScreen implements Screen {
     this.resources.add(
       context.bus.on('guide:phase', ({ phase }) => {
         const playable = phase === 'correct' || phase === 'word' || phase === 'ready';
-        // **«Say the letter aloud» goes once the letter has been said.**
-        //
-        // The chip asks for an answer. It used to stay through the whole
-        // celebration, so a child who had just named the letter correctly was
-        // still being asked to name it — next to a row of buttons that had
-        // nothing to do with naming anything. It comes back with the next
-        // question, which is the next time it is true.
-        if (playable) mic.classList.remove('mic--visible', 'mic--heard');
+        // **The chip asks for an answer, so it lives exactly as long as the
+        // question does.** `waiting` is the only phase in which the child is
+        // the one who should be talking: `idle` is the greeting, and the three
+        // above are the celebration of a letter already named — where it was
+        // asking a child to name what they had just named, beside a row of
+        // buttons about something else entirely.
+        childsTurn = phase === 'waiting';
+        paintChip();
         effects.classList.toggle('effects--visible', playable);
         // With the buttons, never without them: a caption for controls that
         // are not on screen is an instruction to press nothing.

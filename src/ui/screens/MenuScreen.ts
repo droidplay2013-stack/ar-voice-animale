@@ -175,8 +175,16 @@ export class MenuScreen implements Screen {
         mark,
         // The English name first and the Arabic under it: the second line is the
         // same name, not a tagline, so it stays in the subtitle slot.
-        el('h1', { className: 'menu__title', text: 'Educational AR Audio Interactive' }),
+        //
+        // **The English was four adjectives in a row** — «Educational AR Audio
+        // Interactive» — which is a list of the project's keywords rather than
+        // a name anyone would say aloud. Same words, same claim, read as
+        // English: it is learning, by voice, in augmented reality.
+        el('h1', { className: 'menu__title', text: 'Interactive Voice Learning in AR' }),
         el('p', { className: 'menu__subtitle', text: 'تعليم تفاعلي صوتي بالواقع المعزّز' }),
+        // Decorative, and said to be: it separates the name from the sentence
+        // and carries no information a reader of the page would miss.
+        el('hr', { className: 'menu__rule', attrs: { 'aria-hidden': 'true' } }),
         // **What the thing actually is, in one sentence.** Asked for as «تحت
         // العنوان اكتب نبذة مختصرة عن اللعبة». Until now the page opened with a
         // category — «تعليم تفاعلي صوتي» — which tells a parent what shelf it
@@ -187,10 +195,15 @@ export class MenuScreen implements Screen {
         // out loud, and asking for something to be drawn. «في غرفتك» is the
         // whole point of the augmented reality and is the part a parent reading
         // a store page would not guess.
-        el('p', {
-          className: 'menu__tagline',
-          text: 'فُوفُو مساعدٌ صغير يُعلّمك الحروف بصوتك، ويرسم لك ما تطلبه في غرفتك',
-        }),
+        //
+        // His name is set in his own colour, which is the one thread between the
+        // face at the top of the page and the sentence that explains it.
+        el('p', { className: 'menu__tagline' }, [
+          el('strong', { className: 'menu__tagline-name', text: 'فُوفُو' }),
+          el('span', {
+            text: ' مساعدٌ صغير يُعلّمك الحروف بصوتك، ويرسم لك ما تطلبه في غرفتك',
+          }),
+        ]),
       ]),
       // **Above the modes, not under them.** Asked for as «اريد اختيار سيرفر
       // التعرف على الكلام ظاهر في البداية وليس في نهاية الصفحة». It was on the

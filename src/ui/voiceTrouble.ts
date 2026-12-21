@@ -38,7 +38,13 @@ export function voiceTroubleLine(code: string, message?: string): string | undef
     case SpeechErrorCode.PermissionDenied:
       return 'الميكروفون غير مسموح';
     case SpeechErrorCode.NotSupported:
-      return 'هذا المتصفح لا يسمع';
+      // Two causes, and the adult can act on the difference: a browser with no
+      // recognition at all, or a device with no pack for the language this
+      // lesson is in — which is the English alphabet on a phone set up in
+      // Arabic, and is why the message is carried through rather than dropped.
+      return message === 'language-not-supported'
+        ? 'الجهاز لا يعرف لغة هذا الدرس… اختر بالأزرار'
+        : 'هذا المتصفح لا يسمع';
     case SpeechErrorCode.Unknown:
       return `تعذّر السمع: ${message?.trim() || 'سبب غير معروف'}`;
     // A quiet room and a session this game ended itself. Saying either would

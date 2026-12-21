@@ -77,10 +77,17 @@ describe('the studio HUD', () => {
     expect(micText(root)).toContain('اضغط');
   });
 
-  it('invites the child to ask, once something is listening', () => {
+  it('invites the child to ask, once it is their turn', () => {
     const { root, bus } = mount();
     expect(mic(root).classList.contains('mic--visible')).toBe(false);
 
+    // **The turn is what puts it there, not the listening.** A chip that
+    // appeared on any word about the microphone appeared through the genie's
+    // own lines too, and — worse — a chip removed at the end of a turn only
+    // came back if the recogniser happened to say something at the start of the
+    // next one. On the browser's ears nothing says anything unless this chip is
+    // pressed first.
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: true });
 
     expect(mic(root).classList.contains('mic--visible')).toBe(true);
@@ -129,6 +136,7 @@ describe('the studio HUD', () => {
 
   it('says how to wake it once the ears have closed', () => {
     const { root, bus } = mount();
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: true });
 
     bus.emit('voice:listening-changed', { listening: false });
@@ -235,6 +243,7 @@ describe('the studio HUD once there is something to play with', () => {
 
   it('stops inviting the child to ask while the genie is drawing', () => {
     const { root, bus } = mount();
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: true });
     expect(mic(root).classList.contains('mic--visible')).toBe(true);
 

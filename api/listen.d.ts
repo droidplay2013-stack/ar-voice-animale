@@ -27,6 +27,9 @@ export declare function keyWorks(options?: {
 
 export declare function forgetReadiness(): void;
 
+/** The validated `lang` query a request carried, if any. */
+export declare function languageFrom(url: unknown): string | undefined;
+
 export declare function handleListen(
   audio: Uint8Array | undefined,
   type: string | undefined,

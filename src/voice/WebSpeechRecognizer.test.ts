@@ -131,6 +131,31 @@ describe('WebSpeechRecognizer', () => {
     delete (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
+  it('treats a missing language pack as a thing it cannot do, not a crash', () => {
+    // **«في احزر بالانجليزية يكتب تعذر السمع».** Android answers
+    // `language-not-supported` when its recognition service has no pack for the
+    // language asked of it — which, on a phone set up in Arabic, is every
+    // `en-US` session. In the unknown bucket it reached the screen as a red
+    // «تعذّر السمع: language-not-supported»: Arabic, about a code, in front of a
+    // child, for a device doing nothing wrong.
+    const ears = makeRecognizer();
+    const errors: { code: string; message?: string }[] = [];
+    ears.onError((error) => errors.push(error));
+    ears.start();
+    vi.advanceTimersByTime(1000);
+
+    FakeEngine.last?.onerror?.({ error: 'language-not-supported' });
+
+    expect(errors[0]?.code).toBe('not-supported');
+    // And no retry: a pack the phone does not have will not arrive between two
+    // sessions, and asking again only chimes.
+    expect(ears.isListening).toBe(false);
+    const attempts = FakeEngine.last?.starts ?? 0;
+    vi.advanceTimersByTime(10_000);
+    expect(FakeEngine.last?.starts).toBe(attempts);
+    ears.dispose();
+  });
+
   it('lets go of the quiet flag if nobody ever does', () => {
     // **The net under the one failure this file cannot recover from.** Nothing
     // but `setQuiet(false)` reopens these ears — no tick, no retry, and the chip

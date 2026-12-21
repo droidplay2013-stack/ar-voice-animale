@@ -626,11 +626,26 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
         ? SpeechErrorCode.PermissionDenied
         : code === 'network'
           ? SpeechErrorCode.Network
-          : SpeechErrorCode.Unknown;
+          : // **A missing language pack is a capability, not a crash.** Android's
+            // recognition service answers `language-not-supported` when it has
+            // nothing for the language asked of it, which on a phone set up in
+            // Arabic is what every `en-US` session gets. Left in the unknown
+            // bucket it reached the screen as «تعذّر السمع:
+            // language-not-supported» — a red line, in Arabic, about a code, in
+            // front of a child, for a device doing nothing wrong. Reported as
+            // «في احزر بالانجليزية يكتب تعذر السمع».
+            //
+            // Named for what it is instead, so the mode does what it already
+            // does for a refused microphone: drops the chip and lets the four
+            // buttons carry the lesson.
+            code === 'language-not-supported'
+            ? SpeechErrorCode.NotSupported
+            : SpeechErrorCode.Unknown;
 
-    // A refused microphone will be refused again. Retrying it only produces a
-    // second refusal, and on some browsers a second prompt.
-    if (mapped === SpeechErrorCode.PermissionDenied) {
+    // Neither will come right by asking again: a refused microphone is refused
+    // a second time, and a language pack the phone does not have will not
+    // appear between two sessions. Retrying either only chimes.
+    if (mapped === SpeechErrorCode.PermissionDenied || mapped === SpeechErrorCode.NotSupported) {
       this.wanted = false;
       this.announceState();
     }

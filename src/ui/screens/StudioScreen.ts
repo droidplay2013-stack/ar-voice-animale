@@ -92,13 +92,27 @@ export class StudioScreen implements Screen {
     const askAgain = (): void => context.bus.emit('ui:listen-again', {});
     mic.addEventListener('click', askAgain);
     this.resources.addFn(() => mic.removeEventListener('click', askAgain));
+
+    /**
+     * One question with one answer, as in the quiz: is it the child's turn to
+     * speak, on a device that can hear? See `EnglishScreen` for what splitting
+     * it between the listening event and the phase cost there — this screen had
+     * the same split, removing the chip on every phase but `waiting` and
+     * relying on the recogniser to put it back.
+     */
+    let childsTurn = false;
+    let canHear = true;
+    const paintChip = (): void => {
+      mic.classList.toggle('mic--visible', childsTurn && canHear);
+    };
+
     this.resources.add(
       context.bus.on('voice:listening-changed', ({ listening, reopens }) => {
-        // Kept on screen once it has appeared, asleep rather than gone: a chip
-        // that vanishes takes the way back with it. And the sleeping state says
-        // how to wake it, because a chip inviting speech into a microphone
-        // nothing is holding is a lie rather than an instruction.
-        mic.classList.add('mic--visible');
+        // What the chip *says*, not whether it is there. A sleeping chip is
+        // kept rather than hidden while the turn stands: one that vanishes
+        // takes the way back with it, and the sleeping state says how to wake
+        // it, because a chip inviting speech into a microphone nothing is
+        // holding is a lie rather than an instruction.
         mic.classList.toggle('mic--asleep', !listening);
         // **Three states, not two.** «اضغط وتكلّم» is a real instruction only
         // where a tap is the only way back — the browser's recogniser, which
@@ -129,7 +143,8 @@ export class StudioScreen implements Screen {
         // Nothing is said about a device that cannot hear: the buttons were
         // always a way to choose, and a notice about a missing microphone is a
         // problem invented for the child.
-        if (!available) mic.classList.remove('mic--visible');
+        canHear = available;
+        paintChip();
       }),
     );
     // What it heard, written down — the same diagnostic the quiz carries, and
@@ -249,7 +264,8 @@ export class StudioScreen implements Screen {
         // waiting for one. Through the greeting and the whole of an answer the
         // ears are held, so leaving «قل: ارسم لي قطة» on screen invites the
         // child to speak into a microphone nothing is holding.
-        if (phase !== 'waiting') mic.classList.remove('mic--visible');
+        childsTurn = phase === 'waiting';
+        paintChip();
         // Held back through `holding`, which is the genie's own turn with the
         // shape — demonstrating what the toys do to it. The first thing
         // offered after a drawing is the reward, not a way past it.

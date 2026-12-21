@@ -155,12 +155,15 @@ body {
    close (4 px), the sentence under it gets air (10 px), and the block as a
    whole is separated from the page by more than the rows are from each other.
    Asked for as «نسق الصفحة بشكل مرتب وانيق واحترافي». */
+/* **No single gap.** A flex gap spaces three unequal things equally, so the
+   kicker, the name and the sentence read as a list rather than as a heading.
+   Each block sets its own space below it, which is what a vertical rhythm is. */
 .menu__head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin-bottom: 14px;
+  gap: 0;
+  margin-bottom: 20px;
 }
 
 /* **No frame at all.** It was a glowing disc, then an app tile, and both said
@@ -451,16 +454,22 @@ body {
    parent actually reads. It was the same amber as every accent on the page and
    nearly the same size as the name, which made two headlines and no name. */
 .menu__title {
-  margin: 0;
-  max-width: 23ch;
-  font-size: clamp(0.7rem, 2.6vw, 0.82rem);
+  margin: 0 0 7px;
+  /* It was 23ch, which wraps a tracked uppercase line mid-phrase — tracking
+     makes every character wider than the `ch` unit assumes. Given room to sit
+     on one line instead. */
+  max-width: none;
+  font-size: clamp(0.6rem, 2.3vw, 0.72rem);
   font-weight: 700;
-  line-height: 1.35;
-  letter-spacing: 0.2em;
+  line-height: 1.4;
+  letter-spacing: 0.28em;
+  /* Letter-spacing is added *after* each character, the last one included, so a
+     centred tracked line hangs to the left by one space. Nudged back by exactly
+     the space that was added. */
+  padding-inline-start: 0.28em;
   text-transform: uppercase;
   color: var(--text-muted);
-  opacity: 0.85;
-  text-wrap: balance;
+  opacity: 0.72;
 }
 
 /* The name the child's parent actually reads, so it carries the weight the
@@ -470,12 +479,28 @@ body {
   /* Wide enough to hold the name on one line on a phone. Broken across two it
      stopped being a name and became a sentence. */
   max-width: 24rem;
-  font-size: clamp(1.2rem, 5.4vw, 1.6rem);
+  font-size: clamp(1.26rem, 5.6vw, 1.68rem);
   font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+  /* **Arabic is cursive, so tracking is damage, not style.** The -0.01em here
+     was a habit from Latin display type; in Arabic it pulls letters into their
+     neighbours' joins. And 1.25 is a Latin cap-height leading: this line carries
+     ascenders, descenders and dots, so it needs the room. */
+  line-height: 1.45;
+  letter-spacing: normal;
   color: var(--text);
   text-wrap: balance;
+}
+
+/* **A hairline that fades at both ends**, between the name and the sentence.
+   The one restrained device that separates a title from its description without
+   adding a box, a weight or a colour — and the fade keeps it from reading as a
+   table rule. Decorative, so it is `aria-hidden` in the markup. */
+.menu__rule {
+  width: min(180px, 48%);
+  height: 1px;
+  margin: 13px 0 12px;
+  border: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 183 3 / 0.55), transparent);
 }
 
 /* The sentence that says what the thing is. Muted and narrower than the name,
@@ -483,13 +508,27 @@ body {
    and never again. 30 characters a line is the measure that keeps two lines of
    Arabic readable at this size without becoming a paragraph. */
 .menu__tagline {
-  margin: 6px 0 0;
-  max-width: 30ch;
-  font-size: clamp(0.84rem, 3.5vw, 0.96rem);
+  margin: 0;
+  /* Narrower than it was. A measure of 30ch is a column of text; this is a
+     caption under a title, and it should break into two or three short lines
+     that are read at a glance rather than one wide block that is skipped. */
+  max-width: 26ch;
+  font-size: clamp(0.86rem, 3.4vw, 0.98rem);
   font-weight: 500;
-  line-height: 1.65;
+  /* **Fully vowelled Arabic needs more leading than plain.** Every fatha and
+     damma in this sentence sits above the line and every kasra below it, so at
+     1.65 the marks of one line were crowding the letters of the next. */
+  line-height: 1.85;
   color: var(--text-muted);
   text-wrap: balance;
+}
+
+/* His name, in his own colour, tying the sentence to the face above it. Not
+   bolder — in a vowelled Arabic line a heavier weight closes up the counters
+   and the marks start to touch. */
+.menu__tagline-name {
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .menu__buttons {

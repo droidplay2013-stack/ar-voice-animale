@@ -158,6 +158,36 @@ describe('the stylesheet', () => {
       expect(css, '.menu__tagline is written but never styled').toContain('.menu__tagline');
     });
 
+    it('sets the Arabic name as Arabic, not as tracked Latin display type', () => {
+      // **Tracking is damage in a cursive script.** Negative letter-spacing on
+      // the name pulled each letter into its neighbour's join, and a 1.25
+      // leading is a Latin cap-height measure — this line carries ascenders,
+      // descenders and dots, and the sentence below it is fully vowelled, where
+      // one line's marks crowd the next line's letters.
+      const rule = (selector: string): string => {
+        const at = css.indexOf(`${selector} {`);
+        expect(at, `${selector} is not in the stylesheet`).toBeGreaterThan(-1);
+        return css.slice(at, css.indexOf('}', at));
+      };
+
+      expect(rule('.menu__subtitle')).not.toMatch(/letter-spacing:\s*-/);
+      const nameLeading = /line-height:\s*([\d.]+)/.exec(rule('.menu__subtitle'));
+      expect(Number(nameLeading?.[1] ?? 0)).toBeGreaterThanOrEqual(1.4);
+      const sentenceLeading = /line-height:\s*([\d.]+)/.exec(rule('.menu__tagline'));
+      expect(Number(sentenceLeading?.[1] ?? 0)).toBeGreaterThanOrEqual(1.8);
+    });
+
+    it('separates the name from the sentence, and says the rule is decoration', () => {
+      const markup = readFileSync(
+        join(process.cwd(), 'src', 'ui', 'screens', 'MenuScreen.ts'),
+        'utf8',
+      );
+      expect(markup).toMatch(/menu__rule[\s\S]{0,80}aria-hidden/);
+      expect(css, '.menu__rule is written but never styled').toContain('.menu__rule {');
+      // A hairline that fades at both ends, not a table rule.
+      expect(rule_of(css, '.menu__rule')).toMatch(/linear-gradient\(\s*90deg,\s*transparent/);
+    });
+
     it('moves the dust fast enough and bright enough to be seen', () => {
       // **Why a threshold at all.** The dust was 4 px at 0.32 opacity crossing
       // the screen in 26–38 s: about a pixel of travel every 40 ms, which the
@@ -185,3 +215,9 @@ describe('the stylesheet', () => {
     });
   });
 });
+
+/** One rule's declarations, for the typographic checks above. */
+function rule_of(css: string, selector: string): string {
+  const at = css.indexOf(`${selector} {`);
+  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+}

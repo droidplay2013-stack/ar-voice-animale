@@ -199,9 +199,12 @@ describe('the press-to-talk chip on a screen that opens late', () => {
   function openModeThenMount(reopens: boolean): { root: HTMLElement; bus: EventBus<GameEvents> } {
     const bus = new EventBus<GameEvents>();
     bus.remember('voice:listening-changed', 'voice:availability');
-    // The mode opens: the game can hear, and is not listening yet.
+    // The mode opens: the game can hear, is not listening yet, and the first
+    // letter has already been asked — all three before the screen exists.
+    bus.remember('guide:phase');
     bus.emit('voice:availability', { available: true });
     bus.emit('voice:listening-changed', { listening: false, reopens });
+    bus.emit('guide:phase', { phase: 'waiting' });
     // …and only now does the screen exist.
     const screen = new EnglishScreen();
     const root = screen.mount({ bus } as unknown as GameContext);
@@ -229,7 +232,8 @@ describe('the press-to-talk chip on a screen that opens late', () => {
     // A notice about a missing microphone is a problem invented for the child:
     // the four buttons were always a way to answer.
     const bus = new EventBus<GameEvents>();
-    bus.remember('voice:listening-changed', 'voice:availability');
+    bus.remember('voice:listening-changed', 'voice:availability', 'guide:phase');
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: false, reopens: false });
     bus.emit('voice:availability', { available: false });
     const screen = new EnglishScreen();
@@ -247,6 +251,7 @@ describe('the footer after a correct answer', () => {
   it('stops asking for the letter once the letter has been said', () => {
     const { root, bus } = mount();
 
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: true });
     expect(mic(root).classList.contains('mic--visible')).toBe(true);
 
@@ -256,13 +261,39 @@ describe('the footer after a correct answer', () => {
     expect(mic(root).classList.contains('mic--visible')).toBe(false);
   });
 
-  it('asks again with the next question', () => {
+  it('asks again with the next letter, with nothing said about listening', () => {
+    // **The reported fault, in the sequence the session really emits.** This
+    // asserted the same thing through a `asking` phase that `LetterQuizSession`
+    // never sets, followed by a second «listening» — and that second event is
+    // precisely what does not arrive on the browser's recogniser, where nothing
+    // opens the ears but the chip itself. So the chip was gone for the rest of
+    // the lesson: «وانتقل للي بعده لا ياتيني اضغط للتكلم».
     const { root, bus } = mount();
 
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: true });
     bus.emit('guide:phase', { phase: 'correct' });
-    bus.emit('guide:phase', { phase: 'asking' });
-    bus.emit('voice:listening-changed', { listening: true });
+    bus.emit('guide:phase', { phase: 'word' });
+    expect(mic(root).classList.contains('mic--visible')).toBe(false);
+
+    // `next()` asks the following letter, and says nothing about microphones.
+    bus.emit('guide:phase', { phase: 'waiting' });
+
+    expect(mic(root).classList.contains('mic--visible'), 'the second letter could not be answered aloud').toBe(true);
+  });
+
+  it('keeps quiet while the genie introduces himself', () => {
+    // «اريدها ان تظهر فقط عندما يجب على الطفل ان يتحدث وليس مثلا وقت تعريف
+    // المساعد بنفسه». The greeting is not a question — the quiz sits in `idle`
+    // through all of it — so a chip there invites a child to interrupt him.
+    const { root, bus } = mount();
+
+    bus.emit('voice:availability', { available: true });
+    bus.emit('voice:listening-changed', { listening: false, reopens: false });
+
+    expect(mic(root).classList.contains('mic--visible')).toBe(false);
+
+    bus.emit('guide:phase', { phase: 'waiting' });
 
     expect(mic(root).classList.contains('mic--visible')).toBe(true);
   });
@@ -313,6 +344,7 @@ describe('the quiz HUD names a failure asking cannot fix', () => {
 
   it('says how to wake it once the ears have closed', () => {
     const { root, bus } = mount();
+    bus.emit('guide:phase', { phase: 'waiting' });
     bus.emit('voice:listening-changed', { listening: true });
     expect(micText(root)).toContain('بصوتك');
 

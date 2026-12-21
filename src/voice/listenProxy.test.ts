@@ -3,6 +3,7 @@ import {
   forgetReadiness,
   handleListen,
   keyWorks,
+  languageFrom,
   readAudioBody,
   withinRateLimit,
 } from '../../api/listen.js';
@@ -59,6 +60,19 @@ describe('the listening proxy', () => {
 
     expect(result.status).toBe(413);
     expect(service).not.toHaveBeenCalled();
+  });
+
+  it('takes the lesson\u2019s language from the request, and nothing else', () => {
+    // The English alphabet is answered in English, so the browser sends the
+    // lesson's own language with the clip. Checked rather than forwarded: this
+    // reaches a request on a key that bills.
+    expect(languageFrom('/api/listen?lang=eng')).toBe('eng');
+    expect(languageFrom('/api/listen?lang=ar')).toBe('ar');
+    expect(languageFrom('/api/listen')).toBeUndefined();
+    expect(languageFrom('/api/listen?lang=')).toBeUndefined();
+    expect(languageFrom('/api/listen?lang=english'), 'not a language code').toBeUndefined();
+    expect(languageFrom('/api/listen?lang=../../etc')).toBeUndefined();
+    expect(languageFrom(undefined)).toBeUndefined();
   });
 
   it('tells the service the child is speaking Arabic', async () => {

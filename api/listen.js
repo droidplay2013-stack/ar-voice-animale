@@ -220,9 +220,29 @@ export default async function handler(req, res) {
   }
 
   const audio = await readAudioBody(req);
-  const result = await handleListen(audio, req.headers['content-type']);
+  const result = await handleListen(audio, req.headers['content-type'], {
+    language: languageFrom(req.url),
+  });
   res.writeHead(result.status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(result.body));
+}
+
+/**
+ * The `lang` the caller asked for, if it asked for one it could have meant.
+ *
+ * The browser sends the lesson's own language — see `ScribeRecognizer` — so
+ * that the English alphabet is not transcribed by a service pinned to Arabic.
+ * Checked rather than forwarded: this ends up in a request on a key that bills,
+ * and anything that is not a bare language code is nothing this game sent.
+ * `undefined` falls back to `DEFAULT_LANGUAGE`, which is the right answer for
+ * every mode but one.
+ */
+export function languageFrom(url) {
+  if (typeof url !== 'string') return undefined;
+  const query = url.indexOf('?');
+  if (query < 0) return undefined;
+  const asked = new URLSearchParams(url.slice(query + 1)).get('lang');
+  return asked && /^[a-z]{2,3}$/.test(asked) ? asked : undefined;
 }
 
 /**
