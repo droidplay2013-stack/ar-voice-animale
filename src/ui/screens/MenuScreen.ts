@@ -2,6 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
+import { createBoardBench } from '../boardBench';
 import { createGuideFace } from '../guideFace';
 import { MENU_MOTES } from '../menuMotes';
 import { createModeIcon } from '../menuIcons';
@@ -293,6 +294,12 @@ export class MenuScreen implements Screen {
         heading,
         el('div', { className: 'settings__body' }, [
           this.buildRoomSense(context),
+          // **Proof, on the first screen.** The AR panel shows the board
+          // speaking, but only to somebody who has already started a camera
+          // session and found a surface. The bench runs the same monitor here,
+          // on whichever source is chosen, so that the one thing worth seeing
+          // — lines from a board, or no board at all — is one press away.
+          this.buildBench(context),
           this.buildStatus(caps),
         ]),
       ],
@@ -496,6 +503,20 @@ export class MenuScreen implements Screen {
       other.setAttribute('aria-checked', String(its === now));
     }
     detail.textContent = SOURCE_LABELS[now].detail;
+  }
+
+  /**
+   * The bench: the chosen ears, running, with nothing else started.
+   *
+   * It holds the microphone while it runs, so it is stopped when the screen
+   * goes — otherwise an adult who opened it and then entered a mode would find
+   * the speech recogniser quietly deaf, with the start page to blame and
+   * nothing saying so.
+   */
+  private buildBench(context: GameContext): HTMLElement {
+    const bench = createBoardBench(context.logger);
+    this.resources.addFn(() => bench.stop());
+    return bench.element;
   }
 
   /**

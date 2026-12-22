@@ -118,9 +118,34 @@ Both sources end in the same four booleans, so from the outside a board and an
 FFT are indistinguishable: "the sound goes through the Arduino" would have to be
 taken on trust.
 
-So the board shows its own output. In AR, a small monospaced panel sits at the
-top left with the transport's name, a line count, and the last six lines
-**exactly as the board sent them**:
+So the board shows its own output, in two places.
+
+### On the start page: the bench
+
+Under the source switch in «حالة الجهاز» there is a **جرّب المؤثّرات** button.
+Press it and the chosen ears open right there — no camera, no AR session, no
+surface to find. It shows a loudness bar, the four effects lighting as the board
+decides them, and the serial panel below.
+
+This is the shortest demonstration there is:
+
+1. With **ميكروفون الجهاز** chosen, press it — the lamps light, and **no serial
+   panel appears**, because there is no board behind the FFT.
+2. Switch to **أردوينو محاكى**, press again — **the lines appear** and the
+   count climbs.
+
+That switch between 1 and 2 is the whole argument, and it cannot be faked from
+the markup: the panel is driven by an optional `monitor` member that only a
+board provides.
+
+The bench holds the microphone while it runs, so it is stopped when the screen
+goes — otherwise the next mode would find the speech recogniser deaf with the
+start page to blame.
+
+### In AR: the same panel, over the camera
+
+A small monospaced panel sits at the top left with the transport's name, a line
+count, and the last six lines **exactly as the board sent them**:
 
 ```
 أردوينو محاكى              1184
@@ -134,12 +159,6 @@ R 400 56 521
 
 The count climbs whether or not the numbers change, which is what separates a
 live board from a picture of one.
-
-**The panel's absence says as much as its presence.** It is driven by an
-optional `monitor` member that only a board provides, so switching the source to
-the phone removes the panel entirely — there is no board to show. Switch back
-and the lines return. That pairing is the demonstration, and it is why the panel
-cannot be turned on by hand.
 
 It repaints eight times a second. The board speaks fifty times a second, which
 as a panel is a blur rather than a stream.

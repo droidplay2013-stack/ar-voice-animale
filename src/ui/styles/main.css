@@ -1486,6 +1486,106 @@ body {
   margin: 0;
 }
 
+/* **The bench.** A test instrument sitting inside a page made for a child, so
+   it is quiet about it: no fill, no glow, one hairline above to say it is a
+   separate thing from the switch it follows. */
+.bench {
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.bench__head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.bench__run {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 183, 3, 0.36);
+  border-radius: 999px;
+  background: rgba(255, 183, 3, 0.1);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.bench__run:hover {
+  background: rgba(255, 183, 3, 0.17);
+}
+
+/* Running: red, because the microphone is open and that is worth noticing. */
+.bench__run--on {
+  border-color: rgba(255, 110, 90, 0.5);
+  background: rgba(255, 110, 90, 0.16);
+}
+
+.bench__status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+/* How loud the room is, so a silent bench can be told from a broken one. */
+.bench__meter {
+  overflow: hidden;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.bench__fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 183, 3, 0.75), rgba(255, 140, 60, 0.85));
+  transition: width 0.1s linear;
+}
+
+.bench__lamps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.bench__lamp {
+  padding: 5px 2px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(7, 18, 32, 0.5);
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  text-align: center;
+  transition: background 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+}
+
+/* Lit when the board decided that effect. Held for a few refreshes, since a
+   clap is one 20 ms window and would otherwise be invisible. */
+.bench__lamp--on {
+  border-color: rgba(120, 220, 170, 0.55);
+  background: rgba(120, 220, 170, 0.18);
+  color: #b6f7d4;
+  font-weight: 700;
+}
+
+/* The serial panel is absolutely placed over the camera in AR. On this page it
+   is just another row, so it goes back into the flow. */
+.bench .board {
+  position: static;
+  max-width: none;
+  margin-top: 9px;
+  backdrop-filter: none;
+}
+
 /* The ASR switch on the start page.
 
    **It is a sliding toggle now, and the objection to one was right.** The note
