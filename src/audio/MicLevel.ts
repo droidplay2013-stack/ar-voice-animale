@@ -1,7 +1,8 @@
 import type { Disposable } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
 import type { RoomSense } from './RoomSense';
-import { brightness, looksLikeWhistle, looksLikeWind } from './spectrumShape';
+import { periodicity, VOICED } from './periodicity';
+import { brightness, looksLikeWhistle } from './spectrumShape';
 
 /**
  * How loud the room is, and when something in it went bang.
@@ -101,6 +102,22 @@ const WHISTLE_OVER_ROOM = 2.5;
 
 /** The shortest gap between two claps, in seconds. */
 const CLAP_GAP = 0.22;
+
+/**
+ * How long a strike is watched before it is believed, in seconds.
+ *
+ * Seventy milliseconds, which is what the board path settled on and for the
+ * same reason: long enough that a syllable is still going, short enough that
+ * nobody notices the wait. In seconds and not in frames, because the frame rate
+ * here is whatever the renderer is managing at the time.
+ */
+const TAIL_SECONDS = 0.07;
+
+/** Above this share of the strike's own peak, the sound has not finished. */
+const RING_SHARE = 0.65;
+
+/** At most this share of the watched frames may still be ringing. */
+const RING_ALLOWED_SHARE = 1 / 3;
 /**
  * Above this share of the energy up high, the transient was a snap.
  *
@@ -170,6 +187,14 @@ export class MicLevel implements RoomSense, Disposable {
   private power = new Float32Array(0);
   /** Hertz per frequency bin, so the low band can be found at any sample rate. */
   private binHz = 0;
+  /** Scratch for `periodicity`, sized with the window. */
+  private period = new Float32Array(0);
+  /** The strike being watched: its loudness, its brightness, and the wait. */
+  private strike = 0;
+  private strikeBright = 0;
+  private weighing = 0;
+  private ringing = 0;
+  private watched = 0;
   private blowing = 0;
   /** Seconds of unbroken unvoiced noise, which is what makes it a blow. */
   private windHeld = 0;
@@ -308,6 +333,8 @@ export class MicLevel implements RoomSense, Disposable {
       this.samples = new Float32Array(analyser.fftSize);
       this.spectrum = new Float32Array(analyser.frequencyBinCount);
       this.power = new Float32Array(analyser.frequencyBinCount);
+      // A quarter of the window: `periodicity` decimates by four.
+      this.period = new Float32Array(analyser.fftSize / 4);
       this.binHz = context.sampleRate / analyser.fftSize;
       this.lastTime = undefined;
       return true;
@@ -342,6 +369,11 @@ export class MicLevel implements RoomSense, Disposable {
     this.blowing = 0;
     this.windHeld = 0;
     this.whistling = 0;
+    this.weighing = 0;
+    this.ringing = 0;
+    this.watched = 0;
+    this.strike = 0;
+    this.strikeBright = 0;
     this.lastTime = undefined;
     this.sound.level = 0;
     this.sound.clap = false;
@@ -361,6 +393,11 @@ export class MicLevel implements RoomSense, Disposable {
     this.blowing = 0;
     this.windHeld = 0;
     this.whistling = 0;
+    this.weighing = 0;
+    this.ringing = 0;
+    this.watched = 0;
+    this.strike = 0;
+    this.strikeBright = 0;
     this.sound.level = 0;
     this.sound.clap = false;
     this.sound.snap = false;
@@ -455,7 +492,14 @@ export class MicLevel implements RoomSense, Disposable {
     // clap was simply a loud moment, and loudness was all the swell knew — so
     // every clap gave a jump *and* a lurch in size.
     const spectrum = this.readSpectrum(analyser);
-    const voiced = !looksLikeWind(spectrum, this.binHz, this.power);
+    // **Read in the time domain, because the spectrum could not answer it.**
+    // See `periodicity`: counting prominent bins called half of all real
+    // breath a voice, which is what broke the blow, the snap and the letter at
+    // once. `this.samples` is already filled, above, for the loudness.
+    // The context's rate, not the analyser's — a stand-in analyser in a test
+    // has no context of its own, and the rate is the context's property anyway.
+    const rate = this.context?.sampleRate ?? 0;
+    const voiced = periodicity(this.samples, rate, this.period) >= VOICED;
     // Asked before anything else uses `voiced`, because a whistle *is* tonal
     // and would otherwise swell the letter as though it were a shout. It is a
     // single tone where a voice is a comb, and it gets its own answer.
@@ -475,9 +519,12 @@ export class MicLevel implements RoomSense, Disposable {
       this.peak > floor ? Math.min(1, Math.max(0, (rms - floor) / (this.peak - floor))) : 0;
     // Only a voice swells the letter. A clap is loud and is not a voice, so it
     // no longer counts; neither does a blow, which has its own answer.
-    // A whistle needs no exclusion here: `voiced` means a harmonic *comb*, and
-    // a whistle is one tone with no family, so it already reads as unvoiced.
-    const loudness = voiced ? measured : 0;
+    // And a whistle needs excluding **by name**. It did not when the voicing
+    // test counted prominent bins, because a comb was what that looked for.
+    // A period is not: a pure tone repeats at every multiple of its own period,
+    // so a whistle scores as high as any voice. Nothing in the period can tell
+    // the two apart, so the exclusion is written here rather than hidden in it.
+    const loudness = voiced && !whistling ? measured : 0;
 
     // Asymmetric, and the asymmetry is the whole feel of it: the letter must
     // leap the instant the child shouts and sink back slowly enough to look
@@ -489,18 +536,45 @@ export class MicLevel implements RoomSense, Disposable {
     // against a slow average rather than a fixed number, so it works in a quiet
     // room and in a noisy one.
     this.sinceClap += delta;
-    const banged =
-      !voiced &&
-      rms > clapFloor &&
-      rms > this.average * CLAP_RATIO &&
-      this.sinceClap >= CLAP_GAP;
-    if (banged) this.sinceClap = 0;
-    // One transient, one answer. Which of the two it is comes from the only
-    // thing that separates them — how much of it is up high.
-    const bright = banged && brightness(this.spectrum, this.binHz, this.power) >= SNAP_BRIGHTNESS;
-    const clapped = banged && !bright;
-    const snapped = banged && bright;
-    this.average += (rms - this.average) * (1 - Math.exp(-3 * delta));
+    let clapped = false;
+    let snapped = false;
+    if (this.weighing > 0) {
+      // **Watching the strike finish — the test that replaced `!voiced`.**
+      // A transient used to have to read as unvoiced, and the measure that
+      // answered that called half of all real breath a voice, so the snap did
+      // nothing most of the time. What actually separates a strike from a
+      // shouted syllable is not its shape but that **it is over**: seventy
+      // milliseconds after a clap the room is back where it was, and seventy
+      // milliseconds into a syllable the child is still saying it. The board
+      // path measured the same thing and found no overlap — a clap sits at 5%
+      // of its own peak, a snap at 17%, a syllable at 78% and above.
+      this.weighing -= delta;
+      this.watched += 1;
+      if (rms > this.strike) this.strike = rms;
+      else if (rms >= this.strike * RING_SHARE) this.ringing += 1;
+      if (this.weighing <= 0) {
+        this.weighing = 0;
+        if (this.watched > 0 && this.ringing / this.watched <= RING_ALLOWED_SHARE) {
+          // Which of the two it was comes from the only thing that separates
+          // them — how much of it is up high — measured at the strike and not
+          // now, because by now the crack is gone and only the room is left.
+          snapped = this.strikeBright >= SNAP_BRIGHTNESS;
+          clapped = !snapped;
+          this.sinceClap = 0;
+        }
+      }
+    } else if (rms > clapFloor && rms > this.average * CLAP_RATIO && this.sinceClap >= CLAP_GAP) {
+      this.strike = rms;
+      this.strikeBright = brightness(this.spectrum, this.binHz, this.power);
+      this.ringing = 0;
+      this.watched = 0;
+      this.weighing = TAIL_SECONDS;
+    }
+    // The room a strike is judged against is the room from *before* it, not the
+    // strike's own tail, so the average stops while one is being weighed.
+    if (this.weighing <= 0) {
+      this.average += (rms - this.average) * (1 - Math.exp(-3 * delta));
+    }
 
     // Breath and a clap are both unvoiced noise; only their length tells them
     // apart. Requiring the noise to have *lasted* is what keeps a clap from

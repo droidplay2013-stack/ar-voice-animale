@@ -633,3 +633,96 @@ against on the hint line underneath.
 «نفخ — أكمِل قليلاً» is a deliberate fifth verdict: the windows where the
 turbulence qualifies but the run is not yet five long. A readout that claimed a
 blow while the lamp was still refusing one would be worse than no readout.
+
+## Half of all breath read as a voice, and nothing worked
+
+Blowing did nothing in the game. Snapping did nothing. Whistling, shouting and
+blowing all did the same thing — they grew the letter. Four complaints, one
+cause, and it was not in the board path at all: the board path is the start
+page and the bench, while the game has always heard through
+[`MicLevel.ts`](../src/audio/MicLevel.ts) and its FFT.
+
+One measure gated all four. `looksLikeWind` asked whether a frame of spectrum
+held a pitch, by counting bins that stood over their neighbours, and `MicLevel`
+routed everything on its answer: the letter grew on a voice, the dust scattered
+on breath, and a strike had to read as *not* a voice.
+
+Measured against breath with the statistics a real analyser produces —
+exponentially distributed bins about a sloping mean, high-passed below 200 Hz as
+every handset does, dead above 9 kHz — rather than against the smooth
+mathematical slope its tests fed it:
+
+```
+breath called a voice, noise floor -118 dB    95 of 200
+breath called a voice, noise floor -105 dB   172 of 200
+breath called a voice, noise floor  -95 dB   168 of 200
+```
+
+Between half and five-sixths of all real breath. The cause is the method, not a
+threshold: across five hundred exponentially distributed bins, three accidental
+"harmonics" are easy to find, and the clamp at the dead top end flattens a bin's
+neighbours so anything above it towers over their median. Two repairs were
+measured — band-limiting to 4 kHz with an absolute energy gate, and the same
+with a gate on the band's own median — and both cured breath only by calling a
+low voice breath instead. At a fundamental of 110 Hz the harmonics are two or
+three bins apart, so nothing inside a ±4-bin window looks prominent to any of
+these rules, the old one included.
+
+### The period, read where a period lives
+
+[`periodicity.ts`](../src/audio/periodicity.ts) is a normalised autocorrelation
+over the waveform, decimated fourfold, across the lags for 70 to 400 Hz, with a
+first-difference pre-emphasis. Measured over forty seeds each:
+
+```
+                     min   median   max
+voice, f0 110       0.54     0.73   0.79
+voice, f0 180       0.76     0.83   0.85
+voice, f0 260       0.77     0.81   0.82
+blow at the mouth   0.12     0.15   0.24
+breath, hissy       0.13     0.16   0.24
+clap                0.32     0.49   0.70
+```
+
+Breath at or under 0.24 against a voice at or over 0.54 — a factor of two of
+clear air, and the threshold sits at 0.40. The pre-emphasis is what opened that
+gap: without it the blow reached 0.66 against a voice at 0.74, and the test that
+proves this fails when it is removed.
+
+### A clap is not judged by its shape but by its ending
+
+The clap in that table is the limit, and it is written into the tests rather
+than papered over: a clap's energy lands in about thirty decimated samples, so
+the correlation over them is statistical noise and runs as high as 0.70.
+
+So the strike is no longer asked whether it is a voice. It is asked whether it
+**finished** — which is what the board path measured, and there the two do not
+overlap at all. As a share of the strike's own peak over the five windows that
+follow it:
+
+```
+clap        5   5   5   5   5
+snap       17  17  17  17  17
+syllable  100 100  93  78  83
+```
+
+`MicLevel` now watches a candidate strike for seventy milliseconds and believes
+it only if no more than a third of the frames are still at 65% of its peak.
+Which of the two it was comes from the brightness captured **at** the strike,
+not at the end of the window — by then the crack is gone and only the room is
+left.
+
+Three things were learnt that are worth keeping:
+
+- **A fixture can flatter a rule into looking right.** Fourteen tests passed on
+  `looksLikeWind`. They fed it a smooth curve clamped at −75 dB, which is not a
+  thing any microphone produces. The measure and its tests were removed
+  together.
+- **A test that guards one of a pair guards neither.** "Does not call a shout a
+  clap" counted claps only. With the tail rule taken out, a held «آآآ» fires a
+  *snap* — it has a bright comb above 2 kHz — and the test passed anyway. It
+  counts both now.
+- **The fake microphone has to make the sound it says it is making.** Its
+  waveform was a square wave at the Nyquist rate for all four noises, because
+  the shape only ever reached the code through the spectrum. It reaches it
+  through the waveform now, so the fixture had to as well.

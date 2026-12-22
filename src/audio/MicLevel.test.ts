@@ -4,6 +4,17 @@ import { MicLevel } from './MicLevel';
 
 const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 
+/** Noise that is the same every run, so a failure is a fault and not a seed. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
  * A microphone the test speaks into.
  *
@@ -45,9 +56,50 @@ function installMicrophone(): {
       // own, so what matters is whether the *source* was unwired from it.
     },
     getFloatTimeDomainData(target: Float32Array) {
-      // A square wave at the requested amplitude: the RMS of it *is* the
-      // amplitude, which keeps the test's arithmetic readable.
-      for (let i = 0; i < target.length; i++) target[i] = i % 2 === 0 ? amplitude : -amplitude;
+      // **The waveform has to match the sound the test says it is making.**
+      // This used to be a square wave at the Nyquist rate whatever `shape`
+      // said, because the shape only ever reached the code through the
+      // spectrum. It now reaches it through the waveform too — what tells a
+      // voice from breath is the period in the samples — so a fixture that
+      // feeds one waveform for all four sounds is a fixture that cannot catch
+      // the thing being tested. Each is written at unit RMS and scaled, so the
+      // RMS of what comes out is still the amplitude the test asked for and
+      // the arithmetic above stays readable.
+      const rand = seeded(7);
+      if (shape === 'whistle') {
+        // One tone and nothing else: a pure 2.5 kHz sine.
+        const k = (2 * Math.PI * 2500) / 44100;
+        for (let i = 0; i < target.length; i++) {
+          target[i] = Math.SQRT2 * amplitude * Math.sin(k * i);
+        }
+      } else if (shape === 'voice') {
+        // A pitch and its harmonics — a period a child's voice would have.
+        let power = 0;
+        for (let i = 0; i < target.length; i++) {
+          const t = i / 44100;
+          let v = 0;
+          for (let h = 1; h <= 12; h++) v += Math.sin(2 * Math.PI * 170 * h * t) / h;
+          target[i] = v;
+          power += v * v;
+        }
+        const rms = Math.sqrt(power / target.length) || 1;
+        for (let i = 0; i < target.length; i++) {
+          target[i] = ((target[i] as number) * amplitude) / rms;
+        }
+      } else {
+        // Breath and a strike are both noise, which has no period at all. The
+        // difference between them is length, and length is not one window.
+        let power = 0;
+        for (let i = 0; i < target.length; i++) {
+          const v = rand() * 2 - 1;
+          target[i] = v;
+          power += v * v;
+        }
+        const rms = Math.sqrt(power / target.length) || 1;
+        for (let i = 0; i < target.length; i++) {
+          target[i] = ((target[i] as number) * amplitude) / rms;
+        }
+      }
     },
     getFloatFrequencyData(target: Float32Array) {
       // Decibels, as the real one reports. Eight bins cover the blow band at
@@ -133,6 +185,42 @@ function fromQuiet(mic: MicLevel, rig: { feed: (v: number) => void; tick: () => 
     rig.tick();
     mic.read();
   }
+}
+
+/**
+ * Strikes once and waits for the answer.
+ *
+ * A strike is no longer answered in the frame it lands: the detector watches it
+ * for seventy milliseconds to see whether it *finished*, because that, and not
+ * the shape of one frame, is what tells a clap from a shouted syllable. So the
+ * test has to do what a hand does — make the noise, then stop making it — and
+ * read across the watch window. It returns whichever frame carried the answer,
+ * and the last frame if none did.
+ */
+function strike(
+  mic: MicLevel,
+  rig: {
+    feed: (v: number) => void;
+    tick: () => void;
+    sound: (k: 'voice' | 'wind' | 'snap' | 'whistle') => void;
+  },
+  kind: 'wind' | 'snap',
+  amplitude: number,
+  quiet = 0.01,
+) {
+  rig.sound(kind);
+  rig.feed(amplitude);
+  let answer = { ...mic.read() };
+  rig.feed(quiet);
+  // Eight frames at sixty a second is a hundred and thirty milliseconds, which
+  // comfortably covers the window without hiding a rule that waits too long.
+  for (let i = 0; i < 8; i++) {
+    rig.tick();
+    const frame = { ...mic.read() };
+    if (frame.clap || frame.snap) return frame;
+    answer = frame;
+  }
+  return answer;
 }
 
 /** Reads `frames` frames at one amplitude, a frame apart, and returns the last. */
@@ -222,11 +310,9 @@ describe('MicLevel', () => {
     await mic.start();
 
     hold(mic, rig, 0.01, 40);
-    // A clap is broadband noise, not a voice — which is the property the
-    // detector routes on, so the test has to feed the right shape.
-    rig.sound('wind');
-    rig.feed(0.6);
-    const bang = mic.read();
+    // A clap is broadband noise, not a voice, and — the part that matters — it
+    // is over almost at once. Both are fed: the noise, then the silence after.
+    const bang = strike(mic, rig, 'wind', 0.6);
 
     expect(bang.clap).toBe(true);
     mic.dispose();
@@ -243,13 +329,20 @@ describe('MicLevel', () => {
 
     // The onset of «آآآ» is a loud moment following a quiet one, which is
     // exactly the shape of a clap by loudness alone. It is a voice, so it is
-    // not one.
-    let claps = 0;
+    // neither a clap nor a snap.
+    //
+    // **Both are counted, and that is the point of the test.** It used to count
+    // claps alone, and a shout that fired a *snap* passed it — which is exactly
+    // what happens when the rule that asks whether the strike finished is taken
+    // out: a held «آآآ» has a bright comb above 2 kHz, so it is read as the
+    // brighter of the two. A test that guards one of the pair guards neither.
+    let strikes = 0;
     for (let i = 0; i < 30; i++) {
       rig.tick();
-      if (mic.read().clap) claps += 1;
+      const frame = mic.read();
+      if (frame.clap || frame.snap) strikes += 1;
     }
-    expect(claps).toBe(0);
+    expect(strikes).toBe(0);
     mic.dispose();
   });
 
@@ -323,10 +416,20 @@ describe('MicLevel', () => {
     rig.sound('wind');
     rig.feed(0.6);
     let claps = 0;
+    // The noise is left running, as a hand held against a microphone would
+    // leave it. Nothing here goes quiet, so nothing here should be a clap at
+    // all — but the frame the strike was armed on must not count twice either.
     for (let i = 0; i < 10; i++) {
       rig.tick();
       if (mic.read().clap) claps += 1;
     }
+    // And the real thing: one clap, made and finished, is one clap.
+    rig.feed(0.01);
+    for (let i = 0; i < 20; i++) {
+      rig.tick();
+      mic.read();
+    }
+    if (strike(mic, rig, 'wind', 0.6).clap) claps += 1;
 
     // A single clap lasts several frames. Each one is not a new clap, and a
     // letter that hopped ten times for one clap reads as broken.
@@ -427,9 +530,7 @@ describe('MicLevel', () => {
       const mic = new MicLevel(silent());
       await mic.start();
       hold(mic, rig, 0.01, 40);
-      rig.sound(kind);
-      rig.feed(0.7);
-      const bang = { ...mic.read() };
+      const bang = strike(mic, rig, kind, 0.7);
       mic.dispose();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
@@ -543,9 +644,7 @@ describe('MicLevel', () => {
         rig.tick();
         mic.read();
       }
-      rig.sound('wind');
-      rig.feed(0.08 * scale);
-      const bang = mic.read().clap;
+      const bang = strike(mic, rig, 'wind', 0.08 * scale, 0.002 * scale).clap;
       mic.dispose();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
@@ -597,9 +696,7 @@ describe('MicLevel', () => {
         rig.tick();
         mic.read();
       }
-      rig.sound('snap');
-      rig.feed(0.08 * scale);
-      const bang = mic.read().snap;
+      const bang = strike(mic, rig, 'snap', 0.08 * scale, 0.002 * scale).snap;
       mic.dispose();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
