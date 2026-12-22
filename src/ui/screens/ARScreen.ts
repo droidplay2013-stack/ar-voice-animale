@@ -4,6 +4,7 @@ import { COMMAND_BUTTONS, createClipButton, createCommandButton } from '../clipC
 import { orderClipButtons } from '@/animals/polishedMoves';
 import { el, type Screen } from '../Screen';
 import { createBoardMonitor } from '../boardMonitor';
+import { createRoomControls } from '../roomControls';
 import { createArCoach } from '../arCoach';
 
 /**
@@ -259,7 +260,7 @@ export class ARScreen implements Screen {
     );
 
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back]),
+      el('header', { className: 'hud__bar' }, [back, createRoomControls(context).element]),
       guideLine,
       board.element,
       coach.element,

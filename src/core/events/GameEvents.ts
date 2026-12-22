@@ -231,6 +231,21 @@ export interface GameEvents {
   /** The room, every frame, whatever the quiz is doing. Drives the live meter. */
   'audio:room': { level: number; blow: number };
   /**
+   * How much of the room to let through, 0 (muted) to 1 (wide open).
+   *
+   * Sent by the control in AR. The game holds the value rather than reading the
+   * stored one per frame, so this is how a change reaches it mid-round — which
+   * is the point: a noisy room is discovered while playing, not before.
+   */
+  'audio:sensitivity': { value: number };
+  /**
+   * How far to darken the camera picture, 0 to 1.
+   *
+   * Sent by the same control. The dust cannot be made brighter without becoming
+   * a smear, so a bright room is answered by lowering the room.
+   */
+  'ar:dim': { value: number };
+  /**
    * What the board is sending, for the monitor on screen.
    *
    * Throttled, not per reading: the board speaks 50 times a second and a panel

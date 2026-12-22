@@ -401,3 +401,23 @@ function rule_of(css: string, selector: string): string {
   const at = css.indexOf(`${selector} {`);
   return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
 }
+
+
+describe('the panels that fold away', () => {
+  it('really hides the lamps the phone\u2019s microphone does not get', () => {
+    // A `display` of its own defeats an element's `hidden` attribute without a
+    // word of complaint. The lamps are a grid, so the attribute alone does
+    // nothing — the bench would look correct in a test and wrong on the page.
+    const css = readFileSync(join(process.cwd(), 'src/ui/styles/main.css'), 'utf8');
+
+    expect(css).toMatch(/\.bench__lamps\[hidden\][^{]*\{\s*display:\s*none/);
+  });
+
+  it('really folds the dials away', () => {
+    // Same trap, same cost: the tray is a grid, and an adult's two sliders
+    // sitting open across a child's screen is the one thing it must not do.
+    const css = readFileSync(join(process.cwd(), 'src/ui/styles/main.css'), 'utf8');
+
+    expect(css).toMatch(/\.dials__tray\[hidden\]\s*\{\s*display:\s*none/);
+  });
+});

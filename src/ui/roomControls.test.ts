@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { GameContext } from '@/app/GameContext';
+import { EventBus } from '@/core/EventBus';
+import type { GameEvents } from '@/core/events/GameEvents';
+import { readSensitivity, writeSensitivity } from '@/audio/sensitivity';
+import { readCameraDim, writeCameraDim } from '@/fx/cameraDimPreference';
+import { createRoomControls } from './roomControls';
+
+/**
+ * The two dials in the AR header.
+ *
+ * They exist because both questions they answer can only be asked while the
+ * round is running: whether the room is too noisy is discovered when the letter
+ * sits inflated with nobody speaking, and whether it is too bright is
+ * discovered when the dust is invisible against a sunlit table.
+ *
+ * What these tests hold is that the panel never lies about the state it is
+ * showing — a slider that opens at a default while the game is running at some
+ * other value is worse than no slider, because the adult then moves it and the
+ * first thing they do is change a setting they meant to leave alone.
+ */
+function build(): {
+  element: HTMLElement;
+  bus: EventBus<GameEvents>;
+  heard: number[];
+  dimmed: number[];
+} {
+  const bus = new EventBus<GameEvents>();
+  const heard: number[] = [];
+  const dimmed: number[] = [];
+  bus.on('audio:sensitivity', ({ value }) => heard.push(value));
+  bus.on('ar:dim', ({ value }) => dimmed.push(value));
+  const { element } = createRoomControls({ bus } as unknown as GameContext);
+  return { element, bus, heard, dimmed };
+}
+
+const sliders = (element: HTMLElement): HTMLInputElement[] =>
+  [...element.querySelectorAll<HTMLInputElement>('.dials__slider')];
+const mute = (element: HTMLElement): HTMLButtonElement =>
+  element.querySelector('.dials__mute') as HTMLButtonElement;
+const opener = (element: HTMLElement): HTMLButtonElement =>
+  element.querySelector('.dials__open') as HTMLButtonElement;
+const tray = (element: HTMLElement): HTMLElement =>
+  element.querySelector('.dials__tray') as HTMLElement;
+
+const drag = (slider: HTMLInputElement, value: number): void => {
+  slider.value = String(value);
+  slider.dispatchEvent(new Event('input'));
+};
+
+describe('the dials in the AR header', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('stays folded away until it is asked for', () => {
+    // A child is holding this screen. A strip of sliders across it is four
+    // things to poke that are not the game.
+    const { element } = build();
+
+    expect(tray(element).hasAttribute('hidden')).toBe(true);
+    expect(opener(element).getAttribute('aria-expanded')).toBe('false');
+
+    opener(element).click();
+
+    expect(tray(element).hasAttribute('hidden')).toBe(false);
+    expect(opener(element).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opens each slider where the game is actually running', () => {
+    writeSensitivity(0.25);
+    writeCameraDim(0.4);
+
+    const { element } = build();
+    const [ear, lamp] = sliders(element);
+
+    expect(ear?.value).toBe('25');
+    expect(lamp?.value).toBe('40');
+  });
+
+  it('keeps the sensitivity it was given, past the end of the round', () => {
+    const { element, heard } = build();
+
+    drag(sliders(element)[0]!, 30);
+
+    expect(heard.at(-1)).toBeCloseTo(0.3, 5);
+    // Written, not only announced: the next round reads the stored value, and
+    // a room that was quietened once should not come back loud.
+    expect(readSensitivity()).toBeCloseTo(0.3, 5);
+  });
+
+  it('mutes and comes back to where it was, not to a default', () => {
+    // The undo matters more than the mute. An adult who silenced a noisy room
+    // at 0.3 and then let it back in at 0.6 has had the game change under the
+    // child twice, and only asked for it once.
+    writeSensitivity(0.3);
+    const { element, heard } = build();
+
+    mute(element).click();
+    expect(heard.at(-1)).toBe(0);
+    expect(mute(element).getAttribute('aria-pressed')).toBe('true');
+
+    mute(element).click();
+    expect(heard.at(-1)).toBeCloseTo(0.3, 5);
+    expect(mute(element).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('treats a slider dragged to zero as a mute it can undo', () => {
+    writeSensitivity(0.45);
+    const { element, heard } = build();
+
+    drag(sliders(element)[0]!, 0);
+    expect(heard.at(-1)).toBe(0);
+    expect(mute(element).getAttribute('aria-pressed')).toBe('true');
+
+    mute(element).click();
+    expect(heard.at(-1)).toBeCloseTo(0.45, 5);
+  });
+
+  it('dims the room and remembers it', () => {
+    const { element, dimmed } = build();
+
+    drag(sliders(element)[1]!, 35);
+
+    expect(dimmed.at(-1)).toBeCloseTo(0.35, 5);
+    expect(readCameraDim()).toBeCloseTo(0.35, 5);
+  });
+});

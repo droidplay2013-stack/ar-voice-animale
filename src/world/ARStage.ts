@@ -13,6 +13,7 @@ import {
   type Object3D,
 } from 'three';
 import { castShadowFrom, createContactShadow } from './contactShadow';
+import { CameraDim } from '@/fx/CameraDim';
 import { disposeSubtree } from './disposeSubtree';
 import type { Stage } from './Stage';
 
@@ -39,6 +40,9 @@ export interface ARStageOptions {
  */
 export class ARStage implements Stage {
   readonly scene = new Scene();
+
+  /** The dark pane over the camera picture. Off until an adult asks for it. */
+  private readonly dimmer = new CameraDim();
   /** Everything that stands on the floor hangs off this, so re-placing is one move. */
   private readonly anchor = new Group();
   private animal: Object3D | undefined;
@@ -56,6 +60,9 @@ export class ARStage implements Stage {
 
   constructor(distanceMeters: number, options: ARStageOptions = {}) {
     this.scene.add(...createLights());
+    // Its place in this list does not matter: it carries a render order of its
+    // own and is drawn before everything. See `CameraDim`.
+    this.scene.add(this.dimmer.mesh);
     if (options.simulatedRoom) this.scene.add(createReferenceRoom());
 
     // -Z is straight ahead of the viewer at session start, by definition of the
@@ -83,6 +90,17 @@ export class ARStage implements Stage {
    */
   setAnimalOffset(x: number, z: number): void {
     this.shadowPivot.position.set(x, 0, z);
+  }
+
+  /**
+   * How far to darken the camera picture, 0 to 1.
+   *
+   * The dust is drawn at a fixed brightness and cannot simply be turned up
+   * without becoming a smear, so a bright room is dealt with from the other
+   * side: the room goes down and the dust stands out by contrast.
+   */
+  setCameraDim(value: number): void {
+    this.dimmer.dim = value;
   }
 
   /** Where the scene stands, in reference-space metres. */
@@ -130,6 +148,7 @@ export class ARStage implements Stage {
   }
 
   dispose(): void {
+    this.dimmer.dispose();
     disposeSubtree(this.scene);
     this.scene.clear();
     this.animal = undefined;

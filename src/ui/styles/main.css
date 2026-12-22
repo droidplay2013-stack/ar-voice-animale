@@ -1557,6 +1557,14 @@ body {
   margin-top: 9px;
 }
 
+/* `display` on an element defeats its own `hidden` attribute, silently: the
+   phone's microphone would keep a board's four lamps under it and the code
+   hiding them would look right. */
+.bench__meter[hidden],
+.bench__lamps[hidden] {
+  display: none;
+}
+
 .bench__lamp {
   padding: 5px 2px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1837,6 +1845,89 @@ body {
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* The two dials an adult reaches for mid-round: how much the room is heard,
+   and how dark the camera picture is behind the dust. Folded away by default,
+   because a child is holding this screen. */
+.dials {
+  position: relative;
+  pointer-events: auto;
+}
+
+.dials__open {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.dials__open--on {
+  background: var(--accent);
+  color: #1b1205;
+  transform: rotate(45deg);
+}
+
+.dials__tray {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  width: min(74vw, 260px);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(14, 12, 22, 0.86);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.dials__tray[hidden] {
+  display: none;
+}
+
+.dials__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dials__icon {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.dials__slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dials__mute {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dials__mute--off {
+  background: rgba(255, 94, 94, 0.3);
 }
 
 .hud__footer {

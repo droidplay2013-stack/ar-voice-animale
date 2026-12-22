@@ -1,5 +1,6 @@
 import type { Logger } from '@/core/Logger';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
+import { readRoomSenseSource } from '@/audio/roomSensePreference';
 import type { RoomSense } from '@/audio/RoomSense';
 import { createBoardMonitor } from './boardMonitor';
 import { el } from './Screen';
@@ -22,6 +23,12 @@ export interface BoardBench {
   readonly element: HTMLElement;
   /** Lets the microphone go. Safe to call when it was never taken. */
   stop(): void;
+  /**
+   * Re-reads the chosen source and reshapes the bench for it. Called when the
+   * switch above it changes, because the bench built for a board is not the
+   * bench the phone's microphone needs.
+   */
+  retune(): void;
 }
 
 /**
@@ -32,13 +39,15 @@ export interface BoardBench {
  * phone at a table and find a surface first. For showing that the simulated
  * board works at all — and that it is a *board* and not the phone's FFT — none
  * of that is relevant. So the same monitor runs here, on whatever source is
- * currently chosen, with the four effects lit as they are decided.
+ * currently chosen.
  *
- * **It tests the chosen source, not a fixed one.** That is the whole
- * demonstration: pick «ميكروفون الجهاز» and the serial panel is absent because
- * there is no board behind it, while the effects still light; pick «أردوينو
- * محاكى» and the lines appear. The difference is visible in one screen without
- * taking anything on trust.
+ * **It is two benches, not one.** A board — real or simulated — is the thing
+ * under test: it gets the full trial, with the four effects lit as it decides
+ * them and its serial lines on screen. The phone's microphone is not under
+ * test; it is the device the whole program already depends on, and the only
+ * question worth asking of it is whether it opens. So it gets one press and a
+ * tick, and none of the lamps that would invite an adult to judge the FFT by
+ * how brightly it blinks here.
  *
  * **It holds the microphone while it runs**, which is why it has to be stopped
  * rather than merely hidden: the speech recogniser wants the same device.
@@ -56,7 +65,7 @@ export function createBoardBench(
   makeEars: (logger: Logger) => RoomSense = chooseRoomSense,
 ): BoardBench {
   const monitor = createBoardMonitor();
-  const status = el('p', { className: 'bench__status', text: 'اضغط للتجربة' });
+  const status = el('p', { className: 'bench__status', text: '' });
 
   const lamps = EFFECTS.map(({ label }) =>
     el('span', { className: 'bench__lamp', text: label }),
@@ -64,14 +73,29 @@ export function createBoardBench(
   const lit = EFFECTS.map(() => 0);
 
   const meter = el('span', { className: 'bench__fill' });
+  const meterBox = el('div', { className: 'bench__meter' }, [meter]);
+  const lampBox = el('div', { className: 'bench__lamps' }, lamps);
   const run = el('button', {
     className: 'bench__run',
-    text: 'جرّب المؤثّرات',
+    text: '',
     attrs: { type: 'button' },
   });
 
+  /** True while a board is chosen: the only case the full trial is about. */
+  let testingABoard = true;
+
   let ears: RoomSense | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+
+  const idleRun = (): string => (testingABoard ? 'جرّب المؤثّرات' : 'تأكَّد من الميكروفون');
+  const idleStatus = (): string => (testingABoard ? 'اضغط للتجربة' : 'اضغط للتأكُّد');
+
+  const refusal = (why: RoomSense['refusedBecause']): string =>
+    why === 'denied'
+      ? 'رُفض الميكروفون'
+      : why === 'insecure'
+        ? 'الصفحة ليست على https'
+        : 'لا مصدر صوت هنا';
 
   const stop = (): void => {
     if (timer !== undefined) clearInterval(timer);
@@ -84,9 +108,9 @@ export function createBoardBench(
     monitor.clear();
     for (const lamp of lamps) lamp.classList.remove('bench__lamp--on');
     meter.style.width = '0%';
-    run.textContent = 'جرّب المؤثّرات';
+    run.textContent = idleRun();
     run.classList.remove('bench__run--on');
-    status.textContent = 'اضغط للتجربة';
+    status.textContent = idleStatus();
   };
 
   const tick = (): void => {
@@ -131,12 +155,7 @@ export function createBoardBench(
 
     if (!open) {
       const why = mine.refusedBecause;
-      status.textContent =
-        why === 'denied'
-          ? 'رُفض الميكروفون'
-          : why === 'insecure'
-            ? 'الصفحة ليست على https'
-            : 'لا مصدر صوت هنا';
+      status.textContent = refusal(why);
       mine.dispose();
       ears = undefined;
       return;
@@ -150,17 +169,55 @@ export function createBoardBench(
     timer = setInterval(tick, REFRESH_MS);
   };
 
+  /**
+   * The phone's whole test: can it be opened. One press, one answer, and the
+   * device goes straight back — a tick that left the microphone held would cost
+   * the next mode the recogniser, which is a steep price for a tick.
+   */
+  const check = async (): Promise<void> => {
+    status.textContent = 'يفتح الميكروفون…';
+    const mine = makeEars(logger);
+    ears = mine;
+    const open = await mine.start();
+    if (ears !== mine) {
+      mine.stop();
+      mine.dispose();
+      return;
+    }
+    const why = mine.refusedBecause;
+    mine.stop();
+    mine.dispose();
+    ears = undefined;
+    status.textContent = open ? '✓ الميكروفون يعمل' : refusal(why);
+  };
+
   run.addEventListener('click', () => {
     if (ears || timer !== undefined) stop();
-    else void start();
+    else if (testingABoard) void start();
+    else void check();
   });
+
+  const retune = (): void => {
+    const wanted = readRoomSenseSource() !== 'phone';
+    // Stop first and unconditionally: a trial running on the old source is
+    // holding a device the new source is about to ask for.
+    stop();
+    testingABoard = wanted;
+    meterBox.hidden = !wanted;
+    lampBox.hidden = !wanted;
+    monitor.clear();
+    run.textContent = idleRun();
+    status.textContent = idleStatus();
+  };
 
   const element = el('div', { className: 'bench' }, [
     el('div', { className: 'bench__head' }, [run, status]),
-    el('div', { className: 'bench__meter' }, [meter]),
-    el('div', { className: 'bench__lamps' }, lamps),
+    meterBox,
+    lampBox,
     monitor.element,
   ]);
 
-  return { element, stop };
+  retune();
+
+  return { element, stop, retune };
 }

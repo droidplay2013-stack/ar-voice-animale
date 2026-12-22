@@ -2,7 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
-import { createBoardBench } from '../boardBench';
+import { createBoardBench, type BoardBench } from '../boardBench';
 import { createGuideFace } from '../guideFace';
 import { MENU_MOTES } from '../menuMotes';
 import { createModeIcon } from '../menuIcons';
@@ -99,6 +99,15 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
 export class MenuScreen implements Screen {
   readonly id = 'menu';
   private readonly resources = new DisposableStore();
+
+  /**
+   * The bench, held so the switch can reshape it.
+   *
+   * The switch is built before the bench, so the handler cannot close over it;
+   * and without the handover the bench would keep showing a board's four lamps
+   * after the adult moved the setting back to the phone's microphone.
+   */
+  private bench?: BoardBench;
 
   mount(context: GameContext): HTMLElement {
     const buttons = MENU_ENTRIES.map((entry) => {
@@ -503,6 +512,9 @@ export class MenuScreen implements Screen {
       other.setAttribute('aria-checked', String(its === now));
     }
     detail.textContent = SOURCE_LABELS[now].detail;
+    // A trial running on the old source is holding a device the new one wants,
+    // and the lamps belong to a board that is no longer chosen.
+    this.bench?.retune();
   }
 
   /**
@@ -515,6 +527,7 @@ export class MenuScreen implements Screen {
    */
   private buildBench(context: GameContext): HTMLElement {
     const bench = createBoardBench(context.logger);
+    this.bench = bench;
     this.resources.addFn(() => bench.stop());
     return bench.element;
   }

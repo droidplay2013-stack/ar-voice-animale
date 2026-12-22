@@ -1,0 +1,110 @@
+import type { PreferenceStore } from '@/voice/hearingPreference';
+import type { RoomSound } from './MicLevel';
+
+const KEY = 'ar-voice-animals:mic-sensitivity';
+
+/**
+ * The default, which is not the most sensitive setting.
+ *
+ * A room with a fan, a television or a sibling in it reads as a child holding a
+ * long quiet note, and the letter then sits inflated and never comes down —
+ * reported as «يستمر بالتضخم كان هنالك ضوضاء». The honest default is therefore
+ * slightly deaf: a child has to mean it.
+ */
+export const DEFAULT_SENSITIVITY = 0.6;
+
+/**
+ * The quietest the gate can be set to demand, as a share of the running peak.
+ *
+ * At sensitivity 1 the gate is open and the old behaviour is back, for a silent
+ * room. At the other end the gate asks for well over half of the loudest thing
+ * the child has done, which no amount of background hum reaches.
+ */
+const MAX_GATE = 0.6;
+
+function store(): PreferenceStore | undefined {
+  try {
+    return globalThis.localStorage ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads the stored sensitivity, 0 (muted) to 1 (wide open). */
+export function readSensitivity(from: PreferenceStore | undefined = store()): number {
+  try {
+    const raw = from?.getItem(KEY);
+    // **Checked for absence before conversion, and that is not pedantry.**
+    // `Number(null)` is 0, and 0 is a finite number inside the range — so a
+    // fresh install read its missing setting as *muted*, and the game would
+    // have shipped deaf to every child who had never touched the slider.
+    if (raw === null || raw === undefined || raw === '') return DEFAULT_SENSITIVITY;
+    const stored = Number(raw);
+    if (!Number.isFinite(stored) || stored < 0 || stored > 1) return DEFAULT_SENSITIVITY;
+    return stored;
+  } catch {
+    return DEFAULT_SENSITIVITY;
+  }
+}
+
+/** Remembers it. A refusing storage costs the memory and nothing else. */
+export function writeSensitivity(value: number, to: PreferenceStore | undefined = store()): void {
+  try {
+    to?.setItem(KEY, String(Math.min(1, Math.max(0, value))));
+  } catch {
+    // Same as every other preference here: it still holds for this session.
+  }
+}
+
+/** Nothing heard at all, for a muted microphone. */
+const SILENT: RoomSound = Object.freeze({
+  level: 0,
+  clap: false,
+  snap: false,
+  blow: 0,
+  whistle: 0,
+});
+
+/**
+ * The room, as the chosen sensitivity lets it through.
+ *
+ * **A gate, not a volume knob.** Turning the gain down would make a shout
+ * quieter and leave the fan exactly where it was, proportionally — the letter
+ * would still creep upward, just more slowly. What a noisy room needs is a
+ * floor: below it nothing is heard at all, and above it the full range is still
+ * available, so a child who means it still gets the letter to its full size.
+ *
+ * That is the same shape `BoardEar` and `MicLevel` already use for their own
+ * noise floors; this one is the adult's, on top, and it is the only one that
+ * can be moved while the game is running.
+ *
+ * `into` is written in place because this runs once a frame and the interface
+ * it serves promises not to allocate much.
+ */
+export function gate(sound: RoomSound, sensitivity: number, into: Mutable<RoomSound>): RoomSound {
+  if (sensitivity <= 0) return SILENT;
+
+  const floor = (1 - Math.min(1, sensitivity)) * MAX_GATE;
+  const open = sound.level >= floor;
+  const span = Math.max(0.001, 1 - floor);
+  const scale = (value: number): number =>
+    Math.min(1, Math.max(0, (value - floor) / span));
+
+  into.level = scale(sound.level);
+  into.blow = open ? scale(sound.blow) : 0;
+  into.whistle = open ? scale(sound.whistle) : 0;
+  // A hit is an instant and carries no level of its own, so it is judged by the
+  // window it landed in. A clap that failed to clear the gate was a door, not a
+  // child.
+  into.clap = open && sound.clap;
+  into.snap = open && sound.snap;
+  return into;
+}
+
+/** A `RoomSound` with its fields writable, for the frame-reused target. */
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** A target for {@link gate} to write into. */
+export function emptySound(): Mutable<RoomSound> {
+  return { level: 0, clap: false, snap: false, blow: 0, whistle: 0 };
+}

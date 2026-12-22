@@ -66,6 +66,8 @@ import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import type { RoomSense } from '@/audio/RoomSense';
+import { emptySound, gate, readSensitivity } from '@/audio/sensitivity';
+import { readCameraDim } from '@/fx/cameraDimPreference';
 import { usesThePhoneMicrophone } from '@/audio/roomSensePreference';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
@@ -238,6 +240,24 @@ export class Game implements Disposable {
    * object, in the same way `chooseRecognition` decides which recogniser.
    */
   private room: RoomSense | undefined;
+  /**
+   * How much of the room to let through, 0 (muted) to 1 (wide open).
+   *
+   * Held rather than read per frame: this is read once a frame for the whole
+   * game, and `localStorage` on the frame path is a synchronous disk-backed
+   * call. Changed by the control in AR, which sets it directly.
+   */
+  private sensitivity = readSensitivity();
+  /**
+   * How far the camera picture is darkened, 0 to 1.
+   *
+   * Held as well as applied, because the stage outlives neither the setting nor
+   * the session: a stage built after the adult chose a value has to be told
+   * about it, or the room comes back to full brightness on the next round.
+   */
+  private cameraDim = readCameraDim();
+  /** Reused, so the gate allocates nothing on the frame path. */
+  private readonly gated = emptySound();
   /** When the monitor was last repainted, on the performance clock. */
   private boardShownAt = 0;
   /** Latched, so one long whistle is one roll rather than sixty. */
@@ -483,6 +503,10 @@ export class Game implements Disposable {
       this.buildWorld(
         () => new ARStage(ar.fallbackPlacementDistance, { simulatedRoom: simulated }),
       );
+      // The stage is new and the setting is not: an adult who darkened the room
+      // last round would otherwise find it at full brightness again, with the
+      // slider still showing the value it is no longer applying.
+      if (this.stage instanceof ARStage) this.stage.setCameraDim(this.cameraDim);
       const referenceSpace = await this.renderer!.attachSession(result.session);
 
       // Hit testing has to start on the session, not the renderer: it is the
@@ -618,6 +642,24 @@ export class Game implements Disposable {
       this.context.bus.on('ui:scrub-requested', ({ seconds }) => this.animator?.scrub(seconds)),
     );
     this.resources.add(this.context.bus.on('ui:intro-requested', () => this.playIntro()));
+    this.resources.add(
+      this.context.bus.on('ar:dim', ({ value }) => {
+        this.cameraDim = Math.min(1, Math.max(0, value));
+        // Only AR has a camera to darken; the preview stage has a room of its
+        // own and dimming it would be dimming a backdrop, not a photograph.
+        if (this.stage instanceof ARStage) this.stage.setCameraDim(this.cameraDim);
+      }),
+    );
+    this.resources.add(
+      this.context.bus.on('audio:sensitivity', ({ value }) => {
+        // Held for the frame path and written through for the next session.
+        // Both: a setting that only lasts the round has to be found again every
+        // round, and a room's noise does not change between them.
+        // Applied, not stored: the dial that was turned already wrote it, and a
+        // second owner of the same key is a second thing that can disagree.
+        this.sensitivity = Math.min(1, Math.max(0, value));
+      }),
+    );
     this.resources.add(
       this.context.bus.on('ui:intro-answered', ({ letter }) => this.guessTheLetter(letter)),
     );
@@ -1340,7 +1382,11 @@ export class Game implements Disposable {
           : undefined;
     if (playable === undefined) return;
 
-    const sound = room.read();
+    // **Everything the room produces passes the adult's gate first.** One
+    // place, deliberately: the level that swells the letter, the blow that
+    // hides it and the three noises the dog answers all come through here, and
+    // a gate applied to some of them would be a setting that half works.
+    const sound = gate(room.read(), this.sensitivity, this.gated);
 
     if (this.content === 'animal') {
       // The meter, so a parent can see the microphone is alive, and the three

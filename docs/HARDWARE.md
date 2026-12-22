@@ -122,21 +122,29 @@ So the board shows its own output, in two places.
 
 ### On the start page: the bench
 
-Under the source switch in «حالة الجهاز» there is a **جرّب المؤثّرات** button.
-Press it and the chosen ears open right there — no camera, no AR session, no
-surface to find. It shows a loudness bar, the four effects lighting as the board
-decides them, and the serial panel below.
+Under the source switch in «حالة الجهاز» there is a button, and it is two
+different tests depending on what the switch is set to.
 
-This is the shortest demonstration there is:
+**With a board chosen** — real or simulated — **جرّب المؤثّرات** opens the
+chosen ears right there, with no camera, no AR session and no surface to find.
+It shows a loudness bar, the four effects lighting as the board decides them,
+and the serial panel below, so the board can be proven in one screen.
 
-1. With **ميكروفون الجهاز** chosen, press it — the lamps light, and **no serial
-   panel appears**, because there is no board behind the FFT.
-2. Switch to **أردوينو محاكى**, press again — **the lines appear** and the
-   count climbs.
+**With ميكروفون الجهاز chosen**, the button is **تأكَّد من الميكروفون** and the
+lamps and the bar are gone. One press, one answer — **✓ الميكروفون يعمل** — and
+the device goes straight back. The FFT is not the thing under test here; it is
+what the whole program already runs on, and the only question worth asking of it
+is whether it opens. Four lamps beside it would invite an adult to judge it by
+how brightly they blink.
 
-That switch between 1 and 2 is the whole argument, and it cannot be faked from
-the markup: the panel is driven by an optional `monitor` member that only a
-board provides.
+So the demonstration is the switch itself:
+
+1. **ميكروفون الجهاز** — a tick, and nothing else. No board is claimed.
+2. **أردوينو محاكى** — the lamps light, **the lines appear**, and the count
+   climbs.
+
+That difference cannot be faked from the markup: the panel is driven by an
+optional `monitor` member that only a board provides.
 
 The bench holds the microphone while it runs, so it is stopped when the screen
 goes — otherwise the next mode would find the speech recogniser deaf with the
@@ -162,6 +170,26 @@ live board from a picture of one.
 
 It repaints eight times a second. The board speaks fifty times a second, which
 as a panel is a blur rather than a stream.
+
+## The adult's gate, after the board
+
+Whatever the source is, nothing reaches the game until it has passed the
+sensitivity gate in [`src/audio/sensitivity.ts`](../src/audio/sensitivity.ts).
+The dial for it is the **⚙** button in the AR header, with a mute beside it.
+
+This sits *after* the board's judgement, not instead of it. A noisy room is not
+a board problem — the board reports what the room is doing, correctly — but a
+letter that stays inflated with nobody speaking is still unplayable, and the
+adult holding the phone is the only one who can see which it is.
+
+So the mute silences the board path too. That is deliberate: it is one gate on
+everything the room produces, and a gate that applied to some of the four
+effects and not the others would be a setting that half works.
+
+The second dial in the same panel darkens the camera picture, with a quad drawn
+first inside the scene rather than a layer over the canvas — the room goes down
+and the magic dust stands out by contrast, instead of both being dimmed
+together.
 
 ## Running it without a board
 

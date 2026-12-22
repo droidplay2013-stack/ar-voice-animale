@@ -17,14 +17,43 @@ describe('ARStage', () => {
     const stage = new ARStage(1.6);
 
     // A backdrop, a platform or a sky would be composited over the camera feed
-    // and destroy the illusion. Only the contact shadow is allowed.
+    // and destroy the illusion. Two meshes are allowed and no more: the contact
+    // shadow, and the pane that dims the room — which starts invisible, so an
+    // adult who never asked for it sees the camera's own picture.
     const meshes: Mesh[] = [];
     stage.scene.traverse((node) => {
       if (node instanceof Mesh) meshes.push(node);
     });
 
-    expect(meshes).toHaveLength(1);
+    expect(meshes).toHaveLength(2);
+    expect(meshes.filter((mesh) => mesh.visible)).toHaveLength(1);
     expect(stage.scene.background).toBeNull();
+    stage.dispose();
+  });
+
+  it('darkens the room on request, and only on request', () => {
+    // «اعتمها قليلا لتظهر الغبار السحري بوضوح» — the dust is not made brighter,
+    // the room is made darker. So the pane has to be in the scene, under
+    // everything, rather than a layer over the whole canvas, which would dim
+    // the dust along with the table.
+    const stage = new ARStage(1.6);
+    // The first thing drawn, whatever else the scene holds — the contact shadow
+    // is already negative, so the pane is found by sorting before even that.
+    const pane = (): Mesh | undefined => {
+      let found: Mesh | undefined;
+      stage.scene.traverse((node) => {
+        if (node instanceof Mesh && (!found || node.renderOrder < found.renderOrder)) found = node;
+      });
+      return found;
+    };
+
+    expect(pane()?.visible).toBe(false);
+
+    stage.setCameraDim(0.4);
+    expect(pane()?.visible).toBe(true);
+
+    stage.setCameraDim(0);
+    expect(pane()?.visible).toBe(false);
     stage.dispose();
   });
 

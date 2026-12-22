@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  DEFAULT_SENSITIVITY,
+  emptySound,
+  gate,
+  readSensitivity,
+  writeSensitivity,
+} from './sensitivity';
+import type { RoomSound } from './MicLevel';
+
+const room = (level: number, extra: Partial<RoomSound> = {}): RoomSound => ({
+  level,
+  clap: false,
+  snap: false,
+  blow: 0,
+  whistle: 0,
+  ...extra,
+});
+
+/**
+ * The adult's noise floor, which is the only one that moves while playing.
+ *
+ * The reported fault is specific: in a room with a fan or a television the
+ * letter creeps up and stays up, because steady noise reads as a child holding
+ * a long quiet note. A gain control would not fix it — it scales the fan and
+ * the child together. A floor does.
+ */
+describe('the sensitivity gate', () => {
+  const into = emptySound();
+
+  it('silences everything when it is muted', () => {
+    const loud = room(1, { clap: true, snap: true, blow: 1, whistle: 1 });
+    const heard = gate(loud, 0, into);
+
+    expect(heard.level).toBe(0);
+    expect(heard.clap).toBe(false);
+    expect(heard.snap).toBe(false);
+    expect(heard.blow).toBe(0);
+    expect(heard.whistle).toBe(0);
+  });
+
+  it('passes a wide-open room through untouched', () => {
+    const sound = room(0.4, { whistle: 0.4, clap: true });
+    const heard = gate(sound, 1, into);
+
+    expect(heard.level).toBeCloseTo(0.4, 5);
+    expect(heard.whistle).toBeCloseTo(0.4, 5);
+    expect(heard.clap).toBe(true);
+  });
+
+  it('holds a steady hum at nothing, which is the whole complaint', () => {
+    // A fan at a fifth of the child's loudest. At the default it must read as
+    // silence, or the letter sits inflated with nobody speaking.
+    const hum = room(0.2, { blow: 0.2 });
+    const heard = gate(hum, DEFAULT_SENSITIVITY, into);
+
+    expect(heard.level).toBe(0);
+    expect(heard.blow).toBe(0);
+  });
+
+  it('still lets a child who means it reach the top of the range', () => {
+    // A floor must not become a ceiling. The point of a gate over a gain: the
+    // full size is still reachable, it just has to be asked for.
+    expect(gate(room(1), DEFAULT_SENSITIVITY, into).level).toBeCloseTo(1, 5);
+    expect(gate(room(1), 0.2, into).level).toBeCloseTo(1, 5);
+  });
+
+  it('refuses a hit that did not clear the floor', () => {
+    // A door closing in another room is a clap by every shape test there is.
+    // What separates it from a child's hands is that the room was quiet.
+    const distant = room(0.1, { clap: true, snap: true });
+    const heard = gate(distant, DEFAULT_SENSITIVITY, into);
+
+    expect(heard.clap).toBe(false);
+    expect(heard.snap).toBe(false);
+  });
+
+  it('lets a hit through once the room is loud enough for it', () => {
+    const near = room(0.8, { clap: true });
+    expect(gate(near, DEFAULT_SENSITIVITY, into).clap).toBe(true);
+  });
+
+  it('demands more as the setting goes down', () => {
+    const sound = room(0.35);
+    const deaf = gate(sound, 0.2, into).level;
+    const keen = gate(sound, 0.9, into).level;
+
+    expect(keen).toBeGreaterThan(deaf);
+  });
+});
+
+describe('remembering the sensitivity', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('starts slightly deaf rather than wide open', () => {
+    // Deliberate: a wide-open default is what produced the report.
+    expect(readSensitivity()).toBe(DEFAULT_SENSITIVITY);
+    expect(DEFAULT_SENSITIVITY).toBeLessThan(1);
+  });
+
+  it('keeps what it is given, and clamps what it cannot', () => {
+    writeSensitivity(0.25);
+    expect(readSensitivity()).toBeCloseTo(0.25, 5);
+
+    writeSensitivity(4);
+    expect(readSensitivity()).toBe(1);
+    writeSensitivity(-2);
+    expect(readSensitivity()).toBe(0);
+  });
+
+  it('falls back when the stored value is nonsense', () => {
+    localStorage.setItem('ar-voice-animals:mic-sensitivity', 'لا شيء');
+    expect(readSensitivity()).toBe(DEFAULT_SENSITIVITY);
+  });
+
+  it('survives a storage that refuses to answer', () => {
+    const real = Storage.prototype.getItem;
+    Storage.prototype.getItem = function refuse(): never {
+      throw new Error('no');
+    };
+    try {
+      expect(readSensitivity()).toBe(DEFAULT_SENSITIVITY);
+    } finally {
+      Storage.prototype.getItem = real;
+    }
+  });
+});
