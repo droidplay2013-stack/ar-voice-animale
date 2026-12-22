@@ -413,6 +413,30 @@ describe('the panels that fold away', () => {
     expect(css).toMatch(/\.bench__lamps\[hidden\][^{]*\{\s*display:\s*none/);
   });
 
+  it('keeps the sizing panel clear of the dials it hangs beside', () => {
+    // «قائمة الاحجام تغطي التحكم بالمايك الاضاءة». The panel hangs from the
+    // top inline-end corner and so do the microphone and lamp buttons, and the
+    // panel is on the tool layer — so it sat straight on top of the two
+    // controls an adult opens the panel to work alongside.
+    //
+    // What is held here is not a number but the *relationship*: the bar's own
+    // height and top offset are one declaration each, and the panel is placed
+    // from both. Either can be changed freely; neither can be changed into the
+    // other's space.
+    const css = readFileSync(join(process.cwd(), 'src/ui/styles/main.css'), 'utf8');
+
+    const bar = rule_of(css, '.hud__bar');
+    const button = rule_of(css, '.dials__open');
+    const panel = rule_of(css, '.tuning');
+
+    expect(bar).toMatch(/padding:\s*var\(--hud-bar-top\)/);
+    expect(button).toMatch(/min-height:\s*var\(--hud-bar-height\)/);
+    // Both terms, because clearing only the safe area or only the button's
+    // height still leaves the panel inside the bar.
+    expect(panel).toMatch(/top:\s*calc\([^)]*var\(--hud-bar-top\)/);
+    expect(panel).toMatch(/top:[^;]*var\(--hud-bar-height\)/);
+  });
+
   it('really folds the dials away', () => {
     // Same trap, same cost: the tray is a grid, and an adult's two sliders
     // sitting open across a child's screen is the one thing it must not do.
