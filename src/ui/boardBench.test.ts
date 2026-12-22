@@ -189,6 +189,39 @@ describe('the bench on the start page', () => {
     expect(line.hasAttribute('hidden')).toBe(true);
   });
 
+  it('writes out the numbers the blow is judged on', async () => {
+    // **The same complaint as the clap line, made by a blow.** «انا انفخ فلا
+    // يعلم على النفخ» had no number behind it: the crossing count and how far
+    // it wandered are the whole of that judgement and neither was on screen,
+    // so a blow that was not heard gave nobody anything to go on. Both are
+    // printed now, live, while the breath is still being made.
+    const ears = standIn({
+      monitor: { label: 'أردوينو محاكى', lines: ['R 180 21 240'], count: 31 },
+      read: () => ({ level: 0.5, clap: false, snap: false, blow: 0.5, whistle: 0 }),
+      lastSustain: { crossings: 21.4, wander: 0.93, said: 'blow' },
+    });
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
+
+    run(bench).click();
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(200);
+
+    const lines = [...bench.element.querySelectorAll('.bench__strike')] as HTMLElement[];
+    const shown = lines.find((line) => !line.hasAttribute('hidden'));
+    expect(shown?.textContent).toContain('21');
+    expect(shown?.textContent).toContain('0.93');
+    expect(shown?.textContent).toContain('نفخ');
+    // And the range it is judged against, beside it, for the same reason the
+    // clap's threshold is beside its number.
+    const hint = bench.element.querySelector('.bench__hint') as HTMLElement;
+    expect(hint.textContent).toContain('١٫٥٠');
+    bench.stop();
+    expect(shown?.hasAttribute('hidden')).toBe(true);
+  });
+
   it('shows the board\u2019s own lines once it is running', async () => {
     const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 400 56 520'], count: 42 },

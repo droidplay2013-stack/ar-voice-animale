@@ -1,6 +1,11 @@
 import type { Logger } from '@/core/Logger';
 import type { BoardRefusal, BoardTransport } from './BoardTransport';
-import { BoardEar, parseReading, type StrikeReport } from './boardReadings';
+import {
+  BoardEar,
+  parseReading,
+  type StrikeReport,
+  type SustainReport,
+} from './boardReadings';
 import type { RoomSound } from './MicLevel';
 import type { BoardMonitor, RoomSense } from './RoomSense';
 
@@ -49,6 +54,10 @@ export class BoardRoomSense implements RoomSense {
    * written to by whoever is looking at it.
    */
   /** What the last strike measured, for the bench to show. */
+  get lastSustain(): SustainReport | undefined {
+    return this.ear.lastSustain;
+  }
+
   get lastStrike(): StrikeReport | undefined {
     return this.ear.lastStrike;
   }

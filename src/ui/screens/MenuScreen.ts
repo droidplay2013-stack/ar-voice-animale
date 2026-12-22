@@ -292,7 +292,7 @@ export class MenuScreen implements Screen {
     const trouble = deaf !== undefined || describeArBlocker(caps) !== undefined || !caps.webgl;
 
     const heading = el('h2', { className: 'settings__summary' }, [
-      el('span', { className: 'settings__title', text: 'حالة الجهاز' }),
+      el('span', { className: 'settings__title', text: 'حالة الجهاز والمحاكي' }),
       ...(trouble ? [el('span', { className: 'settings__alert', text: '⚠' })] : []),
     ]);
 

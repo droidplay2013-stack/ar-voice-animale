@@ -250,8 +250,17 @@ describe('what the simulated board hears, from a waveform', () => {
 
     // Of forty windows: ten go to filling the steadiness history, four to
     // believing the sound is sustained, five more to believing the turbulence
-    // is breath and not a syllable — and the rest are a blow.
-    expect(heard.blow).toBeGreaterThan(20);
+    // is breath and not a syllable — and **every one of the remaining
+    // twenty-seven must be a blow**, not merely most of them.
+    //
+    // **The bar used to be «more than twenty» and that is what hid the fault.**
+    // A blow at the mouth wanders right up against `WANDER_SHARE`, so with the
+    // ceiling a shade too low it stepped outside every few windows, `turbulent`
+    // reset, and five in a row had to be earned again — twenty-one windows of
+    // twenty-seven, which cleared the old bar and left the lamp flickering too
+    // briefly to see. A blow is unbroken or it is not heard; the test now says
+    // so, with one window of slack for the arithmetic and none for a gap.
+    expect(heard.blow).toBeGreaterThanOrEqual(26);
     expect(heard.whistle).toBe(0);
     expect(heard.clap + heard.snap).toBe(0);
   });

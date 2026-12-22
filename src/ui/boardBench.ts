@@ -107,9 +107,26 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
    */
   const strikeLine = el('p', { className: 'bench__strike' });
   strikeLine.hidden = true;
-  const hintLine = el('p', { className: 'bench__hint' });
+  const hintLine = el('p', {
+    className: 'bench__hint',
+    text:
+      'التصفيق من ٦٫٥ مرّات فأكثر، والفرقعة أقلّ من ذلك. ' +
+      'والنفخ تذبذُبه بين ٠٫١٧ و١٫٥٠ — فوق ذلك يُحسب كلاماً.',
+  });
   hintLine.hidden = true;
   let shownStrike: unknown;
+
+  /**
+   * The held sound's own numbers, written out the same way.
+   *
+   * **A blow that does not light its lamp has to be answerable.** The strike
+   * line was added because a clap called a snap gave nobody a number to argue
+   * with; a blow called nothing is the same complaint, and the answer is the
+   * same. The crossing count and how far it wandered are the entire judgement,
+   * so both are printed, live, while the sound is being made.
+   */
+  const sustainLine = el('p', { className: 'bench__strike' });
+  sustainLine.hidden = true;
 
   const run = el('button', {
     className: 'bench__run',
@@ -149,6 +166,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     for (const lamp of lamps) lamp.classList.remove('bench__lamp--on');
     strikeLine.hidden = true;
     hintLine.hidden = true;
+    sustainLine.hidden = true;
     shownStrike = undefined;
     meter.style.width = '0%';
     meterBox.hidden = true;
@@ -173,6 +191,24 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
 
     meter.style.width = `${Math.round(Math.min(1, sound.level) * 100)}%`;
 
+    const sustain = ears.lastSustain;
+    if (sustain) {
+      const said =
+        sustain.said === 'whistle'
+          ? 'صفير'
+          : sustain.said === 'blow'
+            ? 'نفخ'
+            : sustain.said === 'voice'
+              ? 'صوت ممدود، ليس صفيراً'
+              : sustain.said === 'talking'
+                ? 'كلام'
+                : 'نفخ — أكمِل قليلاً';
+      sustainLine.textContent =
+        `آخر صوت ممتدّ: ${Math.round(sustain.crossings)} ذبذبة، ` +
+        `تذبذُب ${sustain.wander.toFixed(2)} — ${said}`;
+      sustainLine.hidden = false;
+    }
+
     const strike = ears.lastStrike;
     if (strike && strike !== shownStrike) {
       shownStrike = strike;
@@ -186,9 +222,6 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
       // rather than taken on trust.
       strikeLine.textContent =
         `آخر صوت قويّ: أقوى من الصوت الذي قبله بـ ${strike.jump.toFixed(1)} مرّة — ${said}`;
-      hintLine.textContent =
-        'التصفيق من ٦٫٥ مرّات فأكثر، والفرقعة أقلّ من ذلك. صفّق مرّة وافرقع مرّة وقارن.';
-      hintLine.hidden = false;
       strikeLine.hidden = false;
     }
 
@@ -244,6 +277,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     status.textContent = mine.monitor ? 'اللوحة تعمل الآن' : 'لا توجد لوحة هنا';
     meterBox.hidden = false;
     lampBox.hidden = false;
+    hintLine.hidden = false;
     run.textContent = 'إيقاف';
     run.classList.add('bench__run--on');
     timer = setInterval(tick, REFRESH_MS);
@@ -283,6 +317,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     meterBox,
     lampBox,
     strikeLine,
+    sustainLine,
     hintLine,
     monitor.element,
   ]);

@@ -39,6 +39,24 @@ export interface StrikeReport {
   readonly said: 'clap' | 'snap' | 'none';
 }
 
+/**
+ * What the sustained pair measured, and what it was called.
+ *
+ * **The same lesson as `StrikeReport`, learned a second time.** A blow that
+ * does not light its lamp gives nobody anything to go on: the count and the
+ * wander are the whole of the judgement, and neither was on the screen. Both
+ * are now, so a person can blow once and read what their own room produced
+ * instead of me guessing at it from synthesis.
+ */
+export interface SustainReport {
+  /** Mean crossings per window over the last `STEADY_WINDOWS`. */
+  readonly crossings: number;
+  /** How far that count wandered, as a share of itself. */
+  readonly wander: number;
+  /** What it was called. */
+  readonly said: 'whistle' | 'blow' | 'voice' | 'talking' | 'waiting';
+}
+
 /** One line from the board, already parsed. */
 export interface BoardReading {
   /** RMS over the last window, 0–1023 as the ADC gives it. */
@@ -228,10 +246,32 @@ const STEADY_SHARE = 1 / 6;
  * three, and it separates them on one axis with three zones: a whistle barely
  * moves, breath wanders by about its own size, and speech swings between a
  * voiced syllable and a fricative — from ten crossings to a hundred and ten —
- * so it wanders by more than twice its own mean. The two lines sit at a twelfth
- * and at one and a fifth, with a clear gap on either side of each.
+ * so it wanders by more than twice its own mean.
+ *
+ * **One and a fifth cut the blow's run in half, which is the same as muting
+ * it.** The figures above are per-sound averages, and the rule does not read
+ * averages — it reads one window at a time and counts how many *in a row*
+ * qualify, because `BLOW_HOLD` is what actually turns speech away. Measured
+ * that way over the chain, as the longest unbroken run of qualifying windows
+ * out of thirty-one:
+ *
+ * ```
+ *   ceiling            1.2   1.5   1.7   2.0
+ *   a blow at the mouth  19    31    31    31
+ *   breath, hissy        31    31    31    31
+ *   talking               3     3     5     7
+ * ```
+ *
+ * A blow at the mouth wanders up to **1.20** — exactly the old ceiling — so
+ * every few windows it stepped outside, the run reset, and five in a row never
+ * accumulated. The lamp stayed dark while the person was blowing straight into
+ * the microphone, which is what «انا انفخ فلا يعلم على النفخ» was.
+ *
+ * At one and a half the blow's run is unbroken and talking still cannot reach
+ * four, so `BLOW_HOLD`'s five has two windows of margin under it. Going higher
+ * buys the blow nothing — it is already whole — and costs speech its margin.
  */
-const WANDER_SHARE = 1.2;
+const WANDER_SHARE = 1.5;
 
 /**
  * How many readings the steadiness is measured over. Ten windows is 200 ms.
@@ -289,6 +329,7 @@ export class BoardEar {
   /** How many of the watched windows were still ringing. */
   private ringing = 0;
   private last: StrikeReport | undefined;
+  private lastHeld: SustainReport | undefined;
 
   /**
    * The numbers behind the most recent strike, for a bench to show.
@@ -305,6 +346,11 @@ export class BoardEar {
    */
   get lastStrike(): StrikeReport | undefined {
     return this.last;
+  }
+
+  /** The numbers behind the most recent sustained sound, for a bench to show. */
+  get lastSustain(): SustainReport | undefined {
+    return this.lastHeld;
   }
 
   /** What the room sounds like, given the latest reading from the board. */
@@ -388,22 +434,30 @@ export class BoardEar {
       const wander = mean > 0 ? spread / mean : Number.POSITIVE_INFINITY;
       const inBand = mean >= WHISTLE_MIN_CROSSINGS && mean <= WHISTLE_MAX_CROSSINGS;
 
+      let said: SustainReport['said'];
       if (wander <= STEADY_SHARE) {
         this.turbulent = 0;
         // Barely moving: a pitch. A pitch inside the band is a whistle, and a
         // pitch below it is a held vowel — steady, and not one of the four.
         if (inBand) whistle = loudness;
+        said = inBand ? 'whistle' : 'voice';
       } else if (wander <= WANDER_SHARE) {
         this.turbulent += 1;
         // Wandering by about its own size: turbulence, which is breath. No
         // lower bound on the count — see `WANDER_SHARE`; the blow a child makes
         // at the microphone is almost all below 200 Hz and had none.
         if (this.turbulent >= BLOW_HOLD) blow = loudness;
+        // «waiting» and not «blow» until the run is long enough: the line would
+        // otherwise claim a blow the lamp is still refusing, which is the one
+        // thing a readout must never do.
+        said = this.turbulent >= BLOW_HOLD ? 'blow' : 'waiting';
       } else {
         this.turbulent = 0;
+        said = 'talking';
       }
       // Wandering by more than twice its own mean is speech, and speech is
       // none of the four, however loud and however long it is held.
+      this.lastHeld = { crossings: mean, wander, said };
     }
 
     return { level: loudness, clap, snap, blow, whistle };
@@ -422,6 +476,7 @@ export class BoardEar {
     this.jump = 0;
     this.ringing = 0;
     this.last = undefined;
+    this.lastHeld = undefined;
   }
 }
 

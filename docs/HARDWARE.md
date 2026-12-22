@@ -591,3 +591,45 @@ taken from what the game already asked for rather than invented alongside it.
 
 The game itself changed in three lines: one import, one field type, and one
 call. Nothing in a mode, a quiz or the dog knows which source is listening.
+
+
+## The blow that wandered one per cent too far
+
+«انا انفخ فلا يعلم على النفخ باللون الاخضر». The lamp was dark while somebody
+was blowing straight into the microphone, and nothing on the path was broken.
+
+The rule asks how far the crossing count **wanders** — its spread over its own
+mean — and calls the middle zone breath. The ceiling was 1.20. Measured over
+the whole chain, one window at a time, as the longest unbroken run of
+qualifying windows out of thirty-one:
+
+| ceiling | 1.2 | 1.5 | 1.7 | 2.0 |
+|---|---|---|---|---|
+| a blow at the mouth | 19 | 31 | 31 | 31 |
+| breath, hissy | 31 | 31 | 31 | 31 |
+| talking | 3 | 3 | 5 | 7 |
+
+A blow at the mouth wanders up to **1.20** — exactly the ceiling. So every few
+windows it stepped outside, `turbulent` reset to zero, and the five consecutive
+windows `BLOW_HOLD` asks for had to be earned again from scratch. The blow was
+reported in twenty-two windows of twenty-seven rather than all of them, in
+bursts too short and too broken to read as a lamp.
+
+**The old test is why it went unnoticed.** It asked for «more than twenty» of
+forty, and twenty-two clears that. A blow is unbroken or it is not heard, so
+the bar is now twenty-six, and the ceiling is 1.50: the blow's run is whole and
+talking still cannot reach four, leaving `BLOW_HOLD` two windows of margin.
+Going higher buys the blow nothing and costs speech its margin.
+
+## The second readout, for the same reason as the first
+
+The clap-or-snap line exists because a threshold nobody can see is a threshold
+nobody can correct. A blow that lights nothing is the same complaint, and it
+had no number behind it at all. So `BoardEar` now keeps a `SustainReport` — the
+mean crossing count, how far it wandered, and what it was called — and the
+bench prints it live beside the strike line, with the range it is judged
+against on the hint line underneath.
+
+«نفخ — أكمِل قليلاً» is a deliberate fifth verdict: the windows where the
+turbulence qualifies but the run is not yet five long. A readout that claimed a
+blow while the lamp was still refusing one would be worse than no readout.
