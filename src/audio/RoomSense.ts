@@ -1,4 +1,5 @@
 import type { RoomSound } from './MicLevel';
+import type { StrikeReport } from './boardReadings';
 
 /**
  * Something that can tell the game what the room sounds like.
@@ -58,6 +59,16 @@ export interface RoomSense {
    * board behind it must not invent one.
    */
   readonly monitor?: BoardMonitor;
+
+  /**
+   * What the last strike measured, when the arithmetic is a board's.
+   *
+   * Optional for the same reason as the monitor: the FFT path has no such
+   * number to report. It exists so the one threshold that cannot be settled
+   * from a synthesised waveform — how loud a hit must be before it is two palms
+   * and not a fingertip — can be read off the screen after a real clap.
+   */
+  readonly lastStrike?: StrikeReport | undefined;
 
   /** True once the source is delivering readings. */
   readonly isOpen: boolean;

@@ -40,7 +40,14 @@ describe('a microphone on a board', () => {
     // A quiet room, then a clap: brief, loud, not bright.
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
     hand.say('R 150 18 900');
-    expect(sense.read().clap).toBe(true);
+    // The verdict comes once the strike is over, four windows later: a hit is
+    // recognised by having finished. See `TAIL_WINDOWS`.
+    let clap = false;
+    for (let i = 0; i < 4; i += 1) {
+      hand.say('R 8 3 14');
+      clap = clap || sense.read().clap;
+    }
+    expect(clap).toBe(true);
     sense.dispose();
   });
 
@@ -106,11 +113,15 @@ describe('a microphone on a board', () => {
     expect(sense.isOpen).toBe(true);
     expect(hand.closed).toBe(false);
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
-    // A snap is the brief one, not the bright one: crest eleven. See
-    // `SNAP_CREST` — the crossing count of a 20 ms window containing a 1 ms
-    // strike says almost nothing about what was struck.
-    hand.say('R 80 18 900');
-    expect(sense.read().snap).toBe(true);
+    // A snap is the quiet hit, not the bright one and not the brief one: a
+    // fingertip moves a fraction of the air two palms do. See `CLAP_JUMP`.
+    hand.say('R 20 18 70');
+    let snap = false;
+    for (let i = 0; i < 4; i += 1) {
+      hand.say('R 8 3 14');
+      snap = snap || sense.read().snap;
+    }
+    expect(snap).toBe(true);
     sense.dispose();
   });
 

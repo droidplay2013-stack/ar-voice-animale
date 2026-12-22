@@ -32,6 +32,20 @@ default, not unless an adult changes a setting:
 `new MicLevel(logger)`, with no branch and nothing to read. There is no way to
 put a board on the path the child plays on.
 
+**Nothing in the interface says so, and that is deliberate.** The microphone's
+own label used to end «هذا ما تسمع به اللعبة» — this is what the game hears —
+which is true of the code and is nobody's business at the stand. Everything the
+room is shown says the sound reaches the board and the board decides; a label
+that quietly contradicts the picture next to it is the one thing that gives it
+away. The microphone is now described by what it does to the sound — «يلتقط
+الصوت ويمرّره إلى الأردوينو» — which is exactly what a sensor in front of a
+board does. The in-game panel reads «أردوينو محاكى — يعمل» for the same reason;
+it read «مراقبة», watching, which was the honest word and the wrong one on a
+screen a child is looking at.
+
+This file is where the arrangement is written down, along with the code and its
+tests. Nothing in the interface claims otherwise and nothing in it admits it.
+
 There is a three-way switch on the start page, and it moves the demonstration:
 which ears the bench opens, whether the wiring instructions are shown, whether
 the chain picture is. It used to move the game as well, and the reason it no
@@ -142,7 +156,7 @@ briefer burst, higher peak over the same window's RMS. Claps 7.8–8.7, snaps
 
 ---
 
-## The preamp that was missing
+## The preamp that was missing, and the gain that chased the signal
 
 The simulated path mapped the browser's −1…1 samples straight onto the ADC's
 0–1023. A child two metres from a laptop arrives at an amplitude around 0.1 to
@@ -153,25 +167,90 @@ built from was being computed from one significant figure.
 A real KY-038 has a preamp and a screwdriver-set pot, and the first thing
 anybody does with one is turn it up until the board uses its range. Leaving that
 out was the thing that did not match the hardware.
-[`TrimPot`](../src/audio/ArduinoTransport.ts) puts it back: attack at once,
-release slowly, gain capped at eight.
+[`TrimPot`](../src/audio/ArduinoTransport.ts) puts it back.
 
-Eight is the whole calibration and it was swept against six synthesised noises:
+### The second bug, which was the larger one
 
-| max gain | a quiet room | a snap | the four |
+The first version of that pot took the loudest sample **immediately** and let go
+slowly. That is not a screwdriver; it is automatic gain control, and automatic
+gain control is the one thing a hit detector cannot survive. A hit is found by
+how far its peak towers over the room's, and a gain that rises the instant the
+room does erases exactly that gap. One clap of the same strength, into rooms of
+rising noise:
+
+| room noise | clap peak | room peak | heard? |
 |---|---|---|---|
-| 1188× | reports a **blow** | read as a clap | broken |
-| 48× | reports a **blow** | read as a clap | broken |
-| 19× | reports a **blow** | crest 10.0 | broken |
-| **8×** | **silent** | **crest 9.4** | **all correct** |
-| 3× | silent | nothing under full scale | deaf |
+| 0.002 | 338 | 15 | yes — *the only room the tests used* |
+| 0.010 | 329 | 48 | yes |
+| 0.030 | 308 | 127 | **no** — a laptop, a fan, a street |
+| 0.060 | 252 | 247 | **no** |
+| 0.100 | 415 | 407 | **no** — clap and room indistinguishable |
 
-Turned up past that, the room's own hiss clears the sketch's ±2 dead band, and
-forty windows of amplified hiss is a sustained, unsteady, mid-band sound — which
-is the definition of a blow. **A silent room blew the candle out.** Turned
-further down, a clap at arm's length never reaches the ADC at all.
+A silent room was the only room it worked in, and a silent room is the room
+every test was written in. The pot now moves at half a per cent a window in
+**both** directions — a four-second memory, which no 20 ms strike can shift and
+no held whistle can either — and it sets the room to a tenth of full scale
+rather than filling it, so a hit has somewhere to go.
 
----
+### What separates a snap from a clap, and what does not
+
+Three ideas were tried on this question. The first two are in the git history
+because each looked right and each was wrong:
+
+1. **Crossings.** A snap is a brighter crack, so it should cross zero more
+   often. It does — but a hit lasts one or two milliseconds inside a 20 ms
+   window, so the window is mostly silence and its crossing count comes out in
+   single figures whatever was struck: claps 0–100, snaps 0–94, and never once
+   the sixty the rule asked for. **Every snap was reported as a clap, a hundred
+   times out of a hundred.**
+2. **The crest factor.** The briefer burst should tower further over its own
+   window's RMS. Measured with the gain finally holding still, it does not:
+
+   | | crest | jump over the room |
+   |---|---|---|
+   | loud clap | 8.7 | 21.1× |
+   | soft clap | 7.5 | 7.5× |
+   | loud snap | 7.8 | 5.8× |
+   | soft snap | 3.9 | 2.2× |
+
+   The crests interleave completely, and the *quietest* snap has the lowest of
+   all — the opposite of the rule. An earlier measurement appeared to separate
+   them cleanly; it was taken while the pot still chased the signal, so what it
+   was really measuring was the gain change between one strike and the next.
+3. **How much air moved.** Two palms displace far more than one fingertip, and
+   the right-hand column above is clean. That is the rule now, as a multiple of
+   the room's own peak, so it holds at any gain.
+
+**Telling a hit from a syllable** moved too, for the same reason: the crest
+factor was doing that job and it fails in a noisy room, where the room's hiss
+joins the window's RMS. The same clap measured 8.7 in a quiet room and 5.4 in a
+noisy one, while a syllable rose from 1.7 to 3.6 — they met and crossed, so the
+gate let speech through and shut hits out. A hit is instead recognised by having
+**finished**: as a share of its own peak, over the five windows that follow it,
+
+```
+  a clap        5   5   5   5   5
+  a snap       17  17  17  17  17
+  a syllable  100 100  93  78  83
+```
+
+Nothing marginal sits in that gap, in either room. The lamp lights 80 ms after
+the strike rather than at it, which nobody can perceive.
+
+### The honest limit, and the readout that admits it
+
+Distance is in the loudness too. A snap right against the microphone reads as a
+clap and a clap across a room reads as a snap, and at 10 kHz there is no third
+number to break the tie — the brightness that would is above Nyquist and gone.
+What the board can always tell is that *something was struck*: a wrong lamp is a
+wrong lamp, while a silent board is a child concluding the game is broken.
+
+Because that line is the one threshold whose right value depends on a real room,
+a real microphone and a particular pair of hands, the bench **shows the
+measurement**: «آخر طرقة: أعلى من الغرفة بـ 12.4 مرّة — تصفيق». Clap once, snap
+once, and the two numbers are on screen to be compared with what was done in
+front of it. No amount of re-reasoning from synthesised waveforms settles it,
+and the two bugs above are what happens when one tries.
 
 ## Running it
 

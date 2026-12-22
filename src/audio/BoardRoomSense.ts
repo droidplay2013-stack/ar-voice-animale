@@ -1,6 +1,6 @@
 import type { Logger } from '@/core/Logger';
 import type { BoardRefusal, BoardTransport } from './BoardTransport';
-import { BoardEar, parseReading } from './boardReadings';
+import { BoardEar, parseReading, type StrikeReport } from './boardReadings';
 import type { RoomSound } from './MicLevel';
 import type { BoardMonitor, RoomSense } from './RoomSense';
 
@@ -48,6 +48,11 @@ export class BoardRoomSense implements RoomSense {
    * the HUD a few times a second, not every frame, and a frozen copy cannot be
    * written to by whoever is looking at it.
    */
+  /** What the last strike measured, for the bench to show. */
+  get lastStrike(): StrikeReport | undefined {
+    return this.ear.lastStrike;
+  }
+
   get monitor(): BoardMonitor {
     return { label: this.transport.label, lines: [...this.tail], count: this.lines };
   }

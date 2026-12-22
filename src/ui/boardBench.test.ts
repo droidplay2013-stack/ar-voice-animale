@@ -154,6 +154,36 @@ describe('the bench on the start page', () => {
     expect(ears.disposed).toBeGreaterThan(0);
   });
 
+  it('writes out the number the clap-or-snap line is drawn on', async () => {
+    // **The reason this is on screen at all.** Which side of that line a hit
+    // falls on depends on the room, the microphone and the hands, and a
+    // synthesised waveform knows none of the three. Shown, it can be checked
+    // against what was actually done in front of it: clap once, read the
+    // number, snap once, read it again.
+    const ears = standIn({
+      monitor: { label: 'أردوينو محاكى', lines: ['R 150 18 900'], count: 9 },
+      read: () => ({ level: 0.6, clap: true, snap: false, blow: 0, whistle: 0 }),
+      lastStrike: { jump: 12.4, peak: 900, ringing: 0, said: 'clap' },
+    });
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
+
+    run(bench).click();
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(200);
+
+    const line = bench.element.querySelector('.bench__strike') as HTMLElement;
+    expect(line.hasAttribute('hidden')).toBe(false);
+    expect(line.textContent).toContain('12.4');
+    expect(line.textContent).toContain('تصفيق');
+    bench.stop();
+    // And it goes away with the trial, rather than hanging about as a fact
+    // about a board that is no longer running.
+    expect(line.hasAttribute('hidden')).toBe(true);
+  });
+
   it('shows the board\u2019s own lines once it is running', async () => {
     const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 400 56 520'], count: 42 },

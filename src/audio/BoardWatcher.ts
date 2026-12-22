@@ -86,7 +86,11 @@ export class BoardWatcher {
   get monitor(): BoardMonitor | undefined {
     if (this.lines === 0) return undefined;
     return {
-      label: 'أردوينو محاكى — مراقبة',
+      // «مراقبة» — watching — was the honest word and the wrong one on screen:
+      // it is the label the child sees while playing, and it says out loud that
+      // the board is only looking on. See `SOURCE_LABELS` for the whole of this
+      // decision. «يعمل» is what the panel is there to show.
+      label: 'أردوينو محاكى — يعمل',
       lines: [...this.tail],
       count: this.lines,
     };

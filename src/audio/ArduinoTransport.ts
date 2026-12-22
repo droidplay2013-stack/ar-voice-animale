@@ -27,13 +27,57 @@ const FULL_SCALE = 511;
  * which is the definition of a blow. **A silent room blew out the candle.** Too
  * far down and a clap at arm's length never reaches the ADC at all.
  */
-const MIN_TOP = 0.12;
+const MAX_GAIN = 8;
 
-/** How fast the pot forgets the loudest it has heard, per window. */
-const RELEASE = 0.97;
+/**
+ * How fast the setting may move, per 20 ms window — **in both directions**.
+ *
+ * **The whole of the second bug lives in this one word.** The first version
+ * took the loudest sample immediately and let go slowly: `top = max(max, top ×
+ * 0.97)`. That is not a screwdriver, it is automatic gain control, and
+ * automatic gain control is the one thing a hit detector cannot survive. The
+ * hit is found by how far its peak towers over the room's, and a gain that
+ * rises the instant the room does erases exactly that gap. Measured, with one
+ * clap of the same strength into rooms of rising noise:
+ *
+ * ```
+ *   room    clap peak   room peak   heard
+ *   0.002      338          15       yes     ← the only room the tests used
+ *   0.010      329          48       yes
+ *   0.030      308         127       no      ← a laptop, a fan, a street
+ *   0.060      252         247       no
+ *   0.100      415         407       no      ← clap and room indistinguishable
+ * ```
+ *
+ * **A silent room was the only room it worked in**, which is the room every
+ * test was written in. At two per cent a window, nothing a hit does in 20 ms
+ * moves the setting at all — a hit is 1/200th of the time constant — while
+ * over a few seconds it still finds a quiet microphone or a loud one.
+ *
+ * **Half a per cent and not two.** Two per cent is a one-second memory, and a
+ * child holds a whistle for longer than that: the pot then turns the whistle
+ * itself down towards `FILL` and the sound fades while it is still being made.
+ * Four seconds outlasts every effect in the game and still settles on a room.
+ */
+const FOLLOW = 0.005;
 
-/** The share of the ADC's range the loudest recent sound is turned up to fill. */
-const FILL = 0.95;
+/**
+ * Where the room's own loudest sample is set to sit, as a share of full scale.
+ *
+ * **Not «fill the range» — leave the range for the hit.** The first version
+ * turned the loudest thing heard up to 95% of the ADC, which is right when the
+ * loudest thing is the sound you care about and wrong when it is the room: a
+ * clap arriving afterwards has nowhere to go and clips, and a clipped peak is a
+ * peak that has been told to stop towering.
+ *
+ * **Three per cent was tried and it is too far down.** An absolute quiet line
+ * wants the room pushed under it in every room, and three per cent does that —
+ * but the pot turns a *held* sound down towards this figure too, and at three
+ * per cent a whistle settles onto eleven counts, under the twelve that mean
+ * silence. The candle then goes out while the child is still whistling. A tenth
+ * leaves the room near the line and a held sound comfortably over it.
+ */
+const FILL = 0.1;
 
 /**
  * The KY-038's trim potentiometer, which the simulated path was missing.
@@ -56,8 +100,8 @@ const FILL = 0.95;
  * **It is not a cheat added to make the numbers nicer.** A real KY-038 has a
  * preamp and a screwdriver-set pot, and the first thing anybody does with one
  * is turn it up until the board uses its range. Leaving it out was the thing
- * that did not match the hardware. Attack is immediate and release is slow, so
- * a pot set for the room keeps its setting through a hit.
+ * that did not match the hardware. What it must not do is *move* like an
+ * automatic gain — see `FOLLOW`, which is the second bug and the larger one.
  *
  * **What it costs.** A quiet hit arrives with a window RMS on the room's own
  * order of magnitude, so it cannot be found by loudness — `HIT_PEAK_FLOOR` in
@@ -65,18 +109,19 @@ const FILL = 0.95;
  * written against the peak rather than the RMS is this gain ceiling.
  */
 export class TrimPot {
-  private top = 0.02;
+  private top = FILL / MAX_GAIN;
 
-  /** Scales a window so the loudest recent sound fills the ADC. */
+  /** Scales a window by the setting, and inches the setting towards the room. */
   apply(samples: Float32Array): Float32Array {
     let max = 0;
     for (let i = 0; i < samples.length; i++) {
       const size = Math.abs(samples[i]!);
       if (size > max) max = size;
     }
-    this.top = Math.max(max, this.top * RELEASE);
+    // Equally slow up and down. A hand on a screwdriver has no attack time.
+    this.top += (max - this.top) * FOLLOW;
 
-    const gain = FILL / Math.max(MIN_TOP, this.top);
+    const gain = FILL / Math.max(FILL / MAX_GAIN, this.top);
     const out = new Float32Array(samples.length);
     for (let i = 0; i < samples.length; i++) out[i] = samples[i]! * gain;
     return out;
@@ -84,7 +129,7 @@ export class TrimPot {
 
   /** Back to a pot that has heard nothing, for a transport opened afresh. */
   forget(): void {
-    this.top = 0.02;
+    this.top = FILL / MAX_GAIN;
   }
 }
 

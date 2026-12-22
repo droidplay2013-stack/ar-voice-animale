@@ -129,13 +129,18 @@ describe('the board that is not there', () => {
       expect(reading!.peak).toBeLessThanOrEqual(ADC_MAX);
       expect(reading!.level).toBeLessThanOrEqual(ADC_MAX);
     }
-    // **And the two come out the same, which is the pot doing its job.** A
-    // module's preamp is turned up until the board uses its range, so a sound
-    // four times louder arrives at the same place rather than squaring off
-    // against the rails — see `TrimPot`. What must not move is the pitch: a
-    // loud whistle heard as a snap would be the gain stage breaking the
-    // judgement it was added to rescue.
-    expect(tooLoud!.level).toBe(full!.level);
+    // **The louder one squares off against the rails, and that is correct.**
+    // This asserted the two came out *identical* for one commit, which is what
+    // a pot that chases the signal does — and a pot that chases the signal
+    // cannot hear a clap in a room with a fan in it, which is the bug that
+    // sent me back here. A screwdriver-set gain clips instead: the peak sits on
+    // the ceiling and the sound is louder than the board can say.
+    // The rail, as the sketch measures it: `peak` is a distance from the
+    // midpoint, so half the ADC's range is as far as it can go.
+    expect(tooLoud!.peak).toBeGreaterThanOrEqual(511);
+    expect(tooLoud!.level).toBeGreaterThan(full!.level);
+    // What must not move is the pitch. A loud whistle read as a snap would be
+    // the gain stage breaking the judgement it was added to rescue.
     expect(Math.abs(tooLoud!.zcr - full!.zcr)).toBeLessThanOrEqual(2);
     expect(ADC_MIDPOINT).toBe(512);
   });

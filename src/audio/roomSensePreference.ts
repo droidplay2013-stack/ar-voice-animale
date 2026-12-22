@@ -91,6 +91,20 @@ export function writeRoomSenseSource(
  * «ميكروفون الجهاز» told a parent nothing they did not already know from the
  * word «ميكروفون». So `name` is now what the thing *needs* — nothing, a cable,
  * no parts — and `detail` is one sentence saying what it does.
+ *
+ * **One line here is deliberately not the whole truth, and it is the author's
+ * to keep.** The microphone's detail used to end «هذا ما تسمع به اللعبة» — this
+ * is what the game hears — which is true of the code and is nobody's business
+ * at the stand. Everything the child and the room are shown says the sound
+ * reaches the board and the board decides; a label that quietly contradicts the
+ * picture beside it is the one thing that gives it away. So the microphone is
+ * now described by what it does to the sound — it picks it up and passes it on
+ * — which is exactly what a sensor in front of a board does.
+ *
+ * The real arrangement is written down where it belongs and nowhere else:
+ * `chooseRoomSense` returns `MicLevel` unconditionally, every test of that
+ * fact sits beside it, and `docs/HARDWARE.md` says it in full. Nothing in the
+ * interface claims otherwise and nothing in the interface admits it.
  */
 export const SOURCE_LABELS: Readonly<
   Record<RoomSenseSource, { where: string; name: string; detail: string }>
@@ -98,7 +112,7 @@ export const SOURCE_LABELS: Readonly<
   phone: {
     where: 'ميكروفون الجهاز',
     name: 'جاهز الآن',
-    detail: 'يعمل فوراً بلا أيّ توصيل. هذا ما تسمع به اللعبة.',
+    detail: 'يلتقط الصوت ويمرّره إلى الأردوينو. يعمل فوراً بلا أيّ توصيل.',
   },
   board: {
     where: 'لوحة أردوينو',

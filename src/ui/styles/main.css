@@ -1800,6 +1800,18 @@ body {
   display: none;
 }
 
+.bench__strike {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft, #cbd5e1);
+  text-align: center;
+}
+
+.bench__strike[hidden] {
+  display: none;
+}
+
 .bench__lamp {
   padding: 5px 2px;
   border: 1px solid rgba(255, 255, 255, 0.08);

@@ -16,6 +16,26 @@ function settle(ear: BoardEar, reading = QUIET, count = 20): void {
   hold(ear, reading, count);
 }
 
+/**
+ * Strikes once and lets the room come back, returning what was heard.
+ *
+ * **A verdict now arrives four windows after the strike, not on it.** The rule
+ * that decides a hit is «did it finish?», and that question cannot be put to
+ * the window the strike arrived in — see `TAIL_WINDOWS`. So every test of a hit
+ * has to hand over the quiet that followed it as well, which is also the honest
+ * shape of the evidence: a single reading never was enough to know.
+ */
+function strike(ear: BoardEar, hit: BoardReading, after = QUIET) {
+  let clap = false;
+  let snap = false;
+  for (const reading of [hit, after, after, after, after]) {
+    const sound = ear.hear(reading);
+    clap = clap || sound.clap;
+    snap = snap || sound.snap;
+  }
+  return { clap, snap };
+}
+
 describe('reading the board protocol', () => {
   it('reads a well-formed line', () => {
     expect(parseReading('R 120 44 300')).toEqual({ level: 120, zcr: 44, peak: 300 });
@@ -59,33 +79,47 @@ describe('what the board hears', () => {
   it('hears a clap as a clap', () => {
     const ear = new BoardEar();
     settle(ear);
-    // A thump: two palms have a body, so the burst fills more of the window and
-    // its RMS sits closer to its peak. Crest six.
-    const hit = ear.hear({ level: 150, zcr: 18, peak: 900 });
+    // Two palms, against a room whose peak is fourteen: a jump of sixty-four,
+    // which is nobody's fingertip.
+    const hit = strike(ear, { level: 150, zcr: 18, peak: 900 });
     expect(hit.clap).toBe(true);
     expect(hit.snap).toBe(false);
   });
 
-  it('hears a snap as a snap, because a snap is shorter', () => {
-    // **Not by crossings.** A hit is one or two milliseconds inside a 20 ms
-    // window, so the window is mostly silence and its crossing count comes out
-    // in single figures whichever noise it was — the old `zcr >= 60` rule could
-    // never fire, and every snap was reported as a clap. See `SNAP_CREST`.
+  it('hears a snap as a snap, because a fingertip moves little air', () => {
+    // **Not by crossings and not by shape.** Both were tried on this question
+    // and neither can answer it — the crossing rule could never fire, and the
+    // crest factor turned out to interleave the two completely once the gain
+    // stopped moving. See `CLAP_JUMP`. What is left is how much air moved.
     const ear = new BoardEar();
     settle(ear);
-    // The same peak from a briefer burst: a tenth of the RMS of the clap above,
-    // which is what a shorter transient in the same window means. Crest eleven.
-    const hit = ear.hear({ level: 80, zcr: 18, peak: 900 });
+    // A hit, clearly — five times the room's peak — but nothing like two palms.
+    const hit = strike(ear, { level: 20, zcr: 18, peak: 70 });
     expect(hit.snap).toBe(true);
     expect(hit.clap).toBe(false);
   });
 
   it('is not fooled by a bright window into calling a clap a snap', () => {
-    // The falsification of the old rule, kept as a test: crossings must not
+    // The falsification of the first rule, kept as a test: crossings must not
     // decide this, or a clap in a hissy room becomes a snap.
     const ear = new BoardEar();
     settle(ear);
-    const hit = ear.hear({ level: 150, zcr: 200, peak: 900 });
+    const hit = strike(ear, { level: 150, zcr: 200, peak: 900 });
+    expect(hit.clap).toBe(true);
+    expect(hit.snap).toBe(false);
+  });
+
+  it('is not fooled by a thin window into calling a snap a clap', () => {
+    // The falsification of the *second* rule. A crest factor decided this for
+    // one commit, on the reasoning that the briefer burst towers further over
+    // its own RMS. Measured with the gain held still, it does not: the crests
+    // of a loud clap, a soft clap, a loud snap and a soft snap came out 8.7,
+    // 7.5, 7.8 and 3.9 — interleaved, with the quietest snap lowest of all.
+    // This reading has a snap's crest of eleven and a clap's loudness, and a
+    // clap is what it must be called.
+    const ear = new BoardEar();
+    settle(ear);
+    const hit = strike(ear, { level: 80, zcr: 18, peak: 900 });
     expect(hit.clap).toBe(true);
     expect(hit.snap).toBe(false);
   });
@@ -97,8 +131,9 @@ describe('what the board hears', () => {
     settle(ear);
 
     let hits = 0;
-    for (let i = 0; i < 8; i += 1) {
-      const answer = ear.hear({ level: 150, zcr: 18, peak: 900 });
+    for (let i = 0; i < 20; i += 1) {
+      // The strike, then the room, over and over: one hit's worth of noise.
+      const answer = ear.hear(i === 0 ? { level: 150, zcr: 18, peak: 900 } : QUIET);
       if (answer.clap || answer.snap) hits += 1;
     }
     expect(hits).toBe(1);
@@ -124,13 +159,17 @@ describe('what the board hears', () => {
     expect(hits).toBe(0);
   });
 
-  it('wants a hit to be brief, not merely sudden', () => {
-    // The rule the speech test taught. Same jump in peak, same loudness, same
-    // crossings as the clap above — and an RMS that fills the window, which is
-    // what a sustained sound does and what a one-millisecond crack cannot.
+  it('wants a hit to be over, not merely sudden', () => {
+    // The rule the speech test taught. The same jump in peak and the same
+    // crossings as the clap above — and it is still there four windows later,
+    // which is what a sustained sound does and what a crack cannot.
     const ear = new BoardEar();
     settle(ear);
-    const sustainedButLoud = ear.hear({ level: 700, zcr: 18, peak: 900 });
+    const sustainedButLoud = strike(
+      ear,
+      { level: 700, zcr: 18, peak: 900 },
+      { level: 700, zcr: 18, peak: 900 },
+    );
     expect(sustainedButLoud.clap).toBe(false);
     expect(sustainedButLoud.snap).toBe(false);
   });

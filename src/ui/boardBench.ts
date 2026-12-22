@@ -95,6 +95,20 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   const meterBox = el('div', { className: 'bench__meter' }, [meter]);
   const lampBox = el('div', { className: 'bench__lamps' }, lamps);
 
+  /**
+   * The last strike's own numbers, written out.
+   *
+   * **A threshold nobody can see is a threshold nobody can correct.** Whether a
+   * hit is called a clap or a snap comes down to how far its peak towered over
+   * the room's, and the right place to draw that line depends on the room, the
+   * microphone and the hands — none of which a synthesised waveform knows. So
+   * the measurement is shown: clap once, snap once, and the two numbers are on
+   * the screen to be compared with what was actually done in front of it.
+   */
+  const strikeLine = el('p', { className: 'bench__strike' });
+  strikeLine.hidden = true;
+  let shownStrike: unknown;
+
   const run = el('button', {
     className: 'bench__run',
     text: 'جرّب اللوحة',
@@ -131,6 +145,8 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     monitor.clear();
     tell(undefined);
     for (const lamp of lamps) lamp.classList.remove('bench__lamp--on');
+    strikeLine.hidden = true;
+    shownStrike = undefined;
     meter.style.width = '0%';
     meterBox.hidden = true;
     lampBox.hidden = true;
@@ -153,6 +169,16 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     }
 
     meter.style.width = `${Math.round(Math.min(1, sound.level) * 100)}%`;
+
+    const strike = ears.lastStrike;
+    if (strike && strike !== shownStrike) {
+      shownStrike = strike;
+      const said =
+        strike.said === 'clap' ? 'تصفيق' : strike.said === 'snap' ? 'فرقعة' : 'لم تنتهِ — ليست طرقة';
+      strikeLine.textContent =
+        `آخر طرقة: أعلى من الغرفة بـ ${strike.jump.toFixed(1)} مرّة — ${said}`;
+      strikeLine.hidden = false;
+    }
 
     const board = ears.monitor;
     if (board) monitor.show(board.label, board.lines, board.count);
@@ -244,6 +270,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     status,
     meterBox,
     lampBox,
+    strikeLine,
     monitor.element,
   ]);
 

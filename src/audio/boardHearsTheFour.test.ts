@@ -154,11 +154,31 @@ describe('what the simulated board hears, from a waveform', () => {
     }
   });
 
-  it('hears a snap as a snap when it is close enough to tell', () => {
-    const heard = hear(40, hit(crack, 1.0, 0.3, 0.9));
+  it('hears a snap as a snap, by how little air a fingertip moves', () => {
+    // **A snap at 0.9 was what this test used to ask for, and 0.9 is a clap.**
+    // The old rule read shape and did not care how loud the thing was, so the
+    // test could hand it a fingertip with the force of two palms and expect the
+    // right answer. The rule now reads loudness, because loudness is the one
+    // thing that actually separates them (see `CLAP_JUMP`), so the test has to
+    // hand it a snap's strength as well as a snap's shape.
+    const heard = hear(40, hit(crack, 1.0, 0.3, 0.25));
 
     expect(heard.snap).toBe(1);
     expect(heard.clap).toBe(0);
+  });
+
+  it('cannot tell a soft clap from a hard snap, and says so', () => {
+    // **The limit, written down rather than hidden.** Two palms meeting gently
+    // and a fingertip cracking hard put the same amount of air in the room, and
+    // the board is given three numbers at ten thousand samples a second: the
+    // brightness that would separate them is above its Nyquist and gone. What
+    // it can always tell is that *something was struck*, and that is what this
+    // asserts. A wrong lamp is a wrong lamp; a silent board is a child
+    // concluding the game is broken.
+    for (const shape of [thump, crack]) {
+      const heard = hear(40, hit(shape, 1.8, 0.5, 0.3));
+      expect(heard.clap + heard.snap).toBe(1);
+    }
   });
 
   it('calls a far-off snap a clap rather than dropping it', () => {
