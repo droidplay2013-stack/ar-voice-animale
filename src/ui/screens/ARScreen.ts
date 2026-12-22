@@ -259,8 +259,13 @@ export class ARScreen implements Screen {
       }),
     );
 
+    // Held, because it watches the room meter: a screen that dropped it
+    // would leave a listener behind every time a mode is opened.
+    const dials = createRoomControls(context);
+    this.resources.addFn(() => dials.dispose());
+
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back, createRoomControls(context).element]),
+      el('header', { className: 'hud__bar' }, [back, dials.element]),
       guideLine,
       board.element,
       coach.element,

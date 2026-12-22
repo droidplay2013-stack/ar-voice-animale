@@ -1,10 +1,24 @@
 import type { GameContext } from '@/app/GameContext';
-import { readSensitivity, writeSensitivity } from '@/audio/sensitivity';
+import { DEFAULT_SENSITIVITY, readSensitivity, writeSensitivity } from '@/audio/sensitivity';
 import { readCameraDim, writeCameraDim } from '@/fx/cameraDimPreference';
 import { el } from './Screen';
 
 export interface RoomControls {
   readonly element: HTMLElement;
+  /** Lets go of the room meter. Called when the screen goes. */
+  dispose(): void;
+}
+
+export interface RoomControlsOptions {
+  /**
+   * Whether this mode listens to the room at all.
+   *
+   * The party follows the music file and never opens the microphone, so a
+   * sensitivity slider there would be a control that does nothing — which is
+   * worse than an absent one, because an adult who moves it and sees no change
+   * concludes the whole panel is broken.
+   */
+  readonly microphone?: boolean;
 }
 
 /**
@@ -21,7 +35,11 @@ export interface RoomControls {
  * sliders across it is four things to poke that are not the game. One small
  * button opens it, and the dust and the letter keep the rest of the screen.
  */
-export function createRoomControls(context: GameContext): RoomControls {
+export function createRoomControls(
+  context: GameContext,
+  options: RoomControlsOptions = {},
+): RoomControls {
+  const listens = options.microphone !== false;
   const open = el('button', {
     className: 'dials__open',
     text: '⚙',
@@ -60,7 +78,7 @@ export function createRoomControls(context: GameContext): RoomControls {
   let sensitivity = readSensitivity();
   // What mute returns to. Muting by dragging to zero and muting by pressing the
   // button must both be undoable, and to the same place.
-  let lastHeard = sensitivity > 0 ? sensitivity : 0.6;
+  let lastHeard = sensitivity > 0 ? sensitivity : DEFAULT_SENSITIVITY;
   ear.value = String(Math.round(sensitivity * 100));
   lamp.value = String(Math.round(readCameraDim() * 100));
 
@@ -91,17 +109,43 @@ export function createRoomControls(context: GameContext): RoomControls {
     context.bus.emit('ar:dim', { value: dim });
   });
 
-  const tray = el('div', { className: 'dials__tray', attrs: { hidden: 'hidden' } }, [
-    el('label', { className: 'dials__row' }, [
-      el('span', { className: 'dials__icon', text: '🎤' }),
-      ear,
-      mute,
-    ]),
+  // **A meter beside the slider, not only in the footer.**
+  //
+  // A gate cannot be set without seeing what it is being set against: an adult
+  // told to turn the sensitivity down until the room stops being heard needs
+  // to see the room being heard. The quiz's own meter is at the bottom of the
+  // screen and only while a question is not standing, which is exactly when
+  // this panel is open — so it is no use for this, and «اين ذهب مؤشر المايك»
+  // was asked about precisely that absence.
+  //
+  // It shows the level **after** the gate, which is the whole point: drag the
+  // slider down and watch the fan stop registering.
+  const heard = el('span', { className: 'dials__heard' });
+  const roomMeter = el('span', { className: 'dials__level' }, [heard]);
+  const stopWatching = listens
+    ? context.bus.on('audio:room', ({ level, blow }) => {
+        heard.style.width = `${Math.round(Math.min(1, Math.max(level, blow)) * 100)}%`;
+      })
+    : undefined;
+
+  const rows: HTMLElement[] = [
     el('label', { className: 'dials__row' }, [
       el('span', { className: 'dials__icon', text: '🔆' }),
       lamp,
     ]),
-  ]);
+  ];
+  if (listens) {
+    rows.unshift(
+      el('label', { className: 'dials__row' }, [
+        el('span', { className: 'dials__icon', text: '🎤' }),
+        ear,
+        mute,
+      ]),
+      roomMeter,
+    );
+  }
+
+  const tray = el('div', { className: 'dials__tray', attrs: { hidden: 'hidden' } }, rows);
 
   open.addEventListener('click', () => {
     const shown = !tray.hasAttribute('hidden');
@@ -113,5 +157,8 @@ export function createRoomControls(context: GameContext): RoomControls {
 
   paintMute();
 
-  return { element: el('div', { className: 'dials' }, [open, tray]) };
+  return {
+    element: el('div', { className: 'dials' }, [open, tray]),
+    dispose: () => stopWatching?.dispose(),
+  };
 }

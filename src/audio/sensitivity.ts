@@ -4,14 +4,22 @@ import type { RoomSound } from './MicLevel';
 const KEY = 'ar-voice-animals:mic-sensitivity';
 
 /**
- * The default, which is not the most sensitive setting.
+ * The default: a gate that is barely there.
  *
- * A room with a fan, a television or a sibling in it reads as a child holding a
- * long quiet note, and the letter then sits inflated and never comes down —
- * reported as «يستمر بالتضخم كان هنالك ضوضاء». The honest default is therefore
- * slightly deaf: a child has to mean it.
+ * **It was 0.6, and that was wrong.** At 0.6 the gate demands a quarter of full
+ * scale before it hears anything, which an ordinary room never produces — so
+ * the loudness meter in the quiz sat flat and the microphone looked dead
+ * («اين ذهب مؤشر المايك»). A default that makes the microphone look broken is
+ * worse than the noisy room it was guarding against, because a parent can see
+ * the former and cannot diagnose it.
+ *
+ * So the default takes off only the bottom tenth — about what a fan or a room
+ * tone sits at — and leaves everything else exactly as it was before this
+ * existed. The noisy room «يستمر بالتضخم كان هنالك ضوضاء» is what the dial is
+ * *for*: it is the adult in the room who can see whether this is one, and they
+ * move it down until the letter settles.
  */
-export const DEFAULT_SENSITIVITY = 0.6;
+export const DEFAULT_SENSITIVITY = 0.85;
 
 /**
  * The quietest the gate can be set to demand, as a share of the running peak.

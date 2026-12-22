@@ -2,6 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
 import { createArCoach } from '../arCoach';
+import { createRoomControls } from '../roomControls';
 import { createEffectsBar } from '../effectsBar';
 import { voiceTroubleLine } from '@/ui/voiceTrouble';
 
@@ -373,8 +374,16 @@ export class EnglishScreen implements Screen {
 
     context.bus.emit('ui:studio-ready', {});
 
+    // Held, because it watches the room meter: a screen that dropped it
+    // would leave a listener behind every time a mode is opened.
+    const dials = createRoomControls(context);
+    this.resources.addFn(() => dials.dispose());
+
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back]),
+      el('header', { className: 'hud__bar' }, [
+        back,
+        dials.element,
+      ]),
       line,
       learned,
       coach.element,

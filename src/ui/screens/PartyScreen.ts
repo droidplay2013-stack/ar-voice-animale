@@ -2,6 +2,7 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { el, type Screen } from '../Screen';
 import { createArCoach } from '../arCoach';
+import { createRoomControls } from '../roomControls';
 
 /**
  * The party HUD: pick a track, start it, stop it.
@@ -107,8 +108,16 @@ export class PartyScreen implements Screen {
     }
     tracks.append(stop);
 
+    // Held, because it watches the room meter: a screen that dropped it
+    // would leave a listener behind every time a mode is opened.
+    const dials = createRoomControls(context, { microphone: false });
+    this.resources.addFn(() => dials.dispose());
+
     return el('section', { className: 'screen screen--overlay hud' }, [
-      el('header', { className: 'hud__bar' }, [back]),
+      el('header', { className: 'hud__bar' }, [
+        back,
+        dials.element,
+      ]),
       now,
       coach.element,
       el('footer', { className: 'hud__footer' }, [tracks]),

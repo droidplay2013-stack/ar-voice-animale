@@ -116,6 +116,40 @@ describe('the dials in the AR header', () => {
     expect(heard.at(-1)).toBeCloseTo(0.45, 5);
   });
 
+  it('shows the room beside the dial that is gating it', () => {
+    // «اين ذهب مؤشر المايك». A gate cannot be set without seeing what it is
+    // being set against, and the quiz's own meter is at the foot of the screen
+    // and absent while a question stands — which is exactly when this panel is
+    // open.
+    const { element, bus } = build();
+    const heard = element.querySelector('.dials__heard') as HTMLElement;
+
+    expect(heard).not.toBeNull();
+
+    bus.emit('audio:room', { level: 0.5, blow: 0 });
+    expect(heard.style.width).toBe('50%');
+
+    // Whichever of the two is louder: a child whistling at a flat bar concludes
+    // the microphone is dead.
+    bus.emit('audio:room', { level: 0.1, blow: 0.8 });
+    expect(heard.style.width).toBe('80%');
+  });
+
+  it('stops watching the room when the screen goes', () => {
+    // A mode is opened and closed many times in a session. A listener left
+    // behind each time is a leak nothing on screen would ever show.
+    const bus = new EventBus<GameEvents>();
+    const dials = createRoomControls({ bus } as unknown as GameContext);
+    const heard = dials.element.querySelector('.dials__heard') as HTMLElement;
+
+    bus.emit('audio:room', { level: 0.5, blow: 0 });
+    expect(heard.style.width).toBe('50%');
+
+    dials.dispose();
+    bus.emit('audio:room', { level: 0.9, blow: 0 });
+    expect(heard.style.width).toBe('50%');
+  });
+
   it('dims the room and remembers it', () => {
     const { element, dimmed } = build();
 

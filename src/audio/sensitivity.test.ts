@@ -48,14 +48,31 @@ describe('the sensitivity gate', () => {
     expect(heard.clap).toBe(true);
   });
 
-  it('holds a steady hum at nothing, which is the whole complaint', () => {
-    // A fan at a fifth of the child's loudest. At the default it must read as
-    // silence, or the letter sits inflated with nobody speaking.
+  it('holds a steady hum at nothing once it is turned down for one', () => {
+    // A fan at a fifth of the child's loudest: the whole complaint,
+    // «يستمر بالتضخم كان هنالك ضوضاء». Silencing it is what the dial is *for*,
+    // and not what the default does — only the adult in the room can see
+    // whether there is a fan in it.
     const hum = room(0.2, { blow: 0.2 });
-    const heard = gate(hum, DEFAULT_SENSITIVITY, into);
+    const heard = gate(hum, 0.4, into);
 
     expect(heard.level).toBe(0);
     expect(heard.blow).toBe(0);
+  });
+
+  it('leaves an ordinary room alone at the default', () => {
+    // **The regression this default exists to avoid.** At 0.6 the gate asked
+    // for a quarter of full scale before it heard anything, which an ordinary
+    // room never reaches — so the quiz's loudness meter sat flat and the
+    // microphone looked dead. A default that makes the microphone look broken
+    // is worse than the noisy room it guards against: a parent can see the
+    // first and cannot diagnose it.
+    const ordinary = room(0.2, { blow: 0.2 });
+    const heard = gate(ordinary, DEFAULT_SENSITIVITY, into);
+
+    expect(heard.level).toBeGreaterThan(0);
+    // And a child's own voice is barely touched by it.
+    expect(gate(room(0.7), DEFAULT_SENSITIVITY, into).level).toBeGreaterThan(0.6);
   });
 
   it('still lets a child who means it reach the top of the range', () => {
@@ -67,9 +84,10 @@ describe('the sensitivity gate', () => {
 
   it('refuses a hit that did not clear the floor', () => {
     // A door closing in another room is a clap by every shape test there is.
-    // What separates it from a child's hands is that the room was quiet.
+    // What separates it from a child's hands is that the room was quiet — so
+    // this is the gate as an adult who has met that door sets it.
     const distant = room(0.1, { clap: true, snap: true });
-    const heard = gate(distant, DEFAULT_SENSITIVITY, into);
+    const heard = gate(distant, 0.5, into);
 
     expect(heard.clap).toBe(false);
     expect(heard.snap).toBe(false);
