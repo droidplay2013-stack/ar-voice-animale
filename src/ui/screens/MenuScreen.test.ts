@@ -271,49 +271,83 @@ describe('the board section on the start page', () => {
     screen.dispose();
   });
 
-  it('shows the wiring only while the board is the chosen input', () => {
-    // Wiring instructions under a microphone are instructions for a thing
-    // nobody is looking at.
+  it('gives each input one thing to do and hides the other two', () => {
+    // «اريد تبسيطها». The microphone gets a tick, the board gets a search, and
+    // the simulator gets the explanation — and none of them is cluttered with
+    // what belongs to another.
     const { screen, root } = mount();
-    const extras = root.querySelector('.asr__extras') as HTMLElement;
+    const own = (what: string): HTMLElement =>
+      (root.querySelector(what) as HTMLElement).closest('.asr__extras') as HTMLElement;
 
-    expect(extras.hidden, 'the default input is the microphone').toBe(true);
+    const tick = own('.bench__check');
+    const search = own('.asr__pair');
+    const picture = own('.chain');
 
-    (root.querySelector('[data-source="board"]') as HTMLButtonElement).click();
-    expect(extras.hidden).toBe(false);
+    const pick = (source: string): void =>
+      (root.querySelector(`[data-source="${source}"]`) as HTMLButtonElement).click();
 
-    (root.querySelector('[data-source="phone"]') as HTMLButtonElement).click();
-    expect(extras.hidden).toBe(true);
+    // The microphone is the default, so its tick is the only thing showing.
+    expect([tick.hidden, search.hidden, picture.hidden]).toEqual([false, true, true]);
+
+    pick('board');
+    expect([tick.hidden, search.hidden, picture.hidden]).toEqual([true, false, true]);
+
+    pick('simulated');
+    expect([tick.hidden, search.hidden, picture.hidden]).toEqual([true, true, false]);
     screen.dispose();
   });
 
-  it('shows the simulator\'s own picture only when the simulator is picked', () => {
+  it('keeps the trial away from the microphone, which only needs a tick', () => {
+    // A loudness bar and four lamps under the microphone would be a second,
+    // heavier way of asking the one question the tick already answers.
     const { screen, root } = mount();
-    const chain = root.querySelector('.chain') as HTMLElement;
+    const trial = (root.querySelector('.bench__run') as HTMLElement).closest(
+      '.asr__extras',
+    ) as HTMLElement;
 
-    expect(chain.hidden).toBe(true);
+    expect(trial.hidden, 'the microphone is the default').toBe(true);
+
+    (root.querySelector('[data-source="board"]') as HTMLButtonElement).click();
+    expect(trial.hidden).toBe(false);
 
     (root.querySelector('[data-source="simulated"]') as HTMLButtonElement).click();
-    expect(chain.hidden).toBe(false);
-    expect(chain.textContent).toContain('مسار الصوت');
+    expect(trial.hidden).toBe(false);
 
-    (root.querySelector('[data-source="board"]') as HTMLButtonElement).click();
-    expect(chain.hidden).toBe(true);
+    // And back: the first paint is not the only one that has to be right.
+    (root.querySelector('[data-source="phone"]') as HTMLButtonElement).click();
+    expect(trial.hidden).toBe(true);
     screen.dispose();
   });
 
-  it('does not claim a board when Web Serial refused to give one', async () => {
-    // A refusal is an answer, not a fault. Nothing is written, and the line
-    // underneath says what the bench is running instead.
+  it('explains the simulator in plain sentences, not in engineering', () => {
+    // «بطريقة لطيفة ومفهومة بسيطة»: one idea a line, and the three jumps named
+    // in words a parent reads once.
     const { screen, root } = mount();
-    const pair = root.querySelector('.asr__pair') as HTMLButtonElement;
+    const chain = root.querySelector('.chain') as HTMLElement;
+    const steps = [...chain.querySelectorAll('.chain__step-text')].map((s) => s.textContent ?? '');
 
-    pair.click();
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain('الميكروفون');
+    expect(steps[1]).toContain('الأردوينو');
+    expect(steps[2]).toContain('فوفو');
+    screen.dispose();
+  });
+
+  it('searches for a board on the press, and says so when it finds none', async () => {
+    // «فقط عند الضغط يبحث عن الجهاز». A refusal is an answer, not a fault:
+    // nothing is written and nothing is claimed.
+    const { screen, root } = mount();
+    const search = root.querySelector('.asr__pair') as HTMLButtonElement;
+    const found = root.querySelector('.asr__found') as HTMLElement;
+
+    expect(search.textContent).toBe('ابحث عن اللوحة');
+
+    search.click();
     await Promise.resolve();
     await Promise.resolve();
 
     expect(localStorage.getItem('ar-voice-animals:room-sense')).toBeNull();
-    expect(pair.textContent).toBe('وصل أردوينو عبر USB');
+    expect(found.textContent).toContain('لا لوحة');
     screen.dispose();
   });
 
@@ -331,12 +365,14 @@ describe('the board section on the start page', () => {
     screen.dispose();
   });
 
-  it('shows how to wire one, since the drawing alone is not instructions', () => {
+  it('still shows how to wire one, in the drawing where it belongs', () => {
+    // The paragraph of wiring prose went; the circuit it described stayed. It
+    // moved under the simulator with the rest of the board's picture.
     const { screen, root } = mount();
-    const wiring = root.querySelector('.asr__wiring') as HTMLElement;
+    const note = root.querySelector('.dia__note') as HTMLElement;
 
     for (const pin of ['5V', 'GND', 'A0', 'D0']) {
-      expect(wiring.textContent, pin).toContain(pin);
+      expect(note.textContent, pin).toContain(pin);
     }
     screen.dispose();
   });

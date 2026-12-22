@@ -7,10 +7,13 @@ const logger = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 
 const run = (bench: { element: HTMLElement }): HTMLButtonElement =>
   bench.element.querySelector('.bench__run') as HTMLButtonElement;
-const check = (bench: { element: HTMLElement }): HTMLButtonElement =>
-  bench.element.querySelector('.bench__check') as HTMLButtonElement;
+const check = (bench: { check: HTMLElement }): HTMLButtonElement =>
+  bench.check.querySelector('.bench__check') as HTMLButtonElement;
 const status = (bench: { element: HTMLElement }): string =>
   (bench.element.querySelector('.bench__status') as HTMLElement).textContent ?? '';
+/** The tick's own line. It sits under a different input, so it is a different line. */
+const ticked = (bench: { check: HTMLElement }): string =>
+  (bench.check.querySelector('.bench__status') as HTMLElement).textContent ?? '';
 const lamps = (bench: { element: HTMLElement }): HTMLElement[] =>
   [...bench.element.querySelectorAll('.bench__lamp')] as HTMLElement[];
 
@@ -56,11 +59,16 @@ describe('the bench on the start page', () => {
     localStorage.clear();
   });
 
-  it('asks the two questions separately, with no switch between them', () => {
+  it('asks the two questions in two panels, each with its own answer', () => {
+    // They sit under two different inputs on the start page now — «المايكروفون
+    // فقط نتاكد انه يعمل او لا» — so a tick must not be able to appear under a
+    // trial nobody started, nor a trial's refusal under the tick.
     const bench = createBoardBench(logger());
 
     expect(run(bench).textContent).toBe('جرّب اللوحة');
     expect(check(bench).textContent).toBe('تأكَّد من الميكروفون');
+    expect(bench.element.contains(check(bench))).toBe(false);
+    expect(bench.check.contains(run(bench))).toBe(false);
     // No radiogroup, no data-source: nothing here that looks like a setting.
     expect(bench.element.querySelector('[role="radiogroup"]')).toBeNull();
     expect(bench.element.querySelector('[data-source]')).toBeNull();
@@ -221,7 +229,9 @@ describe('the bench on the start page', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(status(bench)).toBe('✓ الميكروفون يعمل');
+    expect(ticked(bench)).toBe('✓ الميكروفون يعمل');
+    // And the trial's line is untouched: it was never started.
+    expect(status(bench)).toBe('اضغط للتجربة');
     expect(ears.stopped).toBeGreaterThan(0);
     expect(ears.disposed).toBeGreaterThan(0);
     // And no lamps: the microphone is not what is being judged here.
@@ -243,7 +253,7 @@ describe('the bench on the start page', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(status(bench)).toBe('رُفض الميكروفون');
+    expect(ticked(bench)).toBe('رُفض الميكروفون');
     bench.stop();
   });
 
@@ -272,7 +282,7 @@ describe('the bench on the start page', () => {
     // The trial let go before the check asked.
     expect(board.stopped).toBeGreaterThan(0);
     expect(board.disposed).toBeGreaterThan(0);
-    expect(status(bench)).toBe('✓ الميكروفون يعمل');
+    expect(ticked(bench)).toBe('✓ الميكروفون يعمل');
     bench.stop();
   });
 
@@ -293,8 +303,12 @@ describe('the screen that holds the bench', () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const menu = readFileSync(join(process.cwd(), 'src/ui/screens/MenuScreen.ts'), 'utf8');
-    const build = menu.slice(menu.indexOf('private buildBench'));
+    const build = menu.slice(menu.indexOf('private buildSource'));
 
-    expect(build.slice(0, build.indexOf('}'))).toContain('this.resources.addFn(() => bench.stop())');
+    // Up to the next method, so the whole of `buildSource` is in scope: the
+    // bench is built in the middle of it now, beside the input it belongs to.
+    const body = build.slice(0, build.indexOf('\n  private ', 1));
+
+    expect(body).toContain('this.resources.addFn(() => bench.stop())');
   });
 });

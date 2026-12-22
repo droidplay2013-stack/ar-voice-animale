@@ -108,8 +108,6 @@ export class MenuScreen implements Screen {
    * microphone held by ears nobody is looking at any more.
    */
   private bench: BoardBench | undefined;
-  /** The simulator's own picture, revealed when the simulator is the source. */
-  private chain: ReturnType<typeof createSignalChain> | undefined;
 
   mount(context: GameContext): HTMLElement {
     const buttons = MENU_ENTRIES.map((entry) => {
@@ -305,12 +303,6 @@ export class MenuScreen implements Screen {
         heading,
         el('div', { className: 'settings__body' }, [
           this.buildSource(context),
-          // **Proof, on the first screen.** The AR panel shows the board
-          // speaking, but only to somebody who has already started a camera
-          // session and found a surface. The bench runs the same monitor here,
-          // on whichever source is chosen, so that the one thing worth seeing
-          // — lines from a board, or no board at all — is one press away.
-          this.buildBench(context),
           this.buildStatus(caps),
         ]),
       ],
@@ -448,25 +440,53 @@ export class MenuScreen implements Screen {
     // microphone are instructions for a thing nobody is looking at.
     const pair = el('button', {
       className: 'asr__pair',
-      text: chosen === 'board' ? 'لوحة موصولة ✓' : 'وصل أردوينو عبر USB',
+      text: 'ابحث عن اللوحة',
       attrs: { type: 'button' },
     });
-    const wiring = el('p', {
-      className: 'asr__wiring',
-      text: 'التوصيل: + إلى 5V، و G إلى GND، و A0 إلى A0. طرف D0 يبقى حرّاً. ثمّ ارفع السكتش من hardware/room-sense وافتح الصفحة على متصفّح يدعم Web Serial.',
+    const found = el('p', {
+      className: 'asr__found',
+      text: chosen === 'board' ? 'لوحة موصولة ✓' : 'اضغط للبحث عن لوحة موصولة.',
     });
-    const boardOnly = el('div', { className: 'asr__extras' }, [pair, wiring]);
+    const boardOnly = el('div', { className: 'asr__extras' }, [pair, found]);
 
     // The simulator's picture lives here rather than inside the bench: it is
     // what this input *is*, so it belongs beside the choice of it.
     const chain = createSignalChain();
-    this.chain = chain;
+
+    // The simulator's section, and the only one with anything to read. The
+    // circuit drawing moved in here with it: it is the board's picture, and the
+    // board is what the simulator is standing in for.
+    const diagram = createBoardDiagram();
+
+    // One bench, and its two halves live under the two inputs they answer for.
+    // One device, so one bench: two of them would both ask Android for the
+    // microphone and the second would lose.
+    const bench = createBoardBench(context.logger);
+    this.bench = bench;
+    this.resources.addFn(() => bench.stop());
+
+    // Both drawings are fed by the bench rather than opening a source of their
+    // own: a drawing with its own numbers could show a circuit working that is
+    // not, and three things asking for the microphone would fight over it.
+    bench.watch(diagram.show);
+    bench.watch(chain.show);
+
+    const micOnly = el('div', { className: 'asr__extras' }, [bench.check]);
+    const simOnly = el('div', { className: 'asr__extras' }, [chain.element, diagram.element]);
+    const trial = el('div', { className: 'asr__extras' }, [bench.element]);
 
     const paint = (now: RoomSenseSource): void => {
       track.setAttribute('data-live', now);
       detail.textContent = SOURCE_LABELS[now].detail;
       boardOnly.hidden = now !== 'board';
-      chain.element.hidden = now !== 'simulated';
+      simOnly.hidden = now !== 'simulated';
+      // The tick is the microphone's whole test, so it belongs to the
+      // microphone and goes when another input is chosen.
+      micOnly.hidden = now !== 'phone';
+      // The trial is for a board, real or simulated. Under the microphone it
+      // would be a second, heavier way of asking the one question the tick
+      // already answers.
+      trial.hidden = now === 'phone';
     };
 
     const buttons = options.map((source) => {
@@ -518,57 +538,33 @@ export class MenuScreen implements Screen {
       // line underneath says what is running instead.
       void new SerialTransport(context.logger).pair().then((pairedNow) => {
         if (!pairedNow) {
-          detail.textContent = 'لم تُختَر لوحة. وصّلها واضغط مرّة أخرى، أو اختر المحاكي.';
+          found.textContent = 'لا لوحة. وصّلها بالـ USB واضغط مرّة أخرى.';
           return;
         }
         writeRoomSenseSource('board');
-        const kept = readRoomSenseSource() === 'board';
-        pair.textContent = kept ? 'لوحة موصولة ✓' : 'وصل أردوينو عبر USB';
-        detail.textContent = kept
-          ? 'لوحة موصولة: منصّة التجربة تحتها تعمل عليها.'
-          : 'وُصلت اللوحة، لكنّ المتصفّح رفض حفظ الاختيار لهذه الجلسة.';
+        found.textContent =
+          readRoomSenseSource() === 'board'
+            ? 'لوحة موصولة ✓'
+            : 'وُصلت اللوحة، لكنّ المتصفّح رفض حفظ الاختيار لهذه الجلسة.';
       });
     };
     pair.addEventListener('click', onPair);
     this.resources.addFn(() => pair.removeEventListener('click', onPair));
 
     boardOnly.hidden = chosen !== 'board';
-    chain.element.hidden = chosen !== 'simulated';
+    simOnly.hidden = chosen !== 'simulated';
+    micOnly.hidden = chosen !== 'phone';
+    trial.hidden = chosen === 'phone';
 
     return el('div', { className: 'asr asr--board' }, [
       el('p', { className: 'asr__heading', text: 'مصدر صوت المؤثّرات' }),
       track,
       detail,
+      micOnly,
       boardOnly,
-      chain.element,
+      simOnly,
+      trial,
     ]);
-  }
-
-  /**
-   * The bench: two questions, asked separately, and nothing else started.
-   *
-   * It holds the microphone while it runs, so it is stopped when the screen
-   * goes — otherwise an adult who opened it and then entered a mode would find
-   * the speech recogniser quietly deaf, with the start page to blame and
-   * nothing saying so.
-   */
-  private buildBench(context: GameContext): HTMLElement {
-    const bench = createBoardBench(context.logger);
-    this.bench = bench;
-    this.resources.addFn(() => bench.stop());
-
-    // Both drawings are fed by the bench rather than opening a source of their
-    // own: three things asking for the microphone would fight over it, and a
-    // drawing with its own numbers could show a circuit working that is not.
-    const diagram = createBoardDiagram();
-    bench.watch(diagram.show);
-
-    // The simulator's picture, built up beside the switch, is fed from here for
-    // the same reason. It is the one place the two sections meet.
-    const chain = this.chain;
-    if (chain) bench.watch(chain.show);
-
-    return el('div', { className: 'bench__pair' }, [bench.element, diagram.element]);
   }
 
   /**

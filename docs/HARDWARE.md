@@ -136,7 +136,7 @@ crossings stands in for pitch, which is what separates a whistle from a blow.
 1. Flash `hardware/room-sense/room-sense.ino` to the Uno.
 2. Open the game in **desktop Chrome or Edge** (Web Serial; see below).
 3. On the start page, under **مصدر صوت المؤثّرات**, pick **لوحة أردوينو** and
-   press **وصل أردوينو عبر USB**.
+   press **ابحث عن اللوحة**.
 4. The browser asks which port. Pick the Uno. It asks once, ever — after that
    every session finds the board without asking, and the button reads
    **لوحة موصولة ✓**.
@@ -168,11 +168,21 @@ So the board shows its own output, in two places.
 
 ### On the start page: the bench
 
-Above the bench are the three inputs — **ميكروفون الجهاز**, **لوحة أردوينو**,
-**أردوينو محاكى** — and below it two buttons. The switch picks *which* ears the
-trial opens; the buttons are two different tests of whichever is picked, not one
-button that changes meaning. An adult can press both in either order and see
-what each proves.
+Three inputs — **ميكروفون الجهاز**, **لوحة أردوينو**, **أردوينو محاكى** — and
+each carries **one thing to do**, with the other two hidden. Asked for as «اريد
+تبسيطها», and the reason it reads better is that each input is now asked only
+the question it can answer:
+
+| Input | What is under it |
+|---|---|
+| ميكروفون الجهاز | **تأكَّد من الميكروفون** — one press, one answer, nothing else |
+| لوحة أردوينو | **ابحث عن اللوحة** — one press, found or not found |
+| أردوينو محاكى | three sentences, the path drawn, the circuit drawn |
+
+The trial — the loudness bar, the four lamps, the serial lines — sits under the
+board and the simulator and is hidden under the microphone. A bar and four lamps
+there would be a second, heavier way of asking the one question the tick already
+answers.
 
 The switch moves the demonstration and nothing else. `chooseRoomSense` ignores
 it, `chooseRoomSense.test.ts` holds that against all three values, and
@@ -181,14 +191,16 @@ ears are still a `MicLevel` afterwards. Changing the input stops a running
 trial first: one device, and a microphone held by ears nobody is watching costs
 the next mode its recogniser.
 
-**جرّب اللوحة** opens the chosen input right there, with no camera, no AR
+**جرّب اللوحة** opens the chosen board right there, with no camera, no AR
 session and no surface to find. It shows a loudness bar, the four effects
 lighting as the board decides them, and the serial panel below, so the board can
 be proven in one screen. The input is read at the moment of the press rather
 than held, so an adult who changes the switch and presses gets what they just
 chose. The detail line under the switch names what that input actually is.
 
-**تأكَّد من الميكروفون** has no lamps and no bar. One press, one answer —
+**تأكَّد من الميكروفون** has no lamps and no bar, and its own answer line rather
+than the trial's — the two sit under different inputs, and a tick appearing under
+a trial nobody started would read as that trial's result. One press, one answer —
 **✓ الميكروفون يعمل** — and the device goes straight back. The FFT is not the
 thing under test here; it is what the whole program already runs on, and the
 only question worth asking of it is whether it opens. Four lamps beside it would
@@ -211,9 +223,16 @@ It is stopped when the screen goes, for the same reason.
 
 ### On the start page: the path the sound takes
 
-Picking **أردوينو محاكى** reveals a second picture, and it answers a different
-question from the circuit. The circuit says *what is wired to what*; this says
-*where the sound goes*:
+Picking **أردوينو محاكى** is the one input with something to read, and it
+answers a different question from the circuit. The circuit says *what is wired to
+what*; this says *where the sound goes*. Three sentences first — one idea each,
+no spectra and no sample rates:
+
+> ١. الميكروفون يسمع الصوت ويحوّله أرقاماً. هذا كلّ عمله — لا يفهم شيئاً.
+> ٢. الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة؟ صفير؟ نفخ؟
+> ٣. القرار يصل فوفو، فيتحرّك ويتفاعل مع الطفل.
+
+Then the same three jumps as a row:
 
 ```
 صوت الطفل ▸ تحويل رقمي ▸ حساب الأردوينو ▸ سطر اللوحة ▸ فوفو

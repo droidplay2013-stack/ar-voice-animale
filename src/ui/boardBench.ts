@@ -20,7 +20,16 @@ const EFFECTS = [
 const HOLD = 6;
 
 export interface BoardBench {
+  /** The trial: a button, a loudness bar, the four lamps, and the lines. */
   readonly element: HTMLElement;
+  /**
+   * The microphone's tick, on its own.
+   *
+   * A separate element because it belongs under a separate input. «المايكروفون
+   * فقط نتاكد انه يعمل او لا» — so where the microphone is chosen there is one
+   * button and one answer, and none of the trial's apparatus.
+   */
+  readonly check: HTMLElement;
   /** Lets the microphone go. Safe to call when it was never taken. */
   stop(): void;
   /**
@@ -73,6 +82,9 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
 
   const monitor = createBoardMonitor();
   const status = el('p', { className: 'bench__status', text: 'اضغط للتجربة' });
+  // Its own line, not the trial's: the two sit in different sections now, and a
+  // tick that appeared under a trial nobody started would read as its result.
+  const checkStatus = el('p', { className: 'bench__status', text: 'اضغط للتأكّد' });
 
   const lamps = EFFECTS.map(({ label }) =>
     el('span', { className: 'bench__lamp', text: label }),
@@ -158,8 +170,11 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
    * opened after the bench was finished with it would be held with no way left
    * to release it.
    */
-  const take = async (build: (logger: Logger) => RoomSense): Promise<RoomSense | undefined> => {
-    status.textContent = 'يفتح الميكروفون…';
+  const take = async (
+    build: (logger: Logger) => RoomSense,
+    line: HTMLElement,
+  ): Promise<RoomSense | undefined> => {
+    line.textContent = 'يفتح الميكروفون…';
     // Built here, in the click: a real board's port chooser is refused outside
     // a gesture, and the microphone prompt belongs to one too.
     const mine = build(logger);
@@ -174,7 +189,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
 
     if (!open) {
       const why = mine.refusedBecause;
-      status.textContent = refusal(why);
+      line.textContent = refusal(why);
       mine.dispose();
       ears = undefined;
       return undefined;
@@ -183,7 +198,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   };
 
   const start = async (): Promise<void> => {
-    const mine = await take(makeBoard);
+    const mine = await take(makeBoard, status);
     if (!mine) return;
 
     // No monitor means no board behind the ears, and saying so is half of what
@@ -202,12 +217,12 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
    * cost the next mode the recogniser, which is a steep price for a tick.
    */
   const askTheMicrophone = async (): Promise<void> => {
-    const mine = await take(makeMicrophone);
+    const mine = await take(makeMicrophone, checkStatus);
     if (!mine) return;
     mine.stop();
     mine.dispose();
     ears = undefined;
-    status.textContent = '✓ الميكروفون يعمل';
+    checkStatus.textContent = '✓ الميكروفون يعمل';
   };
 
   run.addEventListener('click', () => {
@@ -225,15 +240,21 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   lampBox.hidden = true;
 
   const element = el('div', { className: 'bench' }, [
-    el('div', { className: 'bench__head' }, [run, check]),
+    el('div', { className: 'bench__head' }, [run]),
     status,
     meterBox,
     lampBox,
     monitor.element,
   ]);
 
+  const checkPanel = el('div', { className: 'bench bench--check' }, [
+    el('div', { className: 'bench__head' }, [check]),
+    checkStatus,
+  ]);
+
   return {
     element,
+    check: checkPanel,
     stop,
     watch: (sink) => {
       sinks.push(sink);

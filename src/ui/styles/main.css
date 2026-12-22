@@ -1570,6 +1570,23 @@ body {
   display: none;
 }
 
+/* The board's answer to «ابحث عن اللوحة»: found, or not found, and nothing
+   else. One button, one line. */
+.asr__found {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.7;
+}
+
+/* The tick's panel, under the microphone input: a button and its answer, with
+   no bar and no lamps. The microphone is not under test — it is what the whole
+   program runs on, and the only question worth asking of it is whether it
+   opens. */
+.bench--check {
+  margin-top: 8px;
+}
+
 /* The board's extras, and the simulator's picture: each belongs to one of the
    three inputs, so each is hidden when another input is chosen. A `display` of
    their own would beat the `hidden` attribute silently — this is the rule that
@@ -1657,6 +1674,41 @@ body {
   color: var(--muted);
   font-size: 0.68rem;
   line-height: 1.75;
+}
+
+/* The three sentences above the row. Each is about one jump in it. */
+.chain__steps {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.chain__step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.chain__step-no {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: rgba(255, 183, 3, 0.18);
+  color: var(--accent, #ffb703);
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+
+.chain__step-text {
+  color: var(--text);
+  font-size: 0.72rem;
+  line-height: 1.8;
 }
 
 /* Live: one light travelling along the chain, as a stagger off `--step`, not

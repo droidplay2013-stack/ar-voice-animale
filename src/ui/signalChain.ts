@@ -64,15 +64,31 @@ export function createSignalChain(): SignalChainView {
     row.appendChild(box);
   });
 
+  // Three sentences, each about one jump in the row above it. Asked for as
+  // «بطريقة لطيفة ومفهومة بسيطة» — so no spectra, no sample rates, no ADC in
+  // words, and one idea per line. The technical detail is in the boxes for
+  // anybody who wants it, and in docs/HARDWARE.md for anybody who wants more.
+  const steps = [
+    'الميكروفون يسمع الصوت ويحوّله أرقاماً. هذا كلّ عمله — لا يفهم شيئاً.',
+    'الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة؟ صفير؟ نفخ؟',
+    'القرار يصل فوفو، فيتحرّك ويتفاعل مع الطفل.',
+  ].map((text, i) =>
+    el('li', { className: 'chain__step' }, [
+      el('span', { className: 'chain__step-no', text: String(i + 1) }),
+      el('span', { className: 'chain__step-text', text }),
+    ]),
+  );
+
   const element = el('div', { className: 'chain' }, [
     el('p', {
       className: 'chain__heading',
-      text: 'مسار الصوت في المحاكي',
+      text: 'كيف يسمع المحاكي؟',
     }),
+    el('ol', { className: 'chain__steps' }, steps),
     row,
     el('p', {
       className: 'chain__note',
-      text: 'الميكروفون يحوّل فقط: يأخذ الصوت ويحوّله أرقاماً بعشر خانات، تماماً كما يفعل محوّل الأردوينو. الحكم بعد ذلك على اللوحة — نفس حساب السكتش المرفوع على الأونو، سطراً بسطر.',
+      text: 'الأرقام تحت كلّ صندوق هي أرقام اللوحة نفسها، تتغيّر الآن.',
     }),
   ]);
 
