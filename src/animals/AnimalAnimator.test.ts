@@ -239,12 +239,47 @@ describe('AnimalAnimator', () => {
       expect(animator.timelinePosition).toBeCloseTo(7, 1);
 
       animator.play(AnimalClip.Idle);
-      animator.update(0.4);
+      animator.update(0.15);
 
       // Running backwards through the roll rather than jumping out of it.
       expect(animator.timelinePosition).toBeLessThan(7);
       expect(animator.timelinePosition).toBeGreaterThanOrEqual(6);
       animator.dispose();
+    });
+
+    it('leaves a long pose in about as long as a short one', () => {
+      // «احيانا تتاخر الحركات وتتفعل مرة واحدة». The exit travels the clip's
+      // own timeline — which is what keeps it from inventing a broken pose —
+      // and it used to travel it at the speed it was drawn. On the real model
+      // the roll-over window is 8.40 s long, so asking a rolled-over dog for
+      // anything bought eight seconds of it un-rolling first.
+      //
+      // Both of these leave a pose and arrive at Idle. The point is that the
+      // roll (1 s of timeline) does not cost two and a half times what the
+      // sit's animated exit (1 s forward) costs; both land inside the budget.
+      const reached = (first: AnimalClip): number => {
+        const animator = new AnimalAnimator(
+          new Object3D(),
+          [createTimeline('Doggo|Action')],
+          clipMap,
+          silentLogger(),
+        );
+        animator.play(first, { loop: false });
+        animator.update(3);
+        animator.play(AnimalClip.Idle);
+        // One frame short of half a second: enough for any exit here, and far
+        // too little for one played at the speed it was animated.
+        animator.update(0.45);
+        const where = animator.timelinePosition;
+        animator.dispose();
+        return where;
+      };
+
+      for (const pose of [AnimalClip.RollOver, AnimalClip.LieDown]) {
+        // Inside Idle's own window: the exit is done and the new clip is running.
+        expect(reached(pose), `${pose} is still unwinding`).toBeGreaterThanOrEqual(8);
+        expect(reached(pose)).toBeLessThanOrEqual(11);
+      }
     });
 
     it('needs no exit transition when leaving a looping state', () => {

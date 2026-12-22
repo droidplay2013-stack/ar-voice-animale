@@ -177,7 +177,6 @@ const INTRO_PATIENCE_SECONDS = 30;
 
 const EARS_BACKSTOP_SECONDS = 2;
 
-const AR_INTRO_APPROACH = 0.3;
 /** Half the width the show lays itself out in when there is no framed box. */
 const AR_INTRO_HALF_WIDTH = 0.46;
 
@@ -2468,16 +2467,22 @@ export class Game implements Disposable {
    */
   private stageShow(group: Object3D, layout: (halfWidth: number) => void): void {
     if (this.mode === 'ar' && this.stage instanceof ARStage) {
-      const anchor = this.stage.position.position;
-      if (this.content !== 'animal') {
-        // Relative to the anchor, which is either a real surface or the
-        // fallback spot in front of the child. The heights inside the studio are
-        // measured from whatever it is standing on.
-        group.position.set(0, AR_STUDIO_RISE, 0);
-        this.stage.position.add(group);
-      } else {
-        group.position.set(anchor.x, anchor.y + AR_INTRO_RISE, anchor.z + AR_INTRO_APPROACH);
-      }
+      // **On the anchor, which is the spot that was tapped.** Every mode hangs
+      // its show here now. The dog's used to be the exception: it was given a
+      // world position read off the anchor plus a third of a metre along world
+      // z, and left parented to the scene. Two things followed, and both were
+      // reported as one — «فوفو يظهر ليس مكان ما اضغط لكن بعيد اجعله
+      // كما في احزر الحرف». World z is a compass bearing, not a direction
+      // towards anybody, so the approach pushed him a third of a metre to some
+      // arbitrary side of the tap rather than towards the child. And a child of
+      // the scene does not follow the anchor, so a second tap moved the room's
+      // floor out from under a genie who stayed where he first appeared.
+      //
+      // The rise is the only thing that still differs, and it is a local offset
+      // either way: the dog's show is staged above an animal standing on the
+      // floor, the studio *is* the whole scene and sits at the surface.
+      group.position.set(0, this.content === 'animal' ? AR_INTRO_RISE : AR_STUDIO_RISE, 0);
+      this.stage.position.add(group);
       layout(AR_INTRO_HALF_WIDTH);
       this.faceShowToViewer(group);
       return;
@@ -2500,6 +2505,14 @@ export class Game implements Disposable {
   private faceShowToViewer(group: Object3D): void {
     if (!this.renderer) return;
     this.renderer.viewCamera.getWorldPosition(this.viewerPosition);
+    // **Both points in the same frame.** `group.position` is local to its
+    // parent and the camera's is not, so subtracting one from the other is only
+    // the right angle while the parent sits at the origin unrotated. That was
+    // true of the scene root the dog's show used to hang from, and never true
+    // of the anchor — which is wherever in the room the child tapped, and which
+    // every show hangs from now.
+    const parent = group.parent;
+    if (parent) parent.worldToLocal(this.viewerPosition);
     group.rotation.y = Math.atan2(
       this.viewerPosition.x - group.position.x,
       this.viewerPosition.z - group.position.z,
@@ -2737,6 +2750,45 @@ export class Game implements Disposable {
     // frame callback, where `getFrame()` returns nothing at all — so the actual
     // hit test happens on the next frame, where a frame exists.
     this.placementRequested = true;
+    this.setTheDogRight();
+  }
+
+  /**
+   * Stands the dog up, faces it at the child, and puts it back where it began.
+   *
+   * **The tap is the way out.** A dog in a room is a thing that gets into
+   * states: it walks behind the child, it ends a roll facing a wall, it is
+   * asked for a trick at the moment the anchor moves and is left standing in
+   * the air beside the floor it was on. Asked for directly — «الكلب عندما
+   * يتم وضعه بطريقة خاطئة اريد ان اضغط على الشاشة ليعدل وضعه للطبيعي» and
+   * «لو حصل تعليق للكلب اجعل الكبسة ... تعيده لوضع البداية».
+   *
+   * It is the same gesture that moves the scene, and deliberately so: both are
+   * «put this back the way it should be», and a child who has one thing to try
+   * when something looks wrong will try it. A tap that misses every surface
+   * still does this much, so the gesture is never a no-op.
+   *
+   * **Natural means facing the player, not facing north.** `DogMotion.reset`
+   * on its own restores the heading the mode started in, which is the anchor's
+   * forward — a direction that means nothing to somebody who has since walked
+   * round the table.
+   */
+  private setTheDogRight(): void {
+    if (this.content !== 'animal' || !this.motion) return;
+
+    // Every piece of unfinished business, dropped: a journey, a walkies, a
+    // fetch half-done, and a pose waiting on an exit that will now never come.
+    this.following = false;
+    this.fetchLeg = undefined;
+    this.barkOnArrival = false;
+    this.standingUpFor = undefined;
+
+    const spot = this.childSpot();
+    this.motion.reset(spot ? Math.atan2(spot.x, spot.z) : 0);
+    // Straight to standing, without playing its way out of whatever it held:
+    // the point of the tap is that it is immediate.
+    this.animator?.play(AnimalClip.Idle, { skipExit: true });
+    this.logger.info('the dog was set right by a tap');
   }
 
   /**

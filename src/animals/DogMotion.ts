@@ -295,12 +295,19 @@ export class DogMotion {
     this.kind = 'still';
   }
 
-  /** Puts it back where it started, facing the way it started. */
-  reset(): void {
+  /**
+   * Puts it back where it started, facing `facing`.
+   *
+   * The default is the heading it was built with. A caller that knows where the
+   * child is standing passes `atan2(childX, childZ)` instead — the same
+   * expression a journey uses to aim itself — because the pose a dog should be
+   * found in is a pose relative to the person looking at it, not to the room.
+   */
+  reset(facing = 0): void {
     this.halt();
     this.x = 0;
     this.z = 0;
-    this.yaw = 0;
+    this.yaw = facing;
     this.lift = 0;
     this.stridePhase = 0;
     this.gaitIntensity = 0;

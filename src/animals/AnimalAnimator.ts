@@ -13,6 +13,23 @@ import { AnimalClip } from './Animal';
 
 const DEFAULT_FADE_SECONDS = 0.3;
 
+/**
+ * How long leaving a held pose is allowed to take, in seconds.
+ *
+ * **A transition is not a performance.** The exit step travels the clip's own
+ * timeline, which is what keeps it anatomically valid, and it used to travel it
+ * at the speed the animator drew — so a dog asked to roll over while sitting
+ * spent the measured 8.40 s of the roll-over window playing it backwards before
+ * the new move began. From the child's side that is the mode doing nothing,
+ * then doing everything at once: «احيانا تتاخر الحركات وتتفعل مرة واحدة».
+ *
+ * Nobody is watching a dog stand up; they are waiting for what it does next.
+ * So the path is kept and the clock is not: whatever the exit's length, it is
+ * played in this long. Never slower than drawn — a short exit stays at 1×
+ * rather than being dragged out to fill the budget.
+ */
+const EXIT_SECONDS = 0.4;
+
 export interface PlayOptions {
   readonly loop?: boolean;
   readonly fadeSeconds?: number;
@@ -38,6 +55,17 @@ interface TimeWindow {
 }
 
 /**
+ * The speed that plays `length` seconds of timeline inside `EXIT_SECONDS`.
+ *
+ * Never below 1: an exit shorter than the budget is already quick, and slowing
+ * it to fill the time would be the same fault in the other direction.
+ */
+function hurry(length: number): number {
+  if (!Number.isFinite(length) || length <= 0) return 1;
+  return Math.max(1, length / EXIT_SECONDS);
+}
+
+/**
  * One leg of playback along the timeline. A gesture usually takes two: first
  * leave the pose currently held, then perform the new clip.
  */
@@ -47,6 +75,8 @@ interface Step {
   readonly to: number;
   readonly loop: boolean;
   readonly reverse: boolean;
+  /** Multiplier on the artist's own speed. 1 for a performance; see `EXIT_SECONDS`. */
+  readonly speed: number;
 }
 
 /**
@@ -258,7 +288,7 @@ export class AnimalAnimator implements Disposable {
     this.current = undefined;
 
     const exit = skipExit ? undefined : this.buildExitStep(clip);
-    const main: Step = { clip, from: window.from, to: window.to, loop, reverse: false };
+    const main: Step = { clip, from: window.from, to: window.to, loop, reverse: false, speed: 1 };
 
     this.steps = exit ? [exit, main] : [main];
     this.currentClip = clip;
@@ -282,10 +312,24 @@ export class AnimalAnimator implements Disposable {
 
     const now = this.timelinePosition;
     if (window.exitTo !== undefined && window.exitTo > now) {
-      return { clip: undefined, from: now, to: window.exitTo, loop: false, reverse: false };
+      return {
+        clip: undefined,
+        from: now,
+        to: window.exitTo,
+        loop: false,
+        reverse: false,
+        speed: hurry(window.exitTo - now),
+      };
     }
     if (now > window.from) {
-      return { clip: undefined, from: window.from, to: now, loop: false, reverse: true };
+      return {
+        clip: undefined,
+        from: window.from,
+        to: now,
+        loop: false,
+        reverse: true,
+        speed: hurry(now - window.from),
+      };
     }
     return undefined;
   }
@@ -293,7 +337,7 @@ export class AnimalAnimator implements Disposable {
   private startStep(step: Step): void {
     const action = this.ensureTimelineAction();
     action.paused = false;
-    action.timeScale = step.reverse ? -1 : 1;
+    action.timeScale = step.reverse ? -step.speed : step.speed;
     action.time = step.reverse ? step.to : step.from;
   }
 
