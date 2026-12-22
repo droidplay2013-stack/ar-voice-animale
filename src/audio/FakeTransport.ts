@@ -9,13 +9,12 @@ export interface Scene {
 /**
  * A board in software, emitting the same lines a real one would.
  *
- * **Why this is not a test stub.** The Arduino simulator cannot stand in for a
- * board here, and that is a measured fact rather than a convenience: Wokwi has
- * no sound sensor or microphone part of any kind, and it has no way to carry a
- * simulated serial port into another web page. So a laptop with no Uno on it
- * has exactly one way to run this feature end to end, and this is it — the
- * demo path and the test path are the same path, which is the only arrangement
- * where the demo cannot quietly rot.
+ * **What it is for, now that it is not the demo.** It replays a fixed script
+ * and cannot hear anybody, so it cannot be played — `ArduinoTransport` took
+ * that job, running the sketch's own arithmetic over the phone's microphone.
+ * What this keeps is the one thing a live board cannot give a test: a room
+ * whose four noises are known in advance, so a failure says which judgement is
+ * wrong rather than that something, somewhere, was not heard.
  *
  * The numbers below are the physics, not whatever makes a test pass; they are
  * the same shapes `boardReadings.test.ts` argues for, written as the board

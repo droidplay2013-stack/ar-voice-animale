@@ -1,6 +1,6 @@
 import type { Logger } from '@/core/Logger';
 import { BoardRoomSense } from './BoardRoomSense';
-import { FakeTransport } from './FakeTransport';
+import { ArduinoTransport } from './ArduinoTransport';
 import { MicLevel } from './MicLevel';
 import type { RoomSense } from './RoomSense';
 import { readRoomSenseSource, type RoomSenseSource } from './roomSensePreference';
@@ -28,8 +28,8 @@ export function chooseRoomSense(
       return new BoardRoomSense(logger, new SerialTransport(logger));
 
     case 'simulated':
-      logger.info('the room will be heard through a board in software');
-      return new BoardRoomSense(logger, new FakeTransport());
+      logger.info('the room will be heard through the board arithmetic');
+      return new BoardRoomSense(logger, new ArduinoTransport(logger));
 
     default:
       return new MicLevel(logger);

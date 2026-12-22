@@ -112,20 +112,39 @@ interface exists precisely so that adding it touches nothing else.
 
 ---
 
-## The simulation
+## Running it without a board
 
-There is no hardware in the simulated path at all, and two separate ways to run
-without a board.
+There is no hardware to buy to see this work, and three separate things are
+meant by "simulation" here. They are not interchangeable.
 
-### 1. In the game: **لوحة محاكاة**
+### 1. The board's arithmetic, on the phone's microphone — **أردوينو محاكى**
 
-Pick it on the start page. `FakeTransport` emits the readings a real board
-would, on the same 20 ms clock: quiet, then a clap, then a snap, then a held
-whistle, then a wandering blow. The whole chain runs — parser, judgement,
-effects, the dog — with nothing plugged in. This is the honest way to
-demonstrate the feature.
+Pick it on the start page. This is the one to use.
 
-### 2. In Wokwi: the circuit
+`ArduinoLoop` is the sketch's `loop()` ported line for line — the same
+fixed-point midpoint, the same ±2 dead band, the same integer square root — and
+`ArduinoTransport` feeds it the phone's microphone decimated to the board's
+10 kHz and quantised to the board's ten bits. So the microphone *converts* and
+the **board understands**, which is the division of labour the project is built
+on. Nothing on this path computes a spectrum.
+
+Two limits, stated here rather than discovered later:
+
+- It is the sketch's **arithmetic**, not its machine code. A real Uno over USB
+  is the only path that runs the firmware. `arduinoAgreesWithTheSketch.test.ts`
+  reads this file and fails if the two ever disagree about a number.
+- The samples are still the **phone's**, so on Android the `SpeechRecognition`
+  contention described above is unchanged. The division is logical here and
+  becomes physical only with a real board on a microphone of its own.
+
+### 2. A fixed script — `FakeTransport`
+
+Used by the tests only, and no longer offered on the start page. It replays
+known readings for the four noises, so a failing test says *which* judgement is
+wrong rather than that something was not heard. It cannot hear anybody, which is
+why it is not a demo.
+
+### 3. Wokwi — the circuit, and only the circuit
 
 `hardware/room-sense/diagram.json` opens the Uno in Wokwi.
 
@@ -133,9 +152,11 @@ demonstrate the feature.
 checked, not assumed. The diagram therefore stands a **slide potentiometer** on
 `A0` in the KY-038's place, which proves the wiring and lets you watch `level`
 follow the slider — but a hand-moved DC level has no crossings, so it cannot
-exercise `zcr` and cannot produce any of the four effects.
+exercise `zcr` and cannot produce any of the four effects. Wokwi also has no way
+to carry a simulated serial port into another web page, so it cannot drive the
+game.
 
-For that, the sketch carries its own generator. Set:
+For the four effects inside Wokwi, the sketch carries its own generator. Set:
 
 ```c
 #define SIMULATE 1
@@ -143,13 +164,19 @@ For that, the sketch carries its own generator. Set:
 
 and it synthesises five scenes of 1.5 s each — quiet, a 1.4 kHz whistle, a
 450 Hz clap, a 2.6 kHz snap, and a broadband blow — in place of `analogRead`.
-With that flag on, Wokwi drives the real game through real effects with no
-sensor part in the circuit at all.
+Turn it back off before flashing a real board, or the board will ignore the room
+and play its script.
 
-Turn it back off before flashing a real board, or the board will ignore the
-room and play its script.
+### Why not a true AVR simulator
 
----
+[avr8js](https://github.com/wokwi/avr8js), the engine behind Wokwi, executes
+compiled AVR machine code rather than source, and its
+[author's write-up](https://blog.wokwi.com/avr8js-simulate-arduino-in-javascript/)
+reports the demo running at about half speed on a 16 MHz ATmega328P. This sketch
+busy-waits on `micros()` for the whole of each 20 ms window, so at half speed it
+would emit readings at half the rate, alongside a WebAR render loop — and the
+ADC input API is not documented. Running the firmware for real is what the USB
+path is for.
 
 ## Where this lives in the code
 
@@ -157,9 +184,11 @@ room and play its script.
 |---|---|
 | `src/audio/RoomSense.ts` | the six members the game asks of its ears |
 | `src/audio/boardReadings.ts` | the judgement, and the only place thresholds live |
+| `src/audio/arduinoLoop.ts` | the sketch's `loop()`, ported — level, crossings, peak |
 | `src/audio/BoardTransport.ts` | what a transport must offer |
 | `src/audio/SerialTransport.ts` | Web Serial over USB |
-| `src/audio/FakeTransport.ts` | the board in software |
+| `src/audio/ArduinoTransport.ts` | that loop, fed by the phone as an ADC |
+| `src/audio/FakeTransport.ts` | a fixed script, for the tests |
 | `src/audio/BoardRoomSense.ts` | a `RoomSense` over any transport |
 | `src/audio/chooseRoomSense.ts` | reads the adult's choice and builds one |
 | `src/audio/roomSensePreference.ts` | that choice, stored |

@@ -223,7 +223,7 @@ describe('choosing where the effects are heard', () => {
     expect(sources(root)).toHaveLength(3);
     expect(source(root, 'phone').textContent).toContain('Web Audio API');
     expect(source(root, 'board').textContent).toContain('Web Serial API');
-    expect(source(root, 'simulated').textContent).toContain('FakeTransport');
+    expect(source(root, 'simulated').textContent).toContain('أردوينو');
     screen.dispose();
   });
 

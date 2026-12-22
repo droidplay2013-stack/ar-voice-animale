@@ -19,9 +19,15 @@ import type { PreferenceStore } from '@/voice/hearingPreference';
  *    cable, and a browser with Web Serial, which in practice means a computer
  *    rather than a phone. In exchange the phone's microphone stays free and
  *    the noises work whichever speech engine is listening.
- *  - **`simulated`** — a board in software, emitting the readings a real one
- *    would. For a demonstration with no hardware present, and for seeing what
- *    the board path does before buying anything.
+ *  - **`simulated`** — the board's own arithmetic, with the phone's microphone
+ *    standing in for the sound sensor and the ADC. `ArduinoLoop` is the
+ *    sketch's `loop()` ported line for line, so the *board* is what
+ *    understands the room; the microphone only converts. It hears the child,
+ *    unlike a scripted stand-in, so the four effects really work with nothing
+ *    bought. Two limits, stated plainly: it is the sketch's arithmetic and not
+ *    its machine code, and because the samples are the phone's, the Android
+ *    conflict above is unchanged — the division of labour is logical here and
+ *    becomes physical only with a real board.
  *
  * `phone` is the default and should stay it. It is the only one of the three
  * that needs nothing of anybody.
@@ -91,7 +97,12 @@ export function writeRoomSenseSource(
 export function usesThePhoneMicrophone(
   source: RoomSenseSource = readRoomSenseSource(),
 ): boolean {
-  return source === 'phone';
+  // **Not `=== 'phone'`, and the difference is the dog mode.** The simulated
+  // board does its own arithmetic but it still reads the phone's microphone to
+  // get samples at all, so it contends for the device exactly as the phone
+  // source does. Only a real board, on a microphone of its own at the end of a
+  // cable, is free of it.
+  return source !== 'board';
 }
 
 export const SOURCE_LABELS: Readonly<
@@ -108,8 +119,8 @@ export const SOURCE_LABELS: Readonly<
     detail: 'ميكروفون مستقلّ، فتعمل المؤثّرات مع أيّ محرّك تعرّف. يحتاج لوحة وكابلاً وحاسوباً.',
   },
   simulated: {
-    where: 'لوحة محاكاة',
-    name: 'FakeTransport',
-    detail: 'لوحة في البرمجيّات تُرسل ما ترسله الحقيقيّة. للعرض والتجربة بلا عتاد.',
+    where: 'أردوينو محاكى',
+    name: 'حساب السكتش نفسه',
+    detail: 'حساب اللوحة نفسه يعمل على ميكروفون الجهاز، فتعمل المؤثّرات الأربع بلا عتاد.',
   },
 });

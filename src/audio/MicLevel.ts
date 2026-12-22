@@ -374,6 +374,39 @@ export class MicLevel implements RoomSense, Disposable {
    * Returns silence when the microphone is shut, so a caller never has to ask
    * whether it is open before using the answer.
    */
+  /**
+   * The capture's sample rate, for a consumer that has to resample.
+   *
+   * Undefined until the microphone is open, because there is no such thing as
+   * the rate of a context that does not exist yet.
+   */
+  get sampleRate(): number | undefined {
+    return this.context?.sampleRate;
+  }
+
+  /**
+   * The most recent `count` raw samples, for a consumer doing its own judging.
+   *
+   * **Why this exists at all.** The simulated board needs a microphone and
+   * nothing else from this class: it does its own arithmetic, the Arduino's,
+   * and never calls `read()`. Opening a second capture of its own would mean
+   * copying the part of this file that was hardest to get right — the breath
+   * before asking, the retained source node, the reused context, the three
+   * kinds of refusal — and the comments on those record bugs that took weeks to
+   * find from a phone. So the microphone is shared and the judgement is not.
+   *
+   * The window is capped by `fftSize`, which is 1024: enough for 20 ms at both
+   * 44.1 kHz (882 samples) and 48 kHz (960).
+   */
+  rawWindow(count: number): Float32Array | undefined {
+    const analyser = this.analyser;
+    if (!analyser || count <= 0) return undefined;
+    analyser.getFloatTimeDomainData(this.samples);
+    const want = Math.min(count, this.samples.length);
+    // The newest samples sit at the end of the buffer.
+    return this.samples.subarray(this.samples.length - want);
+  }
+
   read(): RoomSound {
     const analyser = this.analyser;
     if (!analyser) {

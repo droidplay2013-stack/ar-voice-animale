@@ -78,14 +78,27 @@ export class BoardRoomSense implements RoomSense {
   }
 
   /**
-   * Nothing to give up.
+   * Usually nothing to give up — but not always, and the exception matters.
    *
    * `MicLevel` hands the microphone back here, because the speech recogniser
-   * wants the same one. A board shares nothing with the recogniser, and that
-   * is the entire reason this class exists — so this is deliberately empty,
-   * and emptiness is the feature.
+   * wants the same one. A board at the end of a cable shares nothing with the
+   * recogniser, and that is the entire reason this class exists, so for
+   * `SerialTransport` this stays empty and the emptiness is the feature.
+   *
+   * `ArduinoTransport` is the exception: it runs the board's arithmetic over
+   * the *phone's* microphone, so it holds exactly the device the recogniser is
+   * waiting for. Left empty there, every spoken answer on Android would be lost
+   * for as long as the mode ran, and nothing would report it. So a transport
+   * that has a handover gets asked for one, and the sense marks itself closed
+   * — `start()` returns early when it is open, and the turn after this one has
+   * to actually re-open.
    */
-  release(): void {}
+  release(): void {
+    if (!this.transport.release) return;
+    this.transport.release();
+    this.open = false;
+    this.latest = SILENCE;
+  }
 
   stop(): void {
     void this.transport.close();
