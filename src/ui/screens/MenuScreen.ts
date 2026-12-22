@@ -2,8 +2,9 @@ import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
-import { createBoardBench } from '../boardBench';
+import { createBoardBench, type BoardBench } from '../boardBench';
 import { createBoardDiagram } from '../boardDiagram';
+import { createSignalChain } from '../signalChain';
 import { createGuideFace } from '../guideFace';
 import { MENU_MOTES } from '../menuMotes';
 import { createModeIcon } from '../menuIcons';
@@ -14,7 +15,12 @@ import {
   writeHearingEngine,
   type HearingEngine,
 } from '@/voice/hearingPreference';
-import { readRoomSenseSource, writeRoomSenseSource } from '@/audio/roomSensePreference';
+import {
+  readRoomSenseSource,
+  writeRoomSenseSource,
+  SOURCE_LABELS,
+  type RoomSenseSource,
+} from '@/audio/roomSensePreference';
 import { SerialTransport } from '@/audio/SerialTransport';
 
 interface MenuEntry {
@@ -95,6 +101,15 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
 export class MenuScreen implements Screen {
   readonly id = 'menu';
   private readonly resources = new DisposableStore();
+  /**
+   * The bench, held so the source picker can stop a running trial.
+   *
+   * One device: changing the source while the old one is open would leave the
+   * microphone held by ears nobody is looking at any more.
+   */
+  private bench: BoardBench | undefined;
+  /** The simulator's own picture, revealed when the simulator is the source. */
+  private chain: ReturnType<typeof createSignalChain> | undefined;
 
   mount(context: GameContext): HTMLElement {
     const buttons = MENU_ENTRIES.map((entry) => {
@@ -289,7 +304,7 @@ export class MenuScreen implements Screen {
       [
         heading,
         el('div', { className: 'settings__body' }, [
-          this.buildBoardLink(context),
+          this.buildSource(context),
           // **Proof, on the first screen.** The AR panel shows the board
           // speaking, but only to somebody who has already started a camera
           // session and found a surface. The bench runs the same monitor here,
@@ -391,71 +406,141 @@ export class MenuScreen implements Screen {
   }
 
   /**
-   * The board, and what it is for.
+   * Where the effects are heard from, as three inputs and not a guess.
    *
-   * **It decides nothing about the running game, and the heading says so.** The
-   * game listens to the phone's microphone, always. That is not a limitation
-   * being apologised for: the FFT is the instrument every session of tuning
-   * these four effects has been measured on, and the one round where a board
-   * was allowed to decide them instead cost a laptop its letter and a phone its
-   * effects. «فقط اعتمد على المايك في العمل الرسمي».
+   * Asked for as «اريد للصوت 3 مداخل»: the phone's own microphone, a real
+   * Arduino Uno over USB, and the simulator. Each is a real thing that can be
+   * opened and watched from this page, and the detail line under the switch
+   * names what the chosen one actually is.
    *
-   * So what is left here is the board as a board: a way to connect a real one
-   * over USB, and a bench below that shows one working. Nothing an adult does
-   * in this section can change what the child's game hears.
+   * **The game plays on the phone's microphone.** That is settled in
+   * `chooseRoomSense`, which takes a logger and returns a `MicLevel` with
+   * nothing to read — so nothing an adult does with this switch can reach a
+   * mode, and `chooseRoomSense.test.ts` holds that in place against every one
+   * of the three values. What the switch moves is the demonstration: the bench
+   * below it, the circuit drawing, and the simulator's own picture.
    *
    * **Pairing happens on the click.** Web Serial refuses its port chooser
-   * unless a real gesture raised it, so it is asked for here and now; every
-   * session after that finds the board without asking.
+   * unless a real gesture raised it, so the board button asks for one here and
+   * now; every session after that finds the board without asking.
    */
-  private buildBoardLink(context: GameContext): HTMLElement {
-    const paired = readRoomSenseSource() === 'board';
+  private buildSource(context: GameContext): HTMLElement {
+    const chosen = readRoomSenseSource();
+
     const detail = el('p', {
       className: 'asr__detail',
-      text: paired
-        ? 'لوحة موصولة: منصّة التجربة تحتها تعمل عليها.'
-        : 'لا لوحة موصولة: منصّة التجربة تحتها تعمل على حساب السكتش نفسه.',
+      text: SOURCE_LABELS[chosen].detail,
     });
 
-    const link = el('button', {
+    const options: readonly RoomSenseSource[] = ['phone', 'board', 'simulated'];
+
+    const track = el('div', {
+      className: 'asr__choices asr__choices--three',
+      attrs: {
+        role: 'radiogroup',
+        'aria-label': 'مصدر صوت المؤثّرات',
+        'data-live': chosen,
+      },
+    });
+
+    // The board's own extras: a way to pair one, and how to wire it. Shown only
+    // while the board is the chosen input — wiring instructions under a
+    // microphone are instructions for a thing nobody is looking at.
+    const pair = el('button', {
       className: 'asr__pair',
-      text: paired ? 'لوحة موصولة ✓' : 'وصل أردوينو عبر USB',
+      text: chosen === 'board' ? 'لوحة موصولة ✓' : 'وصل أردوينو عبر USB',
       attrs: { type: 'button' },
     });
+    const wiring = el('p', {
+      className: 'asr__wiring',
+      text: 'التوصيل: + إلى 5V، و G إلى GND، و A0 إلى A0. طرف D0 يبقى حرّاً. ثمّ ارفع السكتش من hardware/room-sense وافتح الصفحة على متصفّح يدعم Web Serial.',
+    });
+    const boardOnly = el('div', { className: 'asr__extras' }, [pair, wiring]);
 
-    const onClick = (): void => {
-      // A refusal is an answer and not a fault: nothing is written, and the
+    // The simulator's picture lives here rather than inside the bench: it is
+    // what this input *is*, so it belongs beside the choice of it.
+    const chain = createSignalChain();
+    this.chain = chain;
+
+    const paint = (now: RoomSenseSource): void => {
+      track.setAttribute('data-live', now);
+      detail.textContent = SOURCE_LABELS[now].detail;
+      boardOnly.hidden = now !== 'board';
+      chain.element.hidden = now !== 'simulated';
+    };
+
+    const buttons = options.map((source) => {
+      const button = el(
+        'button',
+        {
+          className: 'asr__choice',
+          attrs: {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(source === chosen),
+            'data-source': source,
+          },
+        },
+        [
+          el('span', { className: 'asr__where', text: SOURCE_LABELS[source].where }),
+          el('span', { className: 'asr__name', text: SOURCE_LABELS[source].name }),
+        ],
+      );
+      button.classList.toggle('asr__choice--on', source === chosen);
+
+      const onClick = (): void => {
+        // One device. A trial left open on the old input would hold the
+        // microphone with nobody watching it, and the next mode would find the
+        // recogniser deaf with this switch to blame.
+        this.bench?.stop();
+
+        writeRoomSenseSource(source);
+        // Repainted from the stored value rather than from `source`: a storage
+        // that refused the write must not leave a tick beside a setting that
+        // did not take.
+        const now = readRoomSenseSource();
+        for (const other of buttons) {
+          const its = other.getAttribute('data-source');
+          other.classList.toggle('asr__choice--on', its === now);
+          other.setAttribute('aria-checked', String(its === now));
+        }
+        paint(now);
+      };
+      button.addEventListener('click', onClick);
+      this.resources.addFn(() => button.removeEventListener('click', onClick));
+      return button;
+    });
+
+    for (const button of buttons) track.appendChild(button);
+
+    const onPair = (): void => {
+      // A refusal is an answer and not a fault: nothing is claimed, and the
       // line underneath says what is running instead.
       void new SerialTransport(context.logger).pair().then((pairedNow) => {
         if (!pairedNow) {
-          detail.textContent = 'لم تُختَر لوحة، فمنصّة التجربة تعمل على حساب السكتش.';
+          detail.textContent = 'لم تُختَر لوحة. وصّلها واضغط مرّة أخرى، أو اختر المحاكي.';
           return;
         }
         writeRoomSenseSource('board');
-        // Read back rather than assumed: a storage that refused the write must
-        // not leave a tick beside a setting that did not take.
         const kept = readRoomSenseSource() === 'board';
-        link.textContent = kept ? 'لوحة موصولة ✓' : 'وصل أردوينو عبر USB';
+        pair.textContent = kept ? 'لوحة موصولة ✓' : 'وصل أردوينو عبر USB';
         detail.textContent = kept
           ? 'لوحة موصولة: منصّة التجربة تحتها تعمل عليها.'
           : 'وُصلت اللوحة، لكنّ المتصفّح رفض حفظ الاختيار لهذه الجلسة.';
       });
     };
-    link.addEventListener('click', onClick);
-    this.resources.addFn(() => link.removeEventListener('click', onClick));
+    pair.addEventListener('click', onPair);
+    this.resources.addFn(() => pair.removeEventListener('click', onPair));
+
+    boardOnly.hidden = chosen !== 'board';
+    chain.element.hidden = chosen !== 'simulated';
 
     return el('div', { className: 'asr asr--board' }, [
-      el('p', { className: 'asr__heading', text: 'اللوحة — للعرض لا للّعب' }),
-      el('p', {
-        className: 'asr__detail',
-        text: 'اللعبة تسمع المؤثّرات من ميكروفون الجهاز دائماً. ما تحت هذا السطر عرضٌ للوحة ولا يغيّر ما تسمعه اللعبة.',
-      }),
-      link,
+      el('p', { className: 'asr__heading', text: 'مصدر صوت المؤثّرات' }),
+      track,
       detail,
-      el('p', {
-        className: 'asr__wiring',
-        text: 'التوصيل: + إلى 5V، و G إلى GND، و A0 إلى A0. طرف D0 يبقى حرّاً. ثمّ ارفع السكتش من hardware/room-sense وافتح الصفحة على متصفّح يدعم Web Serial.',
-      }),
+      boardOnly,
+      chain.element,
     ]);
   }
 
@@ -469,13 +554,19 @@ export class MenuScreen implements Screen {
    */
   private buildBench(context: GameContext): HTMLElement {
     const bench = createBoardBench(context.logger);
+    this.bench = bench;
     this.resources.addFn(() => bench.stop());
 
-    // The drawing is fed by the bench rather than opening a source of its own:
-    // two things asking for the microphone would fight over it, and a drawing
-    // with its own numbers could show a circuit working that is not.
+    // Both drawings are fed by the bench rather than opening a source of their
+    // own: three things asking for the microphone would fight over it, and a
+    // drawing with its own numbers could show a circuit working that is not.
     const diagram = createBoardDiagram();
     bench.watch(diagram.show);
+
+    // The simulator's picture, built up beside the switch, is fed from here for
+    // the same reason. It is the one place the two sections meet.
+    const chain = this.chain;
+    if (chain) bench.watch(chain.show);
 
     return el('div', { className: 'bench__pair' }, [bench.element, diagram.element]);
   }

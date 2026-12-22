@@ -43,19 +43,24 @@ export interface BoardBenchParts {
 /**
  * A test bench for the ears, on the start page.
  *
- * **Two buttons, and no switch between them.** The game plays on the phone's
- * microphone and only on the microphone; the board is a demonstration. A switch
- * here would say otherwise — it would look like the thing that decides what the
- * game listens to, which is exactly the arrangement that broke the letter on a
- * laptop and the effects on a phone. So the two are simply two questions, asked
- * separately:
+ * **Two buttons, and the switch is above rather than between them.** The three
+ * inputs are chosen in the section overhead; what is here are the two questions
+ * worth asking of whichever one is chosen, asked separately rather than through
+ * one button that changes meaning:
  *
  *  - **تأكَّد من الميكروفون** — one press, one answer, and the device straight
  *    back. The microphone is not under test; it is what the whole program runs
  *    on, and the only question worth asking of it is whether it opens.
  *  - **جرّب اللوحة** — the full trial: the four effects lighting as the board
- *    decides them, and its serial lines on screen. A real board if one has been
- *    paired over USB, the sketch's own arithmetic otherwise.
+ *    decides them, and its serial lines on screen. Which board that is comes
+ *    from the switch above, read at the moment of the press rather than held
+ *    here, so an adult who changes the input and presses gets the input they
+ *    just chose.
+ *
+ * **Neither of them reaches the child's game.** `chooseRoomSense` returns the
+ * phone's microphone with nothing to read — the bench, the circuit drawing and
+ * the chain are a demonstration, and the one round where a board was allowed to
+ * decide the four effects cost a laptop its letter and a phone its effects.
  *
  * **Only one of them runs at a time**, because both want the same device.
  *

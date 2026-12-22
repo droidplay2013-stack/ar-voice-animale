@@ -1,7 +1,14 @@
 import type { PreferenceStore } from '@/voice/hearingPreference';
 
 /**
- * Where the game's ears for *effects* are, as an adult's choice.
+ * Which of the three inputs the **demonstration** runs on, as an adult's choice.
+ *
+ * **Not the game's ears.** `chooseRoomSense` ignores this entirely and returns
+ * the phone's microphone, because the one round where a board was allowed to
+ * decide the four effects cost a laptop its letter and a phone its effects.
+ * What this moves is the bench on the start page, the circuit drawing, and the
+ * simulator's picture — all three of which are worth showing, and none of which
+ * a child's game depends on.
  *
  * Deliberately the same shape as `hearingPreference`, down to the defensive
  * reads: this is the second setting of its kind and the page now has two
@@ -97,6 +104,7 @@ export const SOURCE_LABELS: Readonly<
   simulated: {
     where: 'أردوينو محاكى',
     name: 'حساب السكتش نفسه',
-    detail: 'حساب اللوحة نفسه يعمل على ميكروفون الجهاز، فتعمل المؤثّرات الأربع بلا عتاد.',
+    detail:
+      'لا طيف تردّدي هنا: الميكروفون يحوّل فقط، وحساب اللوحة نفسه هو من يحكم. بلا عتاد.',
   },
 });

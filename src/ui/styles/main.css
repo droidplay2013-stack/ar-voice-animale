@@ -1397,6 +1397,14 @@ body {
     animation: none;
   }
 
+  /* The chain keeps its lit state rather than pulsing: an adult who asked for
+     less motion still has to be able to see that the thing is running. */
+  .chain--live .chain__stage {
+    animation: none;
+    border-color: rgba(255, 183, 3, 0.7);
+    background: rgba(255, 183, 3, 0.12);
+  }
+
   /* The wash and the sound rings are the two that vanish rather than freeze.
      A ring held at a random point of its travel is a stray circle round his
      head, and a blob of colour parked off-centre is a smudge; neither carries
@@ -1551,6 +1559,130 @@ body {
   color: var(--muted);
   font-size: 0.72rem;
   line-height: 1.7;
+}
+
+/* The board's extras, and the simulator's picture: each belongs to one of the
+   three inputs, so each is hidden when another input is chosen. A `display` of
+   their own would beat the `hidden` attribute silently — this is the rule that
+   makes the attribute mean what it says. */
+.asr__extras[hidden],
+.chain[hidden] {
+  display: none;
+}
+
+/* The board's extras, and the simulator's picture: each belongs to one of the
+   three inputs, so each is hidden when another input is chosen. A `display` of
+   their own would beat the `hidden` attribute silently — this is the rule that
+   makes the attribute mean what it says. */
+
+
+/* ---- the simulator's signal chain -------------------------------------- */
+
+.chain {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(10, 16, 28, 0.42);
+}
+
+.chain__heading {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Left to right, and scrollable rather than wrapped: a chain that wrapped onto
+   a second line reads as two chains. */
+.chain__row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.chain__row::-webkit-scrollbar {
+  display: none;
+}
+
+.chain__stage {
+  flex: 1 0 auto;
+  min-width: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+  transition: border-color 200ms ease, background 200ms ease, box-shadow 200ms ease;
+}
+
+.chain__icon {
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.chain__name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.chain__under {
+  font-size: 0.58rem;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.chain__arrow {
+  flex: 0 0 auto;
+  align-self: center;
+  color: rgba(255, 183, 3, 0.45);
+  font-size: 0.8rem;
+  transition: color 200ms ease;
+}
+
+.chain__note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.75;
+}
+
+/* Live: one light travelling along the chain, as a stagger off `--step`, not
+   five animations that happen to be near each other. */
+.chain--live .chain__stage {
+  animation: chain-pulse 1.5s ease-in-out infinite;
+  animation-delay: calc(var(--step) * 0.16s);
+}
+
+.chain--live .chain__arrow {
+  color: rgba(255, 183, 3, 0.9);
+}
+
+@keyframes chain-pulse {
+  0%,
+  70%,
+  100% {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    box-shadow: none;
+  }
+  22% {
+    border-color: rgba(255, 183, 3, 0.7);
+    background: rgba(255, 183, 3, 0.12);
+    box-shadow: 0 0 14px rgba(255, 183, 3, 0.28);
+  }
 }
 
 .bench__run {

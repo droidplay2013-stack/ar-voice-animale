@@ -32,9 +32,11 @@ default, not unless an adult changes a setting:
 `new MicLevel(logger)`, with no branch and nothing to read. There is no way to
 put a board on the path the child plays on.
 
-This was not always so, and the reason it is so now is worth recording. While
-the source was switchable, two faults appeared the moment it was used on a
-laptop:
+There is a three-way switch on the start page, and it moves the demonstration:
+which ears the bench opens, whether the wiring instructions are shown, whether
+the chain picture is. It used to move the game as well, and the reason it no
+longer does is worth recording. Two faults appeared the moment a board decided a
+running game's effects on a laptop:
 
 - a letter that **inflated on its own**, with nobody speaking — the board's
   `level` on a laptop's normalised, auto-gained capture sits high enough to read
@@ -133,8 +135,8 @@ crossings stands in for pitch, which is what separates a whistle from a blow.
 
 1. Flash `hardware/room-sense/room-sense.ino` to the Uno.
 2. Open the game in **desktop Chrome or Edge** (Web Serial; see below).
-3. On the start page, under **اللوحة — للعرض لا للّعب**, press
-   **وصل أردوينو عبر USB**.
+3. On the start page, under **مصدر صوت المؤثّرات**, pick **لوحة أردوينو** and
+   press **وصل أردوينو عبر USB**.
 4. The browser asks which port. Pick the Uno. It asks once, ever — after that
    every session finds the board without asking, and the button reads
    **لوحة موصولة ✓**.
@@ -166,16 +168,25 @@ So the board shows its own output, in two places.
 
 ### On the start page: the bench
 
-There are two buttons there, side by side, and they are two different tests —
-not one button that changes meaning with a switch. An adult can press both in
-either order and see what each proves.
+Above the bench are the three inputs — **ميكروفون الجهاز**, **لوحة أردوينو**,
+**أردوينو محاكى** — and below it two buttons. The switch picks *which* ears the
+trial opens; the buttons are two different tests of whichever is picked, not one
+button that changes meaning. An adult can press both in either order and see
+what each proves.
 
-**جرّب اللوحة** opens the board right there, with no camera, no AR session and
-no surface to find. It shows a loudness bar, the four effects lighting as the
-board decides them, and the serial panel below, so the board can be proven in
-one screen. If a real Uno is paired it runs on that; otherwise it runs the
-sketch's arithmetic on the laptop's microphone. The detail line under the
-buttons names which of the two it will use, so the claim is never ambiguous.
+The switch moves the demonstration and nothing else. `chooseRoomSense` ignores
+it, `chooseRoomSense.test.ts` holds that against all three values, and
+`MenuScreen.test.ts` presses each of the three in turn and asserts the game's
+ears are still a `MicLevel` afterwards. Changing the input stops a running
+trial first: one device, and a microphone held by ears nobody is watching costs
+the next mode its recogniser.
+
+**جرّب اللوحة** opens the chosen input right there, with no camera, no AR
+session and no surface to find. It shows a loudness bar, the four effects
+lighting as the board decides them, and the serial panel below, so the board can
+be proven in one screen. The input is read at the moment of the press rather
+than held, so an adult who changes the switch and presses gets what they just
+chose. The detail line under the switch names what that input actually is.
 
 **تأكَّد من الميكروفون** has no lamps and no bar. One press, one answer —
 **✓ الميكروفون يعمل** — and the device goes straight back. The FFT is not the
@@ -197,6 +208,26 @@ other first. Android gives the microphone to one page at a time, and a bench
 left running would leave the next mode deaf with the start page to blame.
 
 It is stopped when the screen goes, for the same reason.
+
+### On the start page: the path the sound takes
+
+Picking **أردوينو محاكى** reveals a second picture, and it answers a different
+question from the circuit. The circuit says *what is wired to what*; this says
+*where the sound goes*:
+
+```
+صوت الطفل ▸ تحويل رقمي ▸ حساب الأردوينو ▸ سطر اللوحة ▸ فوفو
+  🎤          ١٠ بت         loop()        R 401 56 519      🪄
+```
+
+Five boxes, left to right, with a light that travels along them as a stagger
+off one `--step` variable — one thing moving, rather than five animations near
+each other. The fourth box carries the `R` line **as sent**, parsed with
+`parseReading`, the same function the effects go through.
+
+**It is still until a line arrives.** A chain that animated on a timer would be
+an animation; this one cannot move unless something is sending, which is the
+whole claim it makes. `signalChain.test.ts` breaks that deliberately and fails.
 
 ### On the start page: the circuit, drawn
 
@@ -286,8 +317,9 @@ meant by "simulation" here. They are not interchangeable.
 
 ### 1. The board's arithmetic, on the phone's microphone — **أردوينو محاكى**
 
-This is what **جرّب اللوحة** runs with no Uno paired, and what the panel inside
-the game shows. It is the demonstration, not the game's ears.
+Pick **أردوينو محاكى** on the start page. This is what **جرّب اللوحة** then
+runs, what the chain picture is drawn from, and what the panel inside the game
+shows. It is the demonstration, not the game's ears.
 
 `ArduinoLoop` is the sketch's `loop()` ported line for line — the same
 fixed-point midpoint, the same ±2 dead band, the same integer square root — and
@@ -360,6 +392,7 @@ path is for.
 | `src/audio/BoardRoomSense.ts` | a `RoomSense` over any transport |
 | `src/audio/chooseRoomSense.ts` | the game's ears, and separately the demo's |
 | `src/audio/BoardWatcher.ts` | the sketch's arithmetic, watching, deciding nothing |
+| `src/ui/signalChain.ts` | the path the sound takes, lit from real lines |
 | `src/audio/roomSensePreference.ts` | that choice, stored |
 
 `MicLevel` — the phone's own microphone, unchanged — now declares

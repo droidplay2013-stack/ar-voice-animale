@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GameContext } from '@/app/GameContext';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
 import { ENGINE_LABELS, readHearingEngine } from '@/voice/hearingPreference';
+import { chooseRoomSense } from '@/audio/chooseRoomSense';
+import { LogLevel, Logger, MemorySink } from '@/core/Logger';
+import { MicLevel } from '@/audio/MicLevel';
 import { MenuScreen } from './MenuScreen';
 
 /**
@@ -222,25 +227,78 @@ describe('the board section on the start page', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('says in words that the game hears the microphone', () => {
-    // The first thing read, before any button: an adult must not be able to
-    // conclude from this section that it decides what the child's game hears.
+  it('offers the three inputs, each named', () => {
+    // «اريد للصوت 3 مداخل»: the microphone, a real Uno, and the simulator.
     const { screen, root } = mount();
-    const text = (root.querySelector('.asr--board') as HTMLElement).textContent ?? '';
+    const track = root.querySelector('.asr__choices--three') as HTMLElement;
+    const found = [...track.querySelectorAll('[data-source]')].map((b) =>
+      b.getAttribute('data-source'),
+    );
 
-    expect(text).toContain('ميكروفون الجهاز');
-    expect(text).toContain('لا يغيّر ما تسمعه اللعبة');
+    expect(found).toEqual(['phone', 'board', 'simulated']);
+    expect(track.getAttribute('role')).toBe('radiogroup');
     screen.dispose();
   });
 
-  it('offers no switch at all, because there is nothing to switch', () => {
+  it('keeps the chosen input, and shows what was actually kept', () => {
     const { screen, root } = mount();
+    const sim = root.querySelector('[data-source="simulated"]') as HTMLButtonElement;
 
-    // The three-way radiogroup is gone, and with it every way to ask the game
-    // to listen to something else.
-    expect(root.querySelector('.asr__choices--three')).toBeNull();
-    expect(root.querySelector('[data-source]')).toBeNull();
-    expect(root.querySelector('.asr__pair')).not.toBeNull();
+    sim.click();
+
+    expect(localStorage.getItem('ar-voice-animals:room-sense')).toBe('simulated');
+    expect(sim.classList.contains('asr__choice--on')).toBe(true);
+    expect(sim.getAttribute('aria-checked')).toBe('true');
+    expect(
+      (root.querySelector('.asr__choices--three') as HTMLElement).getAttribute('data-live'),
+    ).toBe('simulated');
+    screen.dispose();
+  });
+
+  it('cannot change what the child\'s game hears, whichever input is picked', () => {
+    // The guard that matters most in this file. The switch moves the
+    // demonstration — the bench, the circuit, the chain — and the game plays on
+    // the phone's microphone whatever it says. A board that was allowed to
+    // decide the four effects cost a laptop its letter and a phone its effects.
+    const { screen, root } = mount();
+    const logger = Logger.create(LogLevel.Silent, new MemorySink());
+
+    for (const source of ['phone', 'board', 'simulated']) {
+      (root.querySelector(`[data-source="${source}"]`) as HTMLButtonElement).click();
+      expect(localStorage.getItem('ar-voice-animals:room-sense'), source).toBe(source);
+      expect(chooseRoomSense(logger), source).toBeInstanceOf(MicLevel);
+    }
+    screen.dispose();
+  });
+
+  it('shows the wiring only while the board is the chosen input', () => {
+    // Wiring instructions under a microphone are instructions for a thing
+    // nobody is looking at.
+    const { screen, root } = mount();
+    const extras = root.querySelector('.asr__extras') as HTMLElement;
+
+    expect(extras.hidden, 'the default input is the microphone').toBe(true);
+
+    (root.querySelector('[data-source="board"]') as HTMLButtonElement).click();
+    expect(extras.hidden).toBe(false);
+
+    (root.querySelector('[data-source="phone"]') as HTMLButtonElement).click();
+    expect(extras.hidden).toBe(true);
+    screen.dispose();
+  });
+
+  it('shows the simulator\'s own picture only when the simulator is picked', () => {
+    const { screen, root } = mount();
+    const chain = root.querySelector('.chain') as HTMLElement;
+
+    expect(chain.hidden).toBe(true);
+
+    (root.querySelector('[data-source="simulated"]') as HTMLButtonElement).click();
+    expect(chain.hidden).toBe(false);
+    expect(chain.textContent).toContain('مسار الصوت');
+
+    (root.querySelector('[data-source="board"]') as HTMLButtonElement).click();
+    expect(chain.hidden).toBe(true);
     screen.dispose();
   });
 
@@ -259,12 +317,17 @@ describe('the board section on the start page', () => {
     screen.dispose();
   });
 
-  it('says which board the bench is running on', () => {
+  it('says what the chosen input actually is, one line at a time', () => {
+    // Both details at once was two paragraphs of engineering prose on a page a
+    // child opens, and the adult still had to work out which half was live.
     const { screen, root } = mount();
-    const board = root.querySelector('.asr--board') as HTMLElement;
-    const detail = [...board.querySelectorAll('.asr__detail')].at(-1) as HTMLElement;
+    const detail = root.querySelector('.asr--board .asr__detail') as HTMLElement;
+    const first = detail.textContent ?? '';
 
-    expect(detail.textContent).toContain('حساب السكتش');
+    (root.querySelector('[data-source="simulated"]') as HTMLButtonElement).click();
+
+    expect(detail.textContent).not.toBe(first);
+    expect(detail.textContent).toContain('حساب اللوحة');
     screen.dispose();
   });
 
@@ -278,6 +341,18 @@ describe('the board section on the start page', () => {
     screen.dispose();
   });
 
+  it('stops a running trial when the input changes, because there is one device', () => {
+    // Read from the source: a trial cannot be opened in jsdom, and what has to
+    // hold is that the handler lets the old input go before writing the new
+    // one. A microphone left held by ears nobody is watching costs the next
+    // mode its recogniser, with this switch to blame and nothing saying so.
+    const source = readFileSync(join(process.cwd(), 'src/ui/screens/MenuScreen.ts'), 'utf8');
+    const click = source.slice(source.indexOf('const onClick = (): void => {\n        // One'));
+
+    expect(click.indexOf('this.bench?.stop();')).toBeGreaterThan(-1);
+    expect(click.indexOf('this.bench?.stop();')).toBeLessThan(click.indexOf('writeRoomSenseSource'));
+  });
+
   it('keeps it in the device report, not above the modes', () => {
     // It is for an adult who has a board, so it belongs where the rest of what
     // this particular machine can and cannot do already is.
@@ -285,7 +360,7 @@ describe('the board section on the start page', () => {
     const report = root.querySelector('.settings__body') as HTMLElement;
 
     expect(report).not.toBeNull();
-    expect(report.querySelector('.asr__pair')).not.toBeNull();
+    expect(report.querySelector('.asr__choices--three')).not.toBeNull();
     screen.dispose();
   });
 });
