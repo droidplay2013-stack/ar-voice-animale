@@ -59,19 +59,35 @@ describe('what the board hears', () => {
   it('hears a clap as a clap', () => {
     const ear = new BoardEar();
     settle(ear);
-    // A thump: a big jump in peak, and not many crossings — two palms have a body.
+    // A thump: two palms have a body, so the burst fills more of the window and
+    // its RMS sits closer to its peak. Crest six.
     const hit = ear.hear({ level: 150, zcr: 18, peak: 900 });
     expect(hit.clap).toBe(true);
     expect(hit.snap).toBe(false);
   });
 
-  it('hears a snap as a snap', () => {
+  it('hears a snap as a snap, because a snap is shorter', () => {
+    // **Not by crossings.** A hit is one or two milliseconds inside a 20 ms
+    // window, so the window is mostly silence and its crossing count comes out
+    // in single figures whichever noise it was — the old `zcr >= 60` rule could
+    // never fire, and every snap was reported as a clap. See `SNAP_CREST`.
     const ear = new BoardEar();
     settle(ear);
-    // The same jump, but a thin high crack: many crossings in the window.
-    const hit = ear.hear({ level: 150, zcr: 95, peak: 900 });
+    // The same peak from a briefer burst: a tenth of the RMS of the clap above,
+    // which is what a shorter transient in the same window means. Crest eleven.
+    const hit = ear.hear({ level: 80, zcr: 18, peak: 900 });
     expect(hit.snap).toBe(true);
     expect(hit.clap).toBe(false);
+  });
+
+  it('is not fooled by a bright window into calling a clap a snap', () => {
+    // The falsification of the old rule, kept as a test: crossings must not
+    // decide this, or a clap in a hissy room becomes a snap.
+    const ear = new BoardEar();
+    settle(ear);
+    const hit = ear.hear({ level: 150, zcr: 200, peak: 900 });
+    expect(hit.clap).toBe(true);
+    expect(hit.snap).toBe(false);
   });
 
   it('fires a hit once, not for as long as it is loud', () => {

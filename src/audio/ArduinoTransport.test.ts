@@ -83,12 +83,31 @@ describe('the board that is not there', () => {
     void board.close();
   });
 
-  it('clamps a microphone that is louder than the ADC can hold', async () => {
+  it('puts the module’s preamp in the path, not just in the file', async () => {
+    // **The gap this closes.** `boardHearsTheFour.test.ts` drives the chain
+    // with its own `TrimPot`, so it keeps passing if the transport stops using
+    // one — and a transport without the preamp is the original bug back, with
+    // every reading quantised to one significant figure.
+    //
+    // A quiet sine, a twentieth of full scale: straight onto the ADC that is an
+    // RMS near eighteen counts, and through the preamp near a hundred and
+    // forty. Nothing between those is ambiguous.
+    const board = new ArduinoTransport(logger(), new Tape(48000, singing(1400, 48000, 0.05)));
+    const lines: string[] = [];
+    await board.open((line) => lines.push(line));
+    vi.advanceTimersByTime(40);
+    void board.close();
+
+    const reading = parseReading(lines[0] ?? '');
+    expect(reading).toBeDefined();
+    expect(reading!.level).toBeGreaterThan(100);
+  });
+
+  it('keeps a microphone louder than the ADC inside the ADC', async () => {
     // Browser capture is normalised by the operating system, so a clap can
     // arrive well past full scale. An ADC does not wrap round and it does not
-    // report what it cannot measure: a signal four times too loud squares off
-    // at the rails — which is what a real one does too — and every number
-    // stays inside the 10-bit range the thresholds upstream are written in.
+    // report what it cannot measure: every number stays inside the 10-bit range
+    // the thresholds upstream are written in, whatever arrives.
     const heard = async (amplitude: number) => {
       const board = new ArduinoTransport(
         logger(),
@@ -110,9 +129,13 @@ describe('the board that is not there', () => {
       expect(reading!.peak).toBeLessThanOrEqual(ADC_MAX);
       expect(reading!.level).toBeLessThanOrEqual(ADC_MAX);
     }
-    // Squaring off is louder, not higher: clipping must not change the pitch,
-    // or a loud whistle would be heard as a snap.
-    expect(tooLoud!.level).toBeGreaterThan(full!.level);
+    // **And the two come out the same, which is the pot doing its job.** A
+    // module's preamp is turned up until the board uses its range, so a sound
+    // four times louder arrives at the same place rather than squaring off
+    // against the rails — see `TrimPot`. What must not move is the pitch: a
+    // loud whistle heard as a snap would be the gain stage breaking the
+    // judgement it was added to rescue.
+    expect(tooLoud!.level).toBe(full!.level);
     expect(Math.abs(tooLoud!.zcr - full!.zcr)).toBeLessThanOrEqual(2);
     expect(ADC_MIDPOINT).toBe(512);
   });

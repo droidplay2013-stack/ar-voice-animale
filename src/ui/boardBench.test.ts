@@ -108,7 +108,7 @@ describe('the bench on the start page', () => {
     await vi.runOnlyPendingTimersAsync();
     await Promise.resolve();
 
-    expect(status(bench)).not.toBe('اللوحة تُرسل الآن');
+    expect(status(bench)).not.toBe('اللوحة تعمل الآن');
     expect((bench.element.querySelector('.board') as HTMLElement).hasAttribute('hidden')).toBe(
       true,
     );
@@ -126,7 +126,7 @@ describe('the bench on the start page', () => {
     bench.stop();
 
     expect(run(bench).classList.contains('bench__run--on')).toBe(false);
-    expect(status(bench)).toBe('اضغط للتجربة');
+    expect(status(bench)).toBe('اضغط لتجربة اللوحة');
     expect((bench.element.querySelector('.board') as HTMLElement).hasAttribute('hidden')).toBe(
       true,
     );
@@ -147,7 +147,7 @@ describe('the bench on the start page', () => {
     run(bench).click();
     await Promise.resolve();
     await Promise.resolve();
-    expect(status(bench)).toBe('اللوحة تُرسل الآن');
+    expect(status(bench)).toBe('اللوحة تعمل الآن');
 
     bench.stop();
     expect(ears.stopped).toBeGreaterThan(0);
@@ -191,7 +191,7 @@ describe('the bench on the start page', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(status(bench)).toBe('لا لوحة خلف هذه الأذن');
+    expect(status(bench)).toBe('لا توجد لوحة هنا');
     bench.stop();
   });
 
@@ -213,7 +213,7 @@ describe('the bench on the start page', () => {
     await Promise.resolve();
 
     expect(ears.disposed).toBeGreaterThan(0);
-    expect(status(bench)).toBe('اضغط للتجربة');
+    expect(status(bench)).toBe('اضغط لتجربة اللوحة');
   });
 
   it('checks the microphone with a tick, and hands it straight back', async () => {
@@ -231,7 +231,7 @@ describe('the bench on the start page', () => {
 
     expect(ticked(bench)).toBe('✓ الميكروفون يعمل');
     // And the trial's line is untouched: it was never started.
-    expect(status(bench)).toBe('اضغط للتجربة');
+    expect(status(bench)).toBe('اضغط لتجربة اللوحة');
     expect(ears.stopped).toBeGreaterThan(0);
     expect(ears.disposed).toBeGreaterThan(0);
     // And no lamps: the microphone is not what is being judged here.
@@ -253,7 +253,7 @@ describe('the bench on the start page', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(ticked(bench)).toBe('رُفض الميكروفون');
+    expect(ticked(bench)).toBe('لم يُسمح باستخدام الميكروفون');
     bench.stop();
   });
 
@@ -273,7 +273,7 @@ describe('the bench on the start page', () => {
     run(bench).click();
     await Promise.resolve();
     await Promise.resolve();
-    expect(status(bench)).toBe('اللوحة تُرسل الآن');
+    expect(status(bench)).toBe('اللوحة تعمل الآن');
 
     check(bench).click();
     await Promise.resolve();

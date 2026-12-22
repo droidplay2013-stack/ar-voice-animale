@@ -31,10 +31,10 @@ export interface SignalChainView {
 export function createSignalChain(): SignalChainView {
   const stages = [
     { key: 'ear', icon: '🎤', name: 'صوت الطفل', under: 'تصفيق · فرقعة · صفير · نفخ' },
-    { key: 'adc', icon: 'ADC', name: 'تحويل رقمي', under: '١٠ بت · ١٠ كيلوهرتز' },
-    { key: 'loop', icon: 'loop()', name: 'حساب الأردوينو', under: 'علوّ · تردّد · ذروة' },
+    { key: 'adc', icon: 'ADC', name: 'تحويل رقمي', under: 'يحوّل الصوت أرقاماً' },
+    { key: 'loop', icon: 'loop()', name: 'حساب الأردوينو', under: 'يقرّر أيّ مؤثّر' },
     { key: 'line', icon: '—', name: 'سطر اللوحة', under: 'R level zcr peak' },
-    { key: 'game', icon: '🪄', name: 'فوفو', under: 'المؤثّر يصل اللعبة' },
+    { key: 'game', icon: '🪄', name: 'فوفو', under: 'يتحرّك ويتفاعل' },
   ] as const;
 
   const boxes = stages.map(({ icon, name, under }, i) =>
@@ -88,7 +88,7 @@ export function createSignalChain(): SignalChainView {
     row,
     el('p', {
       className: 'chain__note',
-      text: 'الأرقام تحت كلّ صندوق هي أرقام اللوحة نفسها، تتغيّر الآن.',
+      text: 'الأرقام في الصندوق الرابع هي أرقام اللوحة نفسها، تتغيّر الآن.',
     }),
   ]);
 

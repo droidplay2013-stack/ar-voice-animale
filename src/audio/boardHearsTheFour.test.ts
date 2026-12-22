@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest';
+import { ArduinoLoop, SAMPLES } from './arduinoLoop';
+import { digitise, TrimPot } from './ArduinoTransport';
+import { BoardEar, parseReading } from './boardReadings';
+
+/**
+ * The whole simulated chain, driven by made-up noises.
+ *
+ * **The test that was missing, and the reason «لا اكتشاف دقيق» went unnoticed.**
+ * Every piece of this path had tests — `arduinoLoop.test.ts` checks the
+ * arithmetic against the sketch, `boardReadings.test.ts` checks the judgement
+ * against hand-written readings — and the path as a whole had none. So a
+ * judgement written for readings nobody ever produced passed every test it had,
+ * while a snap was reported as a clap a hundred times out of a hundred.
+ *
+ * Hand-written readings are the trap: `{ level: 150, zcr: 95, peak: 900 }` is a
+ * plausible-looking snap and no microphone on earth produces it. These tests
+ * start from a waveform instead and run it through the real four steps —
+ * `TrimPot` → `digitise` → `ArduinoLoop` → `BoardEar` — so a threshold can only
+ * pass if it works on numbers the board actually sends.
+ */
+
+const RATE = 48000;
+const SPAN = Math.round(0.02 * RATE);
+
+/**
+ * Noise from a seed, not from `Math.random`.
+ *
+ * Three of these tests drive the chain with noise, and two of their answers sit
+ * near a threshold: whether forty windows of breath ever *coincidentally* hold
+ * a steady crossing count is a dice roll, and with the real random source this
+ * file passed eleven runs in twelve. A test that fails one time in twelve is
+ * worse than no test — it teaches you to re-run it. Seeded, the same forty
+ * windows arrive every time, so a failure means the chain changed.
+ *
+ * Still real noise: mulberry32 over a fixed seed is as unsteady as breath is.
+ */
+function noise(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface Heard {
+  readonly clap: number;
+  readonly snap: number;
+  readonly whistle: number;
+  readonly blow: number;
+  readonly loudest: number;
+  readonly lines: readonly string[];
+}
+
+/** Runs a generator through the real chain and counts what came out. */
+function hear(windows: number, gen: (t: number) => number): Heard {
+  const pot = new TrimPot();
+  const loop = new ArduinoLoop();
+  const ear = new BoardEar();
+  const counts = new Int16Array(SAMPLES);
+  const lines: string[] = [];
+  let clap = 0;
+  let snap = 0;
+  let whistle = 0;
+  let blow = 0;
+  let loudest = 0;
+
+  for (let w = 0; w < windows; w++) {
+    const buf = new Float32Array(SPAN);
+    for (let i = 0; i < SPAN; i++) buf[i] = gen((w * SPAN + i) / RATE);
+    const digits = digitise(pot.apply(buf), counts);
+    if (!digits) continue;
+    const line = loop.window(digits);
+    lines.push(line);
+    const reading = parseReading(line);
+    if (!reading) continue;
+    const sound = ear.hear(reading);
+    if (sound.clap) clap += 1;
+    if (sound.snap) snap += 1;
+    if (sound.whistle > 0) whistle += 1;
+    if (sound.blow > 0) blow += 1;
+    if (sound.level > loudest) loudest = sound.level;
+  }
+  return { clap, snap, whistle, blow, loudest, lines };
+}
+
+/** The room, always there under everything. */
+function room(seed = 7): () => number {
+  const rand = noise(seed);
+  return () => (rand() - 0.5) * 0.004;
+}
+
+/** A band of sines, normalised so `amplitude` is the real amplitude. */
+function band(lo: number, hi: number, parts = 12): (t: number) => number {
+  const hz: number[] = [];
+  for (let i = 0; i < parts; i++) hz.push(lo + ((hi - lo) * i) / (parts - 1));
+  const raw = (t: number): number =>
+    hz.reduce((sum, f, i) => sum + Math.sin(2 * Math.PI * f * t + i), 0);
+  let top = 0;
+  for (let k = 0; k < 4000; k++) top = Math.max(top, Math.abs(raw(k / RATE)));
+  return (t) => raw(t) / top;
+}
+
+const thump = band(300, 2500);
+const crack = band(2500, 7000);
+
+/** One hit at 0.3 s, over a quiet room. */
+function hit(
+  shape: (t: number) => number,
+  ms: number,
+  tau: number,
+  amplitude: number,
+  seed = 7,
+): (t: number) => number {
+  const hiss = room(seed);
+  return (t) => {
+    const at = t - 0.3;
+    if (at >= 0 && at < ms / 1000) return shape(at) * amplitude * Math.exp(-at / (tau / 1000));
+    return hiss();
+  };
+}
+
+describe('what the simulated board hears, from a waveform', () => {
+  it('hears nothing at all in a quiet room', () => {
+    // **The bug this is here to stop.** A silent room reports `R 1 0 2`, and a
+    // purely relative scale read that as full volume: the meter pinned and the
+    // letter grew with nobody in the room.
+    const heard = hear(40, room());
+
+    expect(heard.loudest).toBe(0);
+    expect(heard.clap + heard.snap + heard.whistle + heard.blow).toBe(0);
+  });
+
+  it('gives the judgement numbers it can actually divide', () => {
+    // The pot's whole justification. Without it a hit's RMS lands on one to six
+    // ADC counts, `ArduinoLoop` truncates to integers as the sketch does, and
+    // every crest factor downstream is quantisation noise.
+    const heard = hear(40, hit(thump, 2.5, 0.8, 0.9));
+    const levels = heard.lines.map((line) => parseReading(line)?.level ?? 0);
+
+    // Measured at 39 with the pot, and at 5 without it — and `ArduinoLoop`
+    // truncates to integers, so five counts is one significant figure.
+    expect(Math.max(...levels)).toBeGreaterThan(30);
+  });
+
+  it('hears a clap once, at arm’s length and across a room', () => {
+    for (const amplitude of [0.4, 0.9]) {
+      const heard = hear(40, hit(thump, 2.5, 0.8, amplitude));
+      expect(heard.clap + heard.snap, `amplitude ${amplitude}`).toBe(1);
+      expect(heard.whistle + heard.blow, `amplitude ${amplitude}`).toBe(0);
+    }
+  });
+
+  it('hears a snap as a snap when it is close enough to tell', () => {
+    const heard = hear(40, hit(crack, 1.0, 0.3, 0.9));
+
+    expect(heard.snap).toBe(1);
+    expect(heard.clap).toBe(0);
+  });
+
+  it('calls a far-off snap a clap rather than dropping it', () => {
+    // **The measured boundary, and it is a probability rather than a line.** A
+    // snap at mid-distance lands on a crest of 9.4 to 10.2 against the clap's
+    // 7.8 to 8.9, so `SNAP_CREST` at 9.0 separates them — but the room's hiss
+    // joins the window's RMS and moves the crest by enough, often enough, that
+    // some of those snaps come out the clap side. Run thirty times, this
+    // assertion holds and the strict one does not.
+    //
+    // It is the right failure of the two available. The wrong lamp says the
+    // board heard something and read it generously; a dropped hit says the
+    // board is broken, and a child would stop trying.
+    const heard = hear(40, hit(crack, 1.0, 0.3, 0.4));
+
+    expect(heard.clap + heard.snap).toBe(1);
+    expect(heard.whistle + heard.blow).toBe(0);
+  });
+
+  it('still hears a quiet hit, because a peak survives what an RMS does not', () => {
+    // A hit at a sixth of full scale — a soft clap across a room — has a window
+    // RMS of about thirteen counts, which is the room's own order of magnitude.
+    // Its *peak* is over a hundred against the room's sixteen, and that is the
+    // number the hit is found by. See `HIT_PEAK_FLOOR`.
+    for (const shape of [thump, crack]) {
+      const heard = hear(40, hit(shape, 1.5, 0.5, 0.15));
+
+      expect(heard.clap + heard.snap).toBe(1);
+      // And nothing sustained: a hit is not a blow, however it is found.
+      expect(heard.whistle + heard.blow).toBe(0);
+    }
+  });
+
+  it('hears a held whistle, and holds it', () => {
+    const hiss = room();
+    const heard = hear(40, (t) => 0.3 * Math.sin(2 * Math.PI * 1600 * t) + hiss());
+
+    expect(heard.whistle).toBeGreaterThan(25);
+    expect(heard.blow).toBe(0);
+    expect(heard.clap + heard.snap).toBe(0);
+  });
+
+  it('hears breath as breath, at the same loudness as the whistle', () => {
+    // Both are sustained and both cross zero a lot. The whistle is the steady
+    // one; breath is turbulence, and turbulence wanders.
+    const breath = noise(11);
+    const heard = hear(40, () => (breath() - 0.5) * 0.6);
+
+    expect(heard.blow).toBeGreaterThan(25);
+    expect(heard.whistle).toBe(0);
+  });
+
+  it('hears a voice as none of the four', () => {
+    // The one that matters most for the dog: a child saying «اجلس» must not
+    // set a trick off, and speech is both sustained and loud.
+    const hiss = room();
+    const heard = hear(40, (t) =>
+      0.3 * (Math.sin(2 * Math.PI * 200 * t) + 0.4 * Math.sin(2 * Math.PI * 600 * t)) + hiss(),
+    );
+
+    expect(heard.clap).toBe(0);
+    expect(heard.snap).toBe(0);
+    expect(heard.whistle).toBe(0);
+    expect(heard.blow).toBe(0);
+  });
+});

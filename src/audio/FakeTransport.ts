@@ -69,8 +69,12 @@ export const DEMO_ROOM: readonly Scene[] = Object.freeze([
   // A clap: brief, so its peak towers over its own RMS, and not bright.
   { reading: 'R 150 18 900', windows: 2 },
   { reading: 'R 8 3 14', windows: 40 },
-  // A snap: the same brevity, far brighter.
-  { reading: 'R 150 95 900', windows: 2 },
+  // A snap: the same strike, briefer — so the same peak spreads less energy
+  // across the 20 ms window and its RMS comes out lower. Crest eleven against
+  // the clap's six, which is what `SNAP_CREST` reads. It is *not* brighter in
+  // the window's crossing count: a hit is milliseconds inside twenty, so that
+  // count says almost nothing about what was struck.
+  { reading: 'R 80 18 900', windows: 2 },
   { reading: 'R 8 3 14', windows: 40 },
   // A whistle, held: in the band, and barely wandering.
   { reading: 'R 400 56 520', windows: 60 },

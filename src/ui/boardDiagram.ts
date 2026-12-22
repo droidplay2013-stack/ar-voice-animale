@@ -82,7 +82,7 @@ export function createBoardDiagram(): BoardDiagramView {
   const label = el('span', { className: 'dia__label' });
 
   const numbers = [
-    { key: 'level', name: 'العلوّ' },
+    { key: 'level', name: 'الشدّة' },
     { key: 'zcr', name: 'التردّد' },
     { key: 'peak', name: 'الذروة' },
   ] as const;
@@ -101,7 +101,7 @@ export function createBoardDiagram(): BoardDiagramView {
     label,
     el('p', {
       className: 'dia__note',
-      text: 'الأسلاك ثلاثة: + إلى 5V، و G إلى GND، و A0 إلى A0. طرف D0 يبقى غير موصول — هو مجرّد عتبة تضبطها بمفكّ، واللوحة أقدر على الحكم من مقاوِم.',
+      text: 'ثلاثة أسلاك فقط: + إلى 5V، و G إلى GND، و A0 إلى A0. طرف D0 يبقى فارغاً: نقرأ الصوت كاملاً من A0، فلا حاجة له.',
     }),
   ]);
   body.setAttribute('hidden', 'hidden');

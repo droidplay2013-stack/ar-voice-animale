@@ -82,29 +82,32 @@ export function writeRoomSenseSource(
 }
 
 /**
- * The names shown to the adult.
+ * The names shown to the adult, in plain words.
  *
- * Engineering names, as the hearing switch uses — «سمّه بشكل علمي» applies
- * here too, and «Web Serial» is a thing somebody can look up while «الطريقة
- * الجديدة» is not. `detail` is shown only for the side that is live.
+ * **These were engineering names and they were asked to stop being.** The
+ * hearing switch is named «بشكل علمي» because an adult choosing between two
+ * speech recognisers benefits from a term they can look up. This switch is not
+ * that: it is three pieces of equipment, and «Web Audio API» under
+ * «ميكروفون الجهاز» told a parent nothing they did not already know from the
+ * word «ميكروفون». So `name` is now what the thing *needs* — nothing, a cable,
+ * no parts — and `detail` is one sentence saying what it does.
  */
 export const SOURCE_LABELS: Readonly<
   Record<RoomSenseSource, { where: string; name: string; detail: string }>
 > = Object.freeze({
   phone: {
     where: 'ميكروفون الجهاز',
-    name: 'Web Audio API',
-    detail: 'لا يحتاج شيئاً، لكنّه يتنازل عن الميكروفون للتعرّف على الكلام على أندرويد.',
+    name: 'جاهز الآن',
+    detail: 'يعمل فوراً بلا أيّ توصيل. هذا ما تسمع به اللعبة.',
   },
   board: {
     where: 'لوحة أردوينو',
-    name: 'Web Serial API',
-    detail: 'ميكروفون مستقلّ، فتعمل المؤثّرات مع أيّ محرّك تعرّف. يحتاج لوحة وكابلاً وحاسوباً.',
+    name: 'تحتاج كابل USB',
+    detail: 'لوحة حقيقية ومعها ميكروفونها. تحتاج لوحة وكابلاً وحاسوباً.',
   },
   simulated: {
     where: 'أردوينو محاكى',
-    name: 'حساب السكتش نفسه',
-    detail:
-      'لا طيف تردّدي هنا: الميكروفون يحوّل فقط، وحساب اللوحة نفسه هو من يحكم. بلا عتاد.',
+    name: 'بلا قطع',
+    detail: 'نفس حساب اللوحة يعمل هنا: الميكروفون يسمع، والأردوينو يقرّر.',
   },
 });

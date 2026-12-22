@@ -7,6 +7,88 @@ import { MicLevel } from './MicLevel';
 const FULL_SCALE = 511;
 
 /**
+ * The quietest sound the pot is set for, as a sample amplitude.
+ *
+ * **This single number is the whole calibration, and it was measured.** It caps
+ * the gain at `FILL / MIN_TOP`, about eight times, and eight is what makes all
+ * four effects come out right. Swept against six synthesised noises:
+ *
+ * ```
+ *   max gain   quiet room          hits                 the four
+ *     1188x    b=35 — a blow!      snap read as clap    broken
+ *       48x    b=34 — a blow!      snap read as clap    broken
+ *       19x    b=25 — a blow!      snap crest 10.0      broken
+ *        8x    silent              clap 7.8 / snap 9.4  all correct
+ *        3x    silent              nothing under a0.9   deaf
+ * ```
+ *
+ * Turned up past this the room's own hiss clears the sketch's ±2 dead band, and
+ * forty windows of amplified hiss is a sustained, unsteady, mid-band sound —
+ * which is the definition of a blow. **A silent room blew out the candle.** Too
+ * far down and a clap at arm's length never reaches the ADC at all.
+ */
+const MIN_TOP = 0.12;
+
+/** How fast the pot forgets the loudest it has heard, per window. */
+const RELEASE = 0.97;
+
+/** The share of the ADC's range the loudest recent sound is turned up to fill. */
+const FILL = 0.95;
+
+/**
+ * The KY-038's trim potentiometer, which the simulated path was missing.
+ *
+ * **This was the bug behind «لا اكتشاف دقيق», and it is worth writing down.**
+ * A browser hands over samples in −1…1, and a child two metres from a laptop
+ * arrives at an amplitude around 0.1 to 0.4. Mapped straight onto the ADC's
+ * 0–1023 that is a transient whose RMS over a 20 ms window lands on **one to
+ * six counts** — and `ArduinoLoop` truncates to integers, as the sketch does.
+ * Every ratio the judgement is built from was then being computed from numbers
+ * with one significant figure. Measured, before and after, on eighteen
+ * synthesised hits:
+ *
+ * ```
+ *            level (ADC counts)
+ *   before   1 … 6        every crest factor is quantisation noise
+ *   after   33 … 64       the crest factor means something again
+ * ```
+ *
+ * **It is not a cheat added to make the numbers nicer.** A real KY-038 has a
+ * preamp and a screwdriver-set pot, and the first thing anybody does with one
+ * is turn it up until the board uses its range. Leaving it out was the thing
+ * that did not match the hardware. Attack is immediate and release is slow, so
+ * a pot set for the room keeps its setting through a hit.
+ *
+ * **What it costs.** A quiet hit arrives with a window RMS on the room's own
+ * order of magnitude, so it cannot be found by loudness — `HIT_PEAK_FLOOR` in
+ * `boardReadings.ts` is what finds it instead, and the reason that floor is
+ * written against the peak rather than the RMS is this gain ceiling.
+ */
+export class TrimPot {
+  private top = 0.02;
+
+  /** Scales a window so the loudest recent sound fills the ADC. */
+  apply(samples: Float32Array): Float32Array {
+    let max = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const size = Math.abs(samples[i]!);
+      if (size > max) max = size;
+    }
+    this.top = Math.max(max, this.top * RELEASE);
+
+    const gain = FILL / Math.max(MIN_TOP, this.top);
+    const out = new Float32Array(samples.length);
+    for (let i = 0; i < samples.length; i++) out[i] = samples[i]! * gain;
+    return out;
+  }
+
+  /** Back to a pot that has heard nothing, for a transport opened afresh. */
+  forget(): void {
+    this.top = 0.02;
+  }
+}
+
+/**
  * One window of a microphone, as a 10-bit ADC would have reported it.
  *
  * **Decimated to the board's 200 samples, nearest neighbour.** Not an
@@ -92,6 +174,8 @@ export class ArduinoTransport implements BoardTransport {
 
   private readonly board = new ArduinoLoop();
   private readonly counts = new Int16Array(SAMPLES);
+  /** The module's preamp. Without it the readings have one significant figure. */
+  private readonly pot = new TrimPot();
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
@@ -150,6 +234,10 @@ export class ArduinoTransport implements BoardTransport {
   release(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
+    // The pot forgets with the stream. A new stream can arrive at a different
+    // gain, and a pot still turned up for the last one would clip the first
+    // second of this one.
+    this.pot.forget();
     this.microphone.release();
   }
 
@@ -163,6 +251,10 @@ export class ArduinoTransport implements BoardTransport {
   private read(): Int16Array | undefined {
     const rate = this.microphone.sampleRate;
     if (!rate) return undefined;
-    return digitise(this.microphone.rawWindow(windowSpan(rate)), this.counts);
+    const samples = this.microphone.rawWindow(windowSpan(rate));
+    if (!samples) return undefined;
+    // Through the pot first: the module has a preamp, and without it every
+    // reading arrives with one significant figure. See `TrimPot`.
+    return digitise(this.pot.apply(samples), this.counts);
   }
 }

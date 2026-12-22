@@ -126,8 +126,50 @@ from any board, over any transport, drive the same game.
 | Whistle | a sustained level whose crossing count barely moves; a near-sine tone |
 | Blow | a sustained level whose crossing count wanders; turbulence, not a tone |
 
-Zero crossings stand in for the FFT's brightness. The **steadiness** of those
-crossings stands in for pitch, which is what separates a whistle from a blow.
+The **steadiness** of the crossing count stands in for pitch, which is what
+separates a whistle from a blow. That part works, measured.
+
+Crossings were also meant to stand in for brightness, and separate a snap from a
+clap. **They cannot, and that was the detection bug.** A hit lasts one or two
+milliseconds inside a 20 ms window, so the window is mostly silence and its
+crossing count comes out in single figures whatever was struck — measured at
+0–100 for claps and 0–94 for snaps, never the sixty the rule asked for. A snap
+was reported as a clap a hundred times out of a hundred.
+
+What separates them on this wire is **duration**, read off the crest factor:
+briefer burst, higher peak over the same window's RMS. Claps 7.8–8.7, snaps
+9.4–10.6, with the line at 9.0.
+
+---
+
+## The preamp that was missing
+
+The simulated path mapped the browser's −1…1 samples straight onto the ADC's
+0–1023. A child two metres from a laptop arrives at an amplitude around 0.1 to
+0.4, which for a 1 ms transient inside a 20 ms window is an RMS of **one to six
+counts** — and the sketch truncates to integers. Every ratio the judgement is
+built from was being computed from one significant figure.
+
+A real KY-038 has a preamp and a screwdriver-set pot, and the first thing
+anybody does with one is turn it up until the board uses its range. Leaving that
+out was the thing that did not match the hardware.
+[`TrimPot`](../src/audio/ArduinoTransport.ts) puts it back: attack at once,
+release slowly, gain capped at eight.
+
+Eight is the whole calibration and it was swept against six synthesised noises:
+
+| max gain | a quiet room | a snap | the four |
+|---|---|---|---|
+| 1188× | reports a **blow** | read as a clap | broken |
+| 48× | reports a **blow** | read as a clap | broken |
+| 19× | reports a **blow** | crest 10.0 | broken |
+| **8×** | **silent** | **crest 9.4** | **all correct** |
+| 3× | silent | nothing under full scale | deaf |
+
+Turned up past that, the room's own hiss clears the sketch's ±2 dead band, and
+forty windows of amplified hiss is a sustained, unsteady, mid-band sound — which
+is the definition of a blow. **A silent room blew the candle out.** Turned
+further down, a clap at arm's length never reaches the ADC at all.
 
 ---
 
@@ -178,6 +220,14 @@ the question it can answer:
 | ميكروفون الجهاز | **تأكَّد من الميكروفون** — one press, one answer, nothing else |
 | لوحة أردوينو | **ابحث عن اللوحة** — one press, found or not found |
 | أردوينو محاكى | three sentences, the path drawn, the circuit drawn |
+
+The second line under each input used to be an engineering name — «Web Audio
+API» under «ميكروفون الجهاز» — because the hearing switch above it is named that
+way on purpose, and the two looked alike. They are not alike: choosing between
+two speech recognisers is helped by a term you can look up, while choosing
+between three pieces of equipment is not. So each input now says what it
+*needs* — «جاهز الآن», «تحتاج كابل USB», «بلا قطع» — and one plain sentence
+underneath says what it does.
 
 The trial — the loudness bar, the four lamps, the serial lines — sits under the
 board and the simulator and is hidden under the microphone. A bar and four lamps
@@ -412,6 +462,7 @@ path is for.
 | `src/audio/chooseRoomSense.ts` | the game's ears, and separately the demo's |
 | `src/audio/BoardWatcher.ts` | the sketch's arithmetic, watching, deciding nothing |
 | `src/ui/signalChain.ts` | the path the sound takes, lit from real lines |
+| `src/audio/boardHearsTheFour.test.ts` | the four, driven from a waveform |
 | `src/audio/roomSensePreference.ts` | that choice, stored |
 
 `MicLevel` — the phone's own microphone, unchanged — now declares

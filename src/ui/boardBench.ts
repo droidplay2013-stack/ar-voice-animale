@@ -81,10 +81,10 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   const makeMicrophone = parts.makeMicrophone ?? ((log: Logger) => new MicLevel(log));
 
   const monitor = createBoardMonitor();
-  const status = el('p', { className: 'bench__status', text: 'اضغط للتجربة' });
+  const status = el('p', { className: 'bench__status', text: 'اضغط لتجربة اللوحة' });
   // Its own line, not the trial's: the two sit in different sections now, and a
   // tick that appeared under a trial nobody started would read as its result.
-  const checkStatus = el('p', { className: 'bench__status', text: 'اضغط للتأكّد' });
+  const checkStatus = el('p', { className: 'bench__status', text: 'اضغط للتأكّد من الميكروفون' });
 
   const lamps = EFFECTS.map(({ label }) =>
     el('span', { className: 'bench__lamp', text: label }),
@@ -115,10 +115,10 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
 
   const refusal = (why: RoomSense['refusedBecause']): string =>
     why === 'denied'
-      ? 'رُفض الميكروفون'
+      ? 'لم يُسمح باستخدام الميكروفون'
       : why === 'insecure'
-        ? 'الصفحة ليست على https'
-        : 'لا مصدر صوت هنا';
+        ? 'الصفحة تحتاج اتّصالاً آمناً (https)'
+        : 'لا يوجد ميكروفون في هذا الجهاز';
 
   const stop = (): void => {
     if (timer !== undefined) clearInterval(timer);
@@ -136,7 +136,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     lampBox.hidden = true;
     run.textContent = 'جرّب اللوحة';
     run.classList.remove('bench__run--on');
-    status.textContent = 'اضغط للتجربة';
+    status.textContent = 'اضغط لتجربة اللوحة';
   };
 
   const tick = (): void => {
@@ -174,7 +174,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     build: (logger: Logger) => RoomSense,
     line: HTMLElement,
   ): Promise<RoomSense | undefined> => {
-    line.textContent = 'يفتح الميكروفون…';
+    line.textContent = 'جارٍ فتح الميكروفون…';
     // Built here, in the click: a real board's port chooser is refused outside
     // a gesture, and the microphone prompt belongs to one too.
     const mine = build(logger);
@@ -203,7 +203,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
 
     // No monitor means no board behind the ears, and saying so is half of what
     // the bench is for.
-    status.textContent = mine.monitor ? 'اللوحة تُرسل الآن' : 'لا لوحة خلف هذه الأذن';
+    status.textContent = mine.monitor ? 'اللوحة تعمل الآن' : 'لا توجد لوحة هنا';
     meterBox.hidden = false;
     lampBox.hidden = false;
     run.textContent = 'إيقاف';
