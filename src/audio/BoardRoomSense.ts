@@ -1,0 +1,128 @@
+import type { Logger } from '@/core/Logger';
+import type { BoardRefusal, BoardTransport } from './BoardTransport';
+import { BoardEar, parseReading } from './boardReadings';
+import type { RoomSound } from './MicLevel';
+import type { RoomSense } from './RoomSense';
+
+/**
+ * A microphone on a board, as the game's ears.
+ *
+ * **What it buys, and it is not novelty.** On Android the browser will not give
+ * `SpeechRecognition` and `getUserMedia` the microphone at the same time. That
+ * is why the dog's whistle, clap and snap work only while the server is doing
+ * the hearing — with the on-device engine the effects are simply off, and the
+ * code says so in `openMicrophone`. A microphone that is not the phone's ends
+ * the competition: the board hears the room, the phone hears the child, and
+ * the noises work whichever engine is listening.
+ *
+ * **Shape.** Three parts, each able to be wrong on its own: a transport that
+ * delivers lines and knows nothing about sound, `parseReading` which turns a
+ * line into three numbers or refuses it, and `BoardEar` which turns readings
+ * into the four facts. This class is the wiring between them and holds one
+ * decision of its own — what to report when the board goes quiet.
+ */
+export class BoardRoomSense implements RoomSense {
+  private readonly ear = new BoardEar();
+  private latest: RoomSound = SILENCE;
+  private open = false;
+  private lastHeardAt = 0;
+  private refusal: BoardRefusal;
+
+  constructor(
+    private readonly logger: Logger,
+    private readonly transport: BoardTransport,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  get isOpen(): boolean {
+    return this.open;
+  }
+
+  get refusedBecause(): BoardRefusal {
+    return this.open ? undefined : this.refusal;
+  }
+
+  async start(): Promise<boolean> {
+    if (this.open) return true;
+    this.ear.forget();
+    this.lastHeardAt = this.now();
+
+    const opened = await this.transport.open((line) => this.take(line));
+    if (!opened) {
+      // A transport that knows why says so; one that does not gets the
+      // generic answer rather than a guess dressed as a diagnosis.
+      this.refusal = (this.transport as { refusal?: BoardRefusal }).refusal ?? 'unsupported';
+      this.logger.info(`the board did not open: ${this.refusal}`);
+      return false;
+    }
+
+    this.refusal = undefined;
+    this.open = true;
+    this.logger.info(`listening to the room through ${this.transport.label}`);
+    return true;
+  }
+
+  /**
+   * This frame's reading.
+   *
+   * **Silence when the board stops, not the last thing it said.** A cable
+   * pulled out mid-whistle leaves the last reading saying «still whistling»,
+   * and the game would hold that for ever: the dog would stay called, the
+   * letter stay inflated. A board that has said nothing for `STALE_MS` is a
+   * board that is not there, and a room nobody is listening to is silent.
+   */
+  read(): RoomSound {
+    if (!this.open) return SILENCE;
+    if (this.now() - this.lastHeardAt > STALE_MS) return SILENCE;
+    return this.latest;
+  }
+
+  /**
+   * Nothing to give up.
+   *
+   * `MicLevel` hands the microphone back here, because the speech recogniser
+   * wants the same one. A board shares nothing with the recogniser, and that
+   * is the entire reason this class exists — so this is deliberately empty,
+   * and emptiness is the feature.
+   */
+  release(): void {}
+
+  stop(): void {
+    void this.transport.close();
+    this.open = false;
+    this.latest = SILENCE;
+  }
+
+  dispose(): void {
+    this.stop();
+  }
+
+  private take(line: string): void {
+    const reading = parseReading(line);
+    // A line that is not a reading says nothing about the room — a boot
+    // banner, a half-line from a stream joined mid-sentence. It must not
+    // refresh the clock either, or a board stuck printing its banner would
+    // look alive.
+    if (!reading) return;
+
+    this.lastHeardAt = this.now();
+    this.latest = this.ear.hear(reading);
+  }
+}
+
+/**
+ * How long a board may say nothing before it is treated as gone, in ms.
+ *
+ * The board sends every 20 ms, so a tenth of a second is five missed windows:
+ * long enough to ride out a scheduler hiccup or a chunk that arrived late, far
+ * too short for a held effect to survive an unplugged cable.
+ */
+const STALE_MS = 100;
+
+const SILENCE: RoomSound = Object.freeze({
+  level: 0,
+  clap: false,
+  snap: false,
+  blow: 0,
+  whistle: 0,
+});

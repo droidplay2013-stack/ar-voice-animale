@@ -64,7 +64,8 @@ import { isLeadIn } from '@/guide/leadIn';
 import { studioNeedsTap } from '@/guide/studioTurn';
 import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
-import { MicLevel } from '@/audio/MicLevel';
+import { chooseRoomSense } from '@/audio/chooseRoomSense';
+import type { RoomSense } from '@/audio/RoomSense';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { CommandAction } from '@/commands/Command';
@@ -219,7 +220,15 @@ export class Game implements Disposable {
   /** Chooses a recorded reply for a child who said something unexpected. */
   private replies: ClaudeReplies | undefined;
   /** The room's own loudness, for the shout and the clap. */
-  private room: MicLevel | undefined;
+  /**
+   * The ears for the effects — whichever ones the adult chose.
+   *
+   * Typed as the interface rather than as `MicLevel` so that the board is not
+   * a special case anywhere in this file. Everything below calls six members
+   * and `RoomSense` is exactly those six; `chooseRoomSense` decides which
+   * object, in the same way `chooseRecognition` decides which recogniser.
+   */
+  private room: RoomSense | undefined;
   /** Latched, so one long whistle is one roll rather than sixty. */
   private wasWhistling = false;
   /** Said once per session, when the dog actually lands somewhere. */
@@ -1421,7 +1430,7 @@ export class Game implements Disposable {
     } else if (content !== 'english' && content !== 'arabic' && content !== 'studio') {
       return;
     }
-    const room = (this.room ??= new MicLevel(this.context.logger));
+    const room = (this.room ??= chooseRoomSense(this.context.logger));
 
     // **They take turns, and the turn is the phase.**
     //

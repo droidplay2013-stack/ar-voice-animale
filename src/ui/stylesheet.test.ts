@@ -377,6 +377,23 @@ describe('the stylesheet', () => {
       expect(block).toMatch(/\.aurora,\s*\n\s*\.menu__rings \{\s*\n\s*display: none/);
     });
   });
+
+  it('narrows the thumb for the three-way switch only after the base rule', () => {
+    // Equal specificity, so source order is the whole mechanism: written above
+    // `.asr__choices::before`, the narrower inset loses and the effects switch
+    // highlights two of its three thirds at once. Nothing in the markup would
+    // show this.
+    // The opening brace matters: the bare selector also appears in a
+    // reduced-motion list and in a comment, both of which sit elsewhere in the
+    // file, so matching on it measured nothing.
+    const base = css.indexOf('.asr__choices::before {');
+    const three = css.indexOf('.asr__choices--three::before {');
+    expect(base).toBeGreaterThan(-1);
+    expect(three).toBeGreaterThan(base);
+    // And it really is a third of the track, travelling in thirds.
+    expect(rule_of(css, '.asr__choices--three::before')).toContain('66.6667%');
+    expect(css).toContain("--three[data-live='simulated']::before");
+  });
 });
 
 /** One rule's declarations, for the typographic checks above. */

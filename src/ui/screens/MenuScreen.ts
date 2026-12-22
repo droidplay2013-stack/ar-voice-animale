@@ -12,6 +12,13 @@ import {
   writeHearingEngine,
   type HearingEngine,
 } from '@/voice/hearingPreference';
+import {
+  readRoomSenseSource,
+  writeRoomSenseSource,
+  SOURCE_LABELS,
+  type RoomSenseSource,
+} from '@/audio/roomSensePreference';
+import { SerialTransport } from '@/audio/SerialTransport';
 
 interface MenuEntry {
   readonly label: string;
@@ -282,7 +289,13 @@ export class MenuScreen implements Screen {
     return el(
       'section',
       { className: `settings${trouble ? ' settings--alert' : ''}` },
-      [heading, el('div', { className: 'settings__body' }, [this.buildStatus(caps)])],
+      [
+        heading,
+        el('div', { className: 'settings__body' }, [
+          this.buildRoomSense(context),
+          this.buildStatus(caps),
+        ]),
+      ],
     );
   }
 
@@ -372,6 +385,117 @@ export class MenuScreen implements Screen {
       track,
       detail,
     ]);
+  }
+
+  /**
+   * Where the *effects* are heard, which is a different question from where
+   * speech is.
+   *
+   * **Why there are two switches and not one.** They are deliberately built
+   * alike — same classes, same repaint — but they settle different things, and
+   * on Android they interact: the browser will not give `SpeechRecognition`
+   * and `getUserMedia` the microphone at once, so with the on-device speech
+   * engine the phone cannot hear a whistle at all. Choosing a board is the way
+   * out of that: the board hears the room, the phone hears the child, and
+   * nothing competes.
+   *
+   * **Down here, not at the top.** The hearing switch was asked to be above
+   * the modes because every mode runs through it. This one is for an adult who
+   * has a board, so it sits in the device report, where the rest of what this
+   * particular machine can and cannot do already is.
+   *
+   * **Pairing happens on the click.** Web Serial refuses its port chooser
+   * unless a real gesture raised it, and the game opens its ears after an
+   * `await`, where there is no gesture left. So picking the board asks here
+   * and now; every session after that finds the board without asking.
+   */
+  private buildRoomSense(context: GameContext): HTMLElement {
+    const chosen = readRoomSenseSource();
+    const detail = el('p', { className: 'asr__detail', text: SOURCE_LABELS[chosen].detail });
+
+    const options: readonly RoomSenseSource[] = ['phone', 'board', 'simulated'];
+
+    const track = el('div', {
+      className: 'asr__choices asr__choices--three',
+      attrs: {
+        role: 'radiogroup',
+        'aria-label': 'مصدر المؤثّرات الصوتيّة',
+        'data-live': chosen,
+      },
+    });
+
+    const buttons = options.map((source) => {
+      const button = el(
+        'button',
+        {
+          className: 'asr__choice',
+          attrs: {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(source === chosen),
+            'data-source': source,
+          },
+        },
+        [
+          el('span', { className: 'asr__where', text: SOURCE_LABELS[source].where }),
+          el('span', { className: 'asr__name', text: SOURCE_LABELS[source].name }),
+        ],
+      );
+      button.classList.toggle('asr__choice--on', source === chosen);
+
+      const onClick = (): void => {
+        if (source !== 'board') {
+          this.applyRoomSense(source, track, buttons, detail);
+          return;
+        }
+        // The chooser first, while this click is still a gesture. A refusal is
+        // an answer and not a fault: the choice is simply not written, the
+        // switch stays where it was rather than claiming a board that is not
+        // there, and the line underneath says so where the choice was made.
+        void new SerialTransport(context.logger).pair().then((paired) => {
+          if (!paired) {
+            detail.textContent = 'لم تُختَر لوحة، فبقي ميكروفون الجهاز.';
+            return;
+          }
+          this.applyRoomSense(source, track, buttons, detail);
+        });
+      };
+      button.addEventListener('click', onClick);
+      this.resources.addFn(() => button.removeEventListener('click', onClick));
+      return button;
+    });
+
+    for (const button of buttons) track.appendChild(button);
+
+    return el('div', { className: 'asr' }, [
+      el('p', { className: 'asr__heading', text: 'من أين يسمع المؤثّرات؟' }),
+      track,
+      detail,
+    ]);
+  }
+
+  /**
+   * Writes the choice and repaints from what was actually kept.
+   *
+   * Read back rather than assumed, exactly as the hearing switch does: a
+   * storage that refused the write must not leave a tick beside a setting that
+   * did not take.
+   */
+  private applyRoomSense(
+    source: RoomSenseSource,
+    track: HTMLElement,
+    buttons: readonly HTMLElement[],
+    detail: HTMLElement,
+  ): void {
+    writeRoomSenseSource(source);
+    const now = readRoomSenseSource();
+    track.setAttribute('data-live', now);
+    for (const other of buttons) {
+      const its = other.getAttribute('data-source');
+      other.classList.toggle('asr__choice--on', its === now);
+      other.setAttribute('aria-checked', String(its === now));
+    }
+    detail.textContent = SOURCE_LABELS[now].detail;
   }
 
   /**

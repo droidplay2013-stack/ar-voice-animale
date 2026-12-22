@@ -1,5 +1,6 @@
 import type { Disposable } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
+import type { RoomSense } from './RoomSense';
 import { brightness, looksLikeWhistle, looksLikeWind } from './spectrumShape';
 
 /**
@@ -156,7 +157,7 @@ const ROOM_RISE_PER_SECOND = 0.5;
 /** The quietest the room is ever taken to be, so silence cannot divide by zero. */
 const ROOM_MINIMUM = 0.0015;
 
-export class MicLevel implements Disposable {
+export class MicLevel implements RoomSense, Disposable {
   private readonly logger: Logger;
   private context: AudioContext | undefined;
   private stream: MediaStream | undefined;

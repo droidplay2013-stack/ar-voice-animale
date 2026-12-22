@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "author": "ar-learning-system",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 0, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-slide-potentiometer",
+      "id": "mic",
+      "top": -120,
+      "left": 120,
+      "attrs": { "value": "512", "travelLength": "30" }
+    }
+  ],
+  "connections": [
+    [ "mic:VCC", "uno:5V", "red", [ "v-20", "h-40" ] ],
+    [ "mic:GND", "uno:GND.1", "black", [ "v-10", "h-60" ] ],
+    [ "mic:SIG", "uno:A0", "green", [ "v20", "h-30" ] ]
+  ],
+  "serialMonitor": { "display": "always", "newline": "lf" },
+  "_comment": "The slide potentiometer stands in for the KY-038's analogue output. Wokwi has no sound sensor or microphone part of any kind, so there is nothing closer. It exercises the ADC path, the window timing and the protocol — but a hand-moved DC level never crosses the midpoint, so it cannot exercise the crossing count. For the snap and the whistle, set SIMULATE to 1 in the sketch: the waveform is then generated in software and the whole chain runs with no part at all."
+}

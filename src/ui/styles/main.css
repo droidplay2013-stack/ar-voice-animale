@@ -1555,6 +1555,38 @@ body {
   transform: translateX(-100%);
 }
 
+/* **Three options, one third of a thumb.** The effects switch has a simulated
+   board as well as a real one, so its thumb is a third of the track rather
+   than a half. Nothing else about the control changes — the same pane slides
+   the same way, so an adult who has learnt one switch has learnt both.
+
+   After the base rules on purpose: `.asr__choices--three::before` carries the
+   same specificity as `.asr__choices::before`, so source order is what makes
+   the narrower inset win. */
+.asr__choices--three::before {
+  inset: 4px 4px 4px 66.6667%;
+}
+
+/* Right-to-left, so `phone` — first in the list — is the right-hand third and
+   the thumb starts there with no rule of its own. */
+.asr__choices--three[data-live='board']::before {
+  transform: translateX(-100%);
+}
+
+.asr__choices--three[data-live='simulated']::before {
+  transform: translateX(-200%);
+}
+
+/* A third of a phone's width is not two thirds of one: the engine names under
+   three headings need the room. */
+.asr__choices--three .asr__where {
+  font-size: 0.78rem;
+}
+
+.asr__choices--three .asr__name {
+  font-size: 0.6rem;
+}
+
 .asr__choice {
   /* Above the thumb, or the labels are painted under it. */
   position: relative;

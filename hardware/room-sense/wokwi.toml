@@ -1,0 +1,4 @@
+[wokwi]
+version = 1
+firmware = "room-sense.ino"
+elf = "room-sense.ino.elf"
