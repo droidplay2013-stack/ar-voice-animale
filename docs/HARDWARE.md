@@ -112,6 +112,38 @@ interface exists precisely so that adding it touches nothing else.
 
 ---
 
+## Seeing that it is the board
+
+Both sources end in the same four booleans, so from the outside a board and an
+FFT are indistinguishable: "the sound goes through the Arduino" would have to be
+taken on trust.
+
+So the board shows its own output. In AR, a small monospaced panel sits at the
+top left with the transport's name, a line count, and the last six lines
+**exactly as the board sent them**:
+
+```
+أردوينو محاكى              1184
+R 8 3 14
+R 8 4 12
+R 401 56 519
+R 398 57 522
+R 402 55 520
+R 400 56 521
+```
+
+The count climbs whether or not the numbers change, which is what separates a
+live board from a picture of one.
+
+**The panel's absence says as much as its presence.** It is driven by an
+optional `monitor` member that only a board provides, so switching the source to
+the phone removes the panel entirely — there is no board to show. Switch back
+and the lines return. That pairing is the demonstration, and it is why the panel
+cannot be turned on by hand.
+
+It repaints eight times a second. The board speaks fifty times a second, which
+as a panel is a blur rather than a stream.
+
 ## Running it without a board
 
 There is no hardware to buy to see this work, and three separate things are

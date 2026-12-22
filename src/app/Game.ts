@@ -89,6 +89,14 @@ export type GameContent = 'animal' | 'studio' | 'party' | 'english' | 'arabic';
  * High enough that a child is not craning at the floor, close enough that the
  * animal it is about to become is in the same glance.
  */
+/**
+ * How often the board monitor repaints, in milliseconds.
+ *
+ * Eight times a second: fast enough that the lines are visibly arriving, slow
+ * enough that each one can be read before it leaves.
+ */
+const BOARD_MONITOR_PERIOD = 125;
+
 const AR_INTRO_RISE = 0.62;
 /**
  * The studio floats lower than the opening show, in metres above the anchor.
@@ -230,6 +238,8 @@ export class Game implements Disposable {
    * object, in the same way `chooseRecognition` decides which recogniser.
    */
   private room: RoomSense | undefined;
+  /** When the monitor was last repainted, on the performance clock. */
+  private boardShownAt = 0;
   /** Latched, so one long whistle is one roll rather than sixty. */
   private wasWhistling = false;
   /** Said once per session, when the dog actually lands somewhere. */
@@ -1284,9 +1294,37 @@ export class Game implements Disposable {
    * stood with the microphone open, the picture simply froze. Out here the
    * same mistake costs a frame of sound and nothing else.
    */
+  /**
+   * Shows the board sending what it sends.
+   *
+   * **Why this is on screen at all.** Both sources end in the same four
+   * booleans, so from the outside a board and an FFT are indistinguishable and
+   * the project's central claim — that the *board* understands the effects and
+   * the microphone only converts — has to be taken on trust. A monitor showing
+   * the board's own protocol, `R <level> <zcr> <peak>`, is the claim made
+   * checkable: it is there when the arithmetic is the board's and absent when
+   * it is not.
+   *
+   * **Throttled on purpose.** The board speaks 50 times a second. A panel
+   * repainted every reading is a blur, and 50 events a second through the bus
+   * is real work for nothing; eight a second reads as a stream and costs
+   * nothing.
+   */
+  private publishBoardLines(room: RoomSense): void {
+    const monitor = room.monitor;
+    if (!monitor) return;
+
+    const now = performance.now();
+    if (now - this.boardShownAt < BOARD_MONITOR_PERIOD) return;
+    this.boardShownAt = now;
+
+    this.context.bus.emit('board:reading', monitor);
+  }
+
   private publishRoomSound(): void {
     const room = this.room;
     if (!room?.isOpen) return;
+    this.publishBoardLines(room);
     // Whichever of the two modes is running. They are different sessions with
     // different phase names, but the question asked of them is the same one:
     // is there a shape on the table to play with yet?

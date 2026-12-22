@@ -1758,6 +1758,84 @@ body {
   font-size: 0.78rem;
 }
 
+/* **The board's own output, on the glass.**
+
+   Deliberately unlike everything else on this page. The HUD is round, warm and
+   soft because a child is reading it; this is a readout for the adult standing
+   behind them, so it is square, monospaced and cold. That difference is not
+   decoration: it says the panel is instrumentation and not part of the game. */
+.board {
+  position: absolute;
+  top: 58px;
+  left: 10px;
+  z-index: 3;
+  min-width: 128px;
+  max-width: 46vw;
+  padding: 6px 8px 7px;
+  border: 1px solid rgba(120, 220, 170, 0.28);
+  border-radius: 6px;
+  background: rgba(4, 14, 10, 0.72);
+  /* Over a camera picture, which can be anything at all. */
+  backdrop-filter: blur(3px);
+  color: #8ff0bd;
+  font-family: ui-monospace, 'SFMono-Regular', 'Consolas', monospace;
+  pointer-events: none;
+}
+
+.board[hidden] {
+  display: none;
+}
+
+.board__head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(120, 220, 170, 0.18);
+}
+
+/* The transport's name is the one Arabic thing in the panel, so it keeps the
+   page's own font and direction. */
+.board__name {
+  color: #b6f7d4;
+  font-family: var(--font);
+  font-size: 0.64rem;
+  letter-spacing: 0;
+}
+
+/* The line count. It climbs whether or not the numbers change, which is what
+   separates a live board from a picture of one. */
+.board__count {
+  opacity: 0.62;
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.board__stream {
+  margin: 0;
+  font-size: 0.58rem;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  white-space: pre;
+  /* Tabular figures, so a column of readings does not shuffle sideways as the
+     numbers gain and lose digits. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Narrow phones: the dog and the letter come first. */
+@media (max-width: 420px) {
+  .board {
+    min-width: 112px;
+    padding: 5px 6px 6px;
+  }
+
+  .board__stream {
+    font-size: 0.52rem;
+  }
+}
+
 .hud__clips {
   display: flex;
   flex-wrap: wrap;

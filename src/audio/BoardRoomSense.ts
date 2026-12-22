@@ -2,7 +2,7 @@ import type { Logger } from '@/core/Logger';
 import type { BoardRefusal, BoardTransport } from './BoardTransport';
 import { BoardEar, parseReading } from './boardReadings';
 import type { RoomSound } from './MicLevel';
-import type { RoomSense } from './RoomSense';
+import type { BoardMonitor, RoomSense } from './RoomSense';
 
 /**
  * A microphone on a board, as the game's ears.
@@ -23,6 +23,9 @@ import type { RoomSense } from './RoomSense';
  */
 export class BoardRoomSense implements RoomSense {
   private readonly ear = new BoardEar();
+  /** The last few lines, for the monitor. Short: it is a window, not a log. */
+  private readonly tail: string[] = [];
+  private lines = 0;
   private latest: RoomSound = SILENCE;
   private open = false;
   private lastHeardAt = 0;
@@ -36,6 +39,17 @@ export class BoardRoomSense implements RoomSense {
 
   get isOpen(): boolean {
     return this.open;
+  }
+
+  /**
+   * What the board is sending, so that it can be seen being sent.
+   *
+   * Built fresh each time rather than kept as a mutable object: this is read by
+   * the HUD a few times a second, not every frame, and a frozen copy cannot be
+   * written to by whoever is looking at it.
+   */
+  get monitor(): BoardMonitor {
+    return { label: this.transport.label, lines: [...this.tail], count: this.lines };
   }
 
   get refusedBecause(): BoardRefusal {
@@ -104,6 +118,10 @@ export class BoardRoomSense implements RoomSense {
     void this.transport.close();
     this.open = false;
     this.latest = SILENCE;
+    // Or a board that has been unplugged goes on showing its last six lines,
+    // which is the one thing a monitor must never do.
+    this.tail.length = 0;
+    this.lines = 0;
   }
 
   dispose(): void {
@@ -120,8 +138,24 @@ export class BoardRoomSense implements RoomSense {
 
     this.lastHeardAt = this.now();
     this.latest = this.ear.hear(reading);
+
+    // Kept only after it parsed, so the monitor shows the board's protocol and
+    // not whatever noise arrived on the wire — a banner on screen would suggest
+    // the game was reading something it ignores.
+    this.lines += 1;
+    this.tail.push(line);
+    if (this.tail.length > MONITOR_LINES) this.tail.shift();
   }
 }
+
+/**
+ * How many lines the monitor shows at once.
+ *
+ * Six: enough that the stream is visibly a stream rather than one number
+ * changing, few enough to sit over a camera picture without covering the thing
+ * the child is looking at.
+ */
+const MONITOR_LINES = 6;
 
 /**
  * How long a board may say nothing before it is treated as gone, in ms.

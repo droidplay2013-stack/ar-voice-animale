@@ -230,6 +230,15 @@ export interface GameEvents {
   'voice:room-open': { open: boolean; reason?: 'insecure' | 'unsupported' | 'denied' };
   /** The room, every frame, whatever the quiz is doing. Drives the live meter. */
   'audio:room': { level: number; blow: number };
+  /**
+   * What the board is sending, for the monitor on screen.
+   *
+   * Throttled, not per reading: the board speaks 50 times a second and a panel
+   * repainted that often is a blur rather than a stream. Absent entirely when
+   * the phone is the source, because then there is no board to show — which is
+   * the point of showing it.
+   */
+  'board:reading': { label: string; lines: readonly string[]; count: number };
   /** Something was heard and no letter was found in it. */
   /**
    * Something was heard and no letter was found in it.

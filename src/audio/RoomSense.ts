@@ -24,7 +24,41 @@ import type { RoomSound } from './MicLevel';
  * `read()` is called once a frame and must never block or allocate much: an
  * implementation that waits on a device here stalls the render.
  */
+/**
+ * What a board is sending, for a person to watch it send it.
+ *
+ * **Why this is on the interface and not in a log.** The project's claim is
+ * that the *board* understands the four effects and the microphone only
+ * converts. That claim is invisible: both paths end in the same four booleans,
+ * so from the outside a board and an FFT look identical, and "it goes through
+ * the Arduino" has to be taken on trust — which is the one thing a piece of
+ * engineering should never ask for.
+ *
+ * So a board exposes its own serial output, in the protocol it actually speaks,
+ * and the game shows it. `MicLevel` has no board behind it and therefore no
+ * monitor at all, which is the other half of the demonstration: the panel is
+ * present when the arithmetic is the board's and absent when it is not.
+ */
+export interface BoardMonitor {
+  /** The transport's own name, as it would appear on a serial monitor's title. */
+  readonly label: string;
+
+  /** The most recent lines, oldest first, exactly as the board sent them. */
+  readonly lines: readonly string[];
+
+  /** How many lines have arrived since the board opened. */
+  readonly count: number;
+}
+
 export interface RoomSense {
+  /**
+   * The board's raw output, when there is a board. Absent for the phone.
+   *
+   * Optional on purpose — see {@link BoardMonitor}. An implementation with no
+   * board behind it must not invent one.
+   */
+  readonly monitor?: BoardMonitor;
+
   /** True once the source is delivering readings. */
   readonly isOpen: boolean;
 
