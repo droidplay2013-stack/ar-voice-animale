@@ -74,7 +74,12 @@ describe('the three noises a child makes at a dog', () => {
     const open = GAME.slice(GAME.indexOf('private openMicrophone'));
     const guard = open.slice(0, open.indexOf('const room ='));
     expect(guard).toContain("content === 'animal'");
-    expect(guard).toContain('if (!scribeIsReady()) return;');
+    expect(guard).toContain('scribeIsReady()');
+    // **And the gate is about the phone, not about noises.** A board hears the
+    // room over a cable, so it has no device to contend for — gating it on the
+    // speech engine would make choosing a board change the setting and nothing
+    // else, which is the opposite of what the board is for.
+    expect(guard).toContain('usesThePhoneMicrophone() && !scribeIsReady()');
     // And it is asked again once that answer is this mode's, not last mode's.
     const start = GAME.slice(GAME.indexOf('await chooseRecognition(this.context.logger);'));
     expect(start.slice(0, 400)).toContain('this.openMicrophone(content);');

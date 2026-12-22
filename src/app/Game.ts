@@ -66,6 +66,7 @@ import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import type { RoomSense } from '@/audio/RoomSense';
+import { usesThePhoneMicrophone } from '@/audio/roomSensePreference';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { CommandAction } from '@/commands/Command';
@@ -1426,7 +1427,11 @@ export class Game implements Disposable {
       // Called twice per mode for this: once before `chooseRecognition`, when
       // the answer is last mode's and this returns, and once after, when it is
       // this mode's and it does not.
-      if (!scribeIsReady()) return;
+      // ...but only when those ears are the phone's. A board hears the room
+      // over a cable, so there is no device to arbitrate and the dog can have
+      // its noises whichever engine is listening — which is the whole reason
+      // the board exists.
+      if (usesThePhoneMicrophone() && !scribeIsReady()) return;
     } else if (content !== 'english' && content !== 'arabic' && content !== 'studio') {
       return;
     }
