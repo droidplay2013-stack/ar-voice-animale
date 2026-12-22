@@ -2333,6 +2333,14 @@ body {
    and how dark the camera picture is behind the dust. Folded away by default,
    because a child is holding this screen. */
 .dials {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+/* Each button carries its own tray, so the tray hangs under the button that
+   opened it rather than under the pair. */
+.dials__dial {
   position: relative;
   pointer-events: auto;
 }
@@ -2355,7 +2363,10 @@ body {
 .dials__open--on {
   background: var(--accent);
   color: #1b1205;
-  transform: rotate(45deg);
+  /* No longer a rotation. A gear turning said "open"; a microphone lying on its
+     side says nothing, so the open one is simply lit and lifted. */
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px rgba(255, 206, 110, 0.45);
 }
 
 .dials__tray {

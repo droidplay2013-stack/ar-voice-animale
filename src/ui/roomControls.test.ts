@@ -150,6 +150,55 @@ describe('the dials in the AR header', () => {
     expect(heard.style.width).toBe('50%');
   });
 
+  it('gives the microphone and the lamp a button each', () => {
+    // A single ⚙ is a button that says nothing about what is behind it: an
+    // adult who wants the room darker has to open a panel to find out whether
+    // darkening is in it. A microphone and a lamp say what they are.
+    const { element } = build();
+
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>('.dials__open')];
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'شدّة الميكروفون وكتمه',
+      'إضاءة خلفية الكاميرا',
+    ]);
+  });
+
+  it('opens one dial at a time', () => {
+    const { element } = build();
+    const [earButton, lampButton] = [
+      ...element.querySelectorAll<HTMLButtonElement>('.dials__open'),
+    ];
+    const trays = [...element.querySelectorAll<HTMLElement>('.dials__tray')];
+
+    earButton!.click();
+    expect(trays[0]!.hasAttribute('hidden')).toBe(false);
+    expect(trays[1]!.hasAttribute('hidden')).toBe(true);
+
+    lampButton!.click();
+    // Two trays open at once over a seven-centimetre genie is the clutter the
+    // fold exists to prevent.
+    expect(trays[0]!.hasAttribute('hidden')).toBe(true);
+    expect(trays[1]!.hasAttribute('hidden')).toBe(false);
+
+    lampButton!.click();
+    expect(trays[1]!.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('leaves the party the lamp alone, since it never listens', () => {
+    const bus = new EventBus<GameEvents>();
+    const { element } = createRoomControls({ bus } as unknown as GameContext, {
+      microphone: false,
+    });
+
+    // A sensitivity dial in a mode that follows a music file is a control that
+    // does nothing, which is worse than an absent one: an adult who moves it
+    // and sees no change concludes the whole panel is broken.
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>('.dials__open')];
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('إضاءة خلفية الكاميرا');
+  });
+
   it('dims the room and remembers it', () => {
     const { element, dimmed } = build();
 

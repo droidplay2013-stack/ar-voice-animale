@@ -58,12 +58,36 @@ const BOB_SPEED = 1.35;
  * the most physical thing in the game read as nothing at all. Being visibly
  * blown about is what makes it breath rather than a button.
  */
-const WIND_PUSH = 0.055;
-const WIND_LEAN = 0.5;
-const WIND_LIFT = 0.03;
+const WIND_PUSH = 0.1;
+const WIND_LEAN = 0.78;
+const WIND_LIFT = 0.055;
 /** How fast the lean follows the breath. Quick to take, slower to recover. */
 const WIND_TAKE = 9;
 const WIND_SETTLE = 3.4;
+/**
+ * The rest of what a *gale* is, beyond a bigger tilt.
+ *
+ * A lean alone reads as a bow however far it is taken: the body is the same
+ * body, parked at an angle. What says "wind" is the things wind does to a soft
+ * thing — it shoves it past its own width, squashes it, makes it screw up its
+ * eyes, and will not hold it still.
+ *
+ *  - **Squash.** Stretched along the push and flattened across it. A body of
+ *    light has nothing rigid in it, so holding its shape in a gale is the one
+ *    thing it cannot plausibly do.
+ *  - **Squint.** The single most readable cue there is, and the cheapest: eyes
+ *    narrowed to a third. Everyone has stood in wind and done this.
+ *  - **Brows down**, pressed against it.
+ *  - **A buffet that grows.** The flutter used to be a fixed fraction of the
+ *    lean, so a hard breath was a steady pose and a soft one was a steady pose.
+ *    Wind is gusty, and the gustiness is what stops it looking like a dial.
+ */
+const WIND_SQUASH = 0.22;
+const WIND_SQUINT = 0.66;
+const WIND_BROW = 0.5;
+/** Radians of flutter per unit of wind, and how fast it shakes. */
+const WIND_BUFFET = 0.3;
+const WIND_BUFFET_SPEED = 17;
 
 /**
  * "فوفو" — the game's host, designed to stand in a real room.
@@ -125,6 +149,8 @@ export class GuideCharacter implements Disposable {
   private shadesTexture: CanvasTexture | undefined;
   private readonly disposables: Material[] = [];
   private readonly browRestY: number;
+  /** What the blink has the lids at: 1 open, near zero shut. */
+  private lidOpenness = 1;
   private readonly groundY: number;
 
   private expression: GuideExpression = 'happy';
@@ -605,8 +631,15 @@ export class GuideCharacter implements Disposable {
     this.wind += (this.windTarget - this.wind) * Math.min(delta * windChase, 1);
 
     // A flutter on top of the push, so a held breath is a body being buffeted
-    // rather than one parked at an angle.
-    const buffet = this.wind > 0.01 ? Math.sin(this.clock * 13) * 0.18 * this.wind : 0;
+    // rather than one parked at an angle. Two waves at unrelated speeds, not
+    // one: a single sine is a pendulum, and a pendulum is a mechanism.
+    const buffet =
+      this.wind > 0.01
+        ? (Math.sin(this.clock * WIND_BUFFET_SPEED) * 0.7 +
+            Math.sin(this.clock * WIND_BUFFET_SPEED * 0.41 + 1.7) * 0.3) *
+          WIND_BUFFET *
+          this.wind
+        : 0;
 
     this.billboard.position.y = lift + this.wind * WIND_LIFT;
     // A tilt from side to side, out of phase with the hop: a body that rises
@@ -617,8 +650,20 @@ export class GuideCharacter implements Disposable {
     this.billboard.position.x =
       Math.sin(this.danceClock * 1.55) * this.danceEnergy * DANCE_SWAY +
       (this.wind + buffet * 0.4) * WIND_PUSH;
-    this.core.scale.setScalar(1 + Math.sin(this.clock * 1.9) * 0.017);
-    this.halo.scale.setScalar(1 + Math.sin(this.clock * 1.9 + 0.6) * 0.03);
+    // Squashed by the air it is being pushed through: wider along the push,
+    // flatter across it. The breathing pulse stays underneath, so the body is
+    // still alive while it is being blown about.
+    const breath = 1 + Math.sin(this.clock * 1.9) * 0.017;
+    const squash = this.wind * WIND_SQUASH;
+    this.core.scale.set(breath * (1 + squash), breath * (1 - squash * 0.75), breath);
+    const haloPulse = 1 + Math.sin(this.clock * 1.9 + 0.6) * 0.03;
+    this.halo.scale.set(haloPulse * (1 + squash * 1.3), haloPulse * (1 - squash), haloPulse);
+
+    // The shadow goes with the push. It sits outside the billboarded group so
+    // that it stays flat on the ground, which also means nothing moves it — and
+    // at this strength the body is shoved further than its own width, so a
+    // shadow left behind is a genie that has come unstuck from the floor.
+    this.shadow.position.x = this.billboard.position.x * 0.8;
 
     // The shadow answers the float: higher means larger and fainter. This is
     // what tells the eye the guide is above the floor rather than stuck to it.
@@ -637,8 +682,18 @@ export class GuideCharacter implements Disposable {
     this.sparkles.object3D.rotation.y = this.clock * (0.22 + this.wind * 2.6);
     this.sparkles.object3D.rotation.x = Math.sin(this.clock * 0.3) * 0.2;
     this.sparkles.object3D.position.x = this.wind * WIND_PUSH * 1.8;
+    // Streamed out downwind as well as pushed: loose motes in a gale trail
+    // behind the thing they belong to rather than orbiting it politely.
+    this.sparkles.object3D.scale.set(1 + this.wind * 0.9, 1 - this.wind * 0.3, 1);
 
     this.updateBlink(delta);
+    // Every frame, and not only when the lids move. `updateBlink` returns
+    // without touching them on almost every frame, so leaving the eyes to it
+    // means the squint arrives at the next blink — which is to say, seconds
+    // after the child started blowing. Whether it runs before or after the
+    // blink makes no difference, and was tried: the blink repaints through the
+    // same one writer either way.
+    this.paintEyes();
 
     // Chased rather than assigned: raw loudness jitters frame to frame, and a
     // mouth that jitters with it looks broken rather than expressive. Opening
@@ -743,7 +798,25 @@ export class GuideCharacter implements Disposable {
   }
 
   private setEyeLids(openness: number): void {
-    for (const eye of this.eyes) eye.scale.y = this.eyeOpenScale * openness;
+    this.lidOpenness = openness;
+    this.paintEyes();
+  }
+
+  /**
+   * Writes the eyes, from the two things that close them.
+   *
+   * One writer, because there are two: a blink, which is a moment, and the
+   * wind, which lasts. Each setting `scale.y` for itself meant whichever ran
+   * second won, and the squint vanished on every blink.
+   */
+  private paintEyes(): void {
+    const squint = 1 - this.wind * WIND_SQUINT;
+    for (const eye of this.eyes) eye.scale.y = this.eyeOpenScale * this.lidOpenness * squint;
+    // And the brows come down against it, which is the other half of the face
+    // everyone makes in wind.
+    for (const brow of this.brows) {
+      brow.position.y = this.browRestY - this.wind * WIND_BROW * this.browRestY * 0.22;
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Light, Mesh, Object3D, Vector3 } from 'three';
+import { Box3, Light, Mesh, Object3D, ShaderMaterial, Vector3 } from 'three';
 import { ARStage } from './ARStage';
 
 /** Three.js builds scene graphs without a GPU, so this needs no WebGL context. */
@@ -54,6 +54,35 @@ describe('ARStage', () => {
 
     stage.setCameraDim(0);
     expect(pane()?.visible).toBe(false);
+    stage.dispose();
+  });
+
+  it('darkens the simulated room too, or the dial cannot be judged on a laptop', () => {
+    // **The one way the simulator used to differ from the phone.** `CameraDim`
+    // draws at a render order far below everything with no depth test, because
+    // in AR the camera feed sits *behind* a transparent canvas and the pane has
+    // only that to darken. The simulated room is the stand-in for that feed —
+    // and being opaque geometry at the default order, it painted straight over
+    // the pane. The dimmer worked on the phone and did nothing on the desk,
+    // which makes the control impossible to judge where it is being developed.
+    const stage = new ARStage(1.6, { simulatedRoom: true });
+
+    let pane: Mesh | undefined;
+    stage.scene.traverse((node) => {
+      if (node instanceof Mesh && node.material instanceof ShaderMaterial) {
+        if ('uDim' in node.material.uniforms) pane = node;
+      }
+    });
+    expect(pane).toBeDefined();
+
+    // Every piece of the room, the grid included — three.js sorts by each
+    // object's own order, not by its parent's.
+    const room: Object3D[] = [];
+    stage.scene.traverse((node) => {
+      if (node !== pane && node.renderOrder < 0 && node !== stage.scene) room.push(node);
+    });
+    const backdrop = room.filter((node) => node.renderOrder < pane!.renderOrder);
+    expect(backdrop.length).toBeGreaterThan(3);
     stage.dispose();
   });
 

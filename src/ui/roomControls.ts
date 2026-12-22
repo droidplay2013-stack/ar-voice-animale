@@ -31,20 +31,57 @@ export interface RoomControlsOptions {
  * table. A setting on the start page would mean leaving the round, guessing,
  * and coming back to look.
  *
- * **Folded away by default.** This is a page a child is holding: a strip of
- * sliders across it is four things to poke that are not the game. One small
- * button opens it, and the dust and the letter keep the rest of the screen.
+ * **One button each, not one for both.** They used to share a single ⚙, which
+ * is a button that says nothing about what is behind it: an adult who wants the
+ * room darker has to open a panel to find out whether darkening is in it. A
+ * microphone and a lamp say what they are, and each opens only its own dial —
+ * so the thing the adult came for is one press away and the one they did not
+ * come for is not on the screen at all.
+ *
+ * **Still folded away.** This is a page a child is holding, and a strip of
+ * sliders across it is four things to poke that are not the game.
  */
 export function createRoomControls(
   context: GameContext,
   options: RoomControlsOptions = {},
 ): RoomControls {
   const listens = options.microphone !== false;
-  const open = el('button', {
-    className: 'dials__open',
-    text: '⚙',
-    attrs: { type: 'button', 'aria-label': 'إعدادات الصوت والإضاءة', 'aria-expanded': 'false' },
-  });
+
+  /**
+   * A labelled button and the one dial behind it.
+   *
+   * Each knows how to close the other, because two trays open at once over a
+   * seven-centimetre genie is the clutter the fold exists to prevent.
+   */
+  const closers: Array<() => void> = [];
+  const foldAway = (
+    icon: string,
+    label: string,
+    modifier: string,
+    rows: readonly HTMLElement[],
+  ): readonly [HTMLElement, HTMLElement] => {
+    const button = el('button', {
+      className: `dials__open dials__open--${modifier}`,
+      text: icon,
+      attrs: { type: 'button', 'aria-label': label, 'aria-expanded': 'false' },
+    });
+    const tray = el('div', { className: 'dials__tray', attrs: { hidden: 'hidden' } }, [...rows]);
+    const close = (): void => {
+      tray.setAttribute('hidden', 'hidden');
+      button.setAttribute('aria-expanded', 'false');
+      button.classList.remove('dials__open--on');
+    };
+    closers.push(close);
+    button.addEventListener('click', () => {
+      const shown = !tray.hasAttribute('hidden');
+      for (const other of closers) other();
+      if (shown) return;
+      tray.removeAttribute('hidden');
+      button.setAttribute('aria-expanded', 'true');
+      button.classList.add('dials__open--on');
+    });
+    return [el('div', { className: 'dials__dial' }, [button, tray]), tray] as const;
+  };
 
   const mute = el('button', {
     className: 'dials__mute',
@@ -128,37 +165,30 @@ export function createRoomControls(
       })
     : undefined;
 
-  const rows: HTMLElement[] = [
-    el('label', { className: 'dials__row' }, [
-      el('span', { className: 'dials__icon', text: '🔆' }),
-      lamp,
-    ]),
-  ];
+  const dials: HTMLElement[] = [];
   if (listens) {
-    rows.unshift(
+    const [earDial] = foldAway('🎤', 'شدّة الميكروفون وكتمه', 'ear', [
       el('label', { className: 'dials__row' }, [
         el('span', { className: 'dials__icon', text: '🎤' }),
         ear,
         mute,
       ]),
       roomMeter,
-    );
+    ]);
+    dials.push(earDial);
   }
-
-  const tray = el('div', { className: 'dials__tray', attrs: { hidden: 'hidden' } }, rows);
-
-  open.addEventListener('click', () => {
-    const shown = !tray.hasAttribute('hidden');
-    if (shown) tray.setAttribute('hidden', 'hidden');
-    else tray.removeAttribute('hidden');
-    open.setAttribute('aria-expanded', String(!shown));
-    open.classList.toggle('dials__open--on', !shown);
-  });
+  const [lampDial] = foldAway('🔆', 'إضاءة خلفية الكاميرا', 'lamp', [
+    el('label', { className: 'dials__row' }, [
+      el('span', { className: 'dials__icon', text: '🔆' }),
+      lamp,
+    ]),
+  ]);
+  dials.push(lampDial);
 
   paintMute();
 
   return {
-    element: el('div', { className: 'dials' }, [open, tray]),
+    element: el('div', { className: 'dials' }, dials),
     dispose: () => stopWatching?.dispose(),
   };
 }

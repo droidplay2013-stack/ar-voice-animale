@@ -474,6 +474,77 @@ describe('the genie in the wind', () => {
     hard.dispose();
   });
 
+  it('is squashed by the air, not merely tilted in it', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+    const core = coreOf(guide);
+    guide.update(1 / 60);
+    const resting = core.scale.x / core.scale.y;
+
+    blow(guide, 1);
+
+    // A lean on its own is a bow, however far it is taken: the same body parked
+    // at an angle. A body of light has nothing rigid in it, so being pushed
+    // through air has to widen it along the push and flatten it across.
+    expect(core.scale.x / core.scale.y).toBeGreaterThan(resting * 1.4);
+    guide.dispose();
+  });
+
+  it('screws up its eyes, and keeps them that way through a blink', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+    guide.update(1 / 60);
+    const open = eyesOf(guide)[0]!.scale.y;
+
+    blow(guide, 1);
+    const squinting = eyesOf(guide)[0]!.scale.y;
+
+    // The cheapest and most readable cue there is: everyone has stood in wind
+    // and narrowed their eyes.
+    expect(squinting).toBeLessThan(open * 0.5);
+
+    // And it survives a blink. The lids and the squint both write the same
+    // property, so whichever ran second used to win — and a blink in a gale
+    // snapped the eyes back open for a quarter of a second.
+    for (let t = 0; t < 12; t += 1 / 60) {
+      guide.setWind(1);
+      guide.update(1 / 60);
+      expect(eyesOf(guide)[0]!.scale.y).toBeLessThanOrEqual(squinting + 1e-6);
+    }
+    guide.dispose();
+  });
+
+  it('takes its shadow with it', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+
+    blow(guide, 1);
+
+    // The shadow sits outside the billboarded group so that it stays flat on
+    // the floor, which also means nothing moves it — and at this strength the
+    // body is shoved further than its own width. A shadow left behind is a
+    // genie that has come unstuck from the room.
+    const shadow = shadowOf(guide);
+    expect(shadow.position.x).toBeGreaterThan(billboardOf(guide).position.x * 0.5);
+    guide.dispose();
+  });
+
+  it('is not held still by a steady breath', () => {
+    const guide = new GuideCharacter({ sparkleCount: 8 });
+    guide.setWind(1);
+    for (let t = 0; t < 1; t += 1 / 60) guide.update(1 / 60);
+
+    // A second of a *constant* breath, sampled. Wind is gusty, and a body held
+    // at one angle by a steady number is a dial reading, not weather.
+    let low = Infinity;
+    let high = -Infinity;
+    for (let t = 0; t < 1; t += 1 / 60) {
+      guide.update(1 / 60);
+      const lean = billboardOf(guide).rotation.z;
+      low = Math.min(low, lean);
+      high = Math.max(high, lean);
+    }
+    expect(high - low).toBeGreaterThan(0.15);
+    guide.dispose();
+  });
+
   it('settles back on its own when the breath stops', () => {
     const guide = new GuideCharacter({ sparkleCount: 8 });
     blow(guide, 1);

@@ -38,6 +38,14 @@ export interface ARStageOptions {
  * a guess; phase 3 replaces that guess with a hit test and this class keeps its
  * shape — the anchor simply gets moved by the placement controller.
  */
+/**
+ * Where the simulated room is drawn: under `CameraDim`'s own order.
+ *
+ * One below it, not an arbitrary deeper number, so that the two stay legibly
+ * adjacent — this is a backdrop sitting directly behind a pane.
+ */
+const BEHIND_THE_DIMMER = -10001;
+
 export class ARStage implements Stage {
   readonly scene = new Scene();
 
@@ -183,9 +191,29 @@ function createLights(): Object3D[] {
  * at heights a person knows by heart (a table, a chair, a doorway, a ceiling)
  * fix the scale immediately, because they can only be one size.
  */
+/**
+ * The room the simulator stands in, in place of a camera picture.
+ *
+ * **Drawn before the dimmer, which is the whole point.** `CameraDim` carries a
+ * render order far below everything and no depth test, because in AR the camera
+ * feed is composited *behind* a transparent canvas and the dark pane has only
+ * that to darken. On the simulated device there is no feed — this is the
+ * picture — and being opaque geometry at the default order, it painted straight
+ * over the pane. So the dimmer did nothing on the laptop and everything on the
+ * phone, which is exactly the difference «اجعل المحاكي مثل ar الاندرويد» names:
+ * a control cannot be judged on a machine where it has no effect.
+ *
+ * Put below the pane, the order becomes the phone's order — room, then the
+ * dark over it, then every lit thing the game draws at full strength.
+ */
 function createReferenceRoom(): Object3D {
   const room = new Group();
   room.add(new GridHelper(8, 32, 0x4f7fa8, 0x2a4258));
+  // Everything in it, grid included, and set on each node: three.js sorts by
+  // each object's own `renderOrder`, not by its parent's.
+  room.traverse((node) => {
+    node.renderOrder = BEHIND_THE_DIMMER;
+  });
 
   const surface = new MeshStandardMaterial({ color: 0x2f4a63, roughness: 0.92 });
   const wall = new MeshStandardMaterial({
@@ -219,6 +247,11 @@ function createReferenceRoom(): Object3D {
     box.position.set(x, height / 2, z);
     room.add(box);
   }
+
+  // Again, because the walls and the furniture were added after the first pass.
+  room.traverse((node) => {
+    node.renderOrder = BEHIND_THE_DIMMER;
+  });
 
   return room;
 }
