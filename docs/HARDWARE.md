@@ -237,6 +237,47 @@ gate let speech through and shut hits out. A hit is instead recognised by having
 Nothing marginal sits in that gap, in either room. The lamp lights 80 ms after
 the strike rather than at it, which nobody can perceive.
 
+### The blow nobody could make, and the talking that counted as one
+
+The two sustained noises were separated by counting zero crossings: breath and
+a whistle both cross a lot, and a whistle is the steady one. The steadiness
+part was right. The counting part hid two faults.
+
+A blow needed the whistle's own lower bound — 32 crossings, about 800 Hz —
+before it counted as anything, on the reasoning that breath is broadband hiss.
+Breath **at the mouth** is not. It is wind at a microphone, and wind at a
+microphone is almost all below 200 Hz:
+
+| | crossings a window | how much that count wandered | was called |
+|---|---|---|---|
+| a blow at the mouth | 21 | 23 | **nothing** |
+| a blow a hand away | 30 | 26 | 1 window in 7 |
+| a blow across the table | 42 | 25 | a blow |
+| breath, hissy | 88 | 30 | a blow |
+| **speech** | 39 | **100** | **a blow, 47 windows in 71** |
+| a held whistle | 63 | 0 | a whistle |
+
+So the blow a child actually makes was never heard — and talking blew the
+candle out, which is the worse of the two: a trick that costs less than
+describing the dog.
+
+The count cannot fix either, because breath and speech sit on top of each other
+at 21 and 39. **How much that count wanders** separates all three, on one axis
+with three zones:
+
+- **barely moves** (inside a sixth of its own mean) — a pitch. Inside the
+  whistle's band it is a whistle; below it, a held vowel, which is none of the
+  four.
+- **wanders by about its own size** (up to 1.2×) — turbulence, which is breath.
+  No lower bound on the count at all.
+- **swings by more than twice its own mean** — speech, which alternates between
+  a voiced syllable at ten crossings and a fricative at over a hundred.
+
+That took speech from 47 false blows to nine, and the nine were the stretches
+where the last ten windows happened to land inside a single phoneme. Breath has
+no such stretches, so breath has to wander for **five windows in a row** before
+it is believed. That costs a real blow 100 ms and costs speech the last nine.
+
 ### The honest limit, and the readout that admits it
 
 Distance is in the loudness too. A snap right against the microphone reads as a

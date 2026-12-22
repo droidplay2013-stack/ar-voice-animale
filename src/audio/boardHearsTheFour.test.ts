@@ -105,6 +105,25 @@ function band(lo: number, hi: number, parts = 12): (t: number) => number {
 }
 
 const thump = band(300, 2500);
+
+/**
+ * Breath, as a one-pole low pass over noise.
+ *
+ * **White noise is the one breath nobody makes.** The blow a child aims at a
+ * phone is wind at a microphone, and wind at a microphone is almost all below
+ * 200 Hz — measured, twenty-one crossings a window against hissy breath's
+ * eighty-eight. That is the blow that went unheard for as long as the rule had
+ * a lower bound on the count, and the reason it is the one tested first here.
+ */
+function breathing(cut: number, amplitude: number, seed = 5): () => number {
+  const rand = noise(seed);
+  const keep = Math.exp((-2 * Math.PI * cut) / RATE);
+  let held = 0;
+  return () => {
+    held = keep * held + (1 - keep) * (rand() - 0.5) * 2;
+    return held * amplitude * 8;
+  };
+}
 const crack = band(2500, 7000);
 
 /** One hit at 0.3 s, over a quiet room. */
@@ -221,13 +240,58 @@ describe('what the simulated board hears, from a waveform', () => {
     expect(heard.clap + heard.snap).toBe(0);
   });
 
-  it('hears breath as breath, at the same loudness as the whistle', () => {
-    // Both are sustained and both cross zero a lot. The whistle is the steady
-    // one; breath is turbulence, and turbulence wanders.
-    const breath = noise(11);
-    const heard = hear(40, () => (breath() - 0.5) * 0.6);
+  it('hears the blow a child actually makes, right at the microphone', () => {
+    // **The one that was simply missing.** A blow at the mouth is low — about
+    // twenty crossings a window — and the rule wanted thirty-two before it
+    // would call anything breath, so «انفخ» did nothing at all. Nothing about
+    // the loudness was wrong; it was being asked the wrong question.
+    const near = breathing(100, 0.5);
+    const heard = hear(40, () => near());
 
-    expect(heard.blow).toBeGreaterThan(25);
+    // Of forty windows: ten go to filling the steadiness history, four to
+    // believing the sound is sustained, five more to believing the turbulence
+    // is breath and not a syllable — and the rest are a blow.
+    expect(heard.blow).toBeGreaterThan(20);
+    expect(heard.whistle).toBe(0);
+    expect(heard.clap + heard.snap).toBe(0);
+  });
+
+  it('hears hissy breath as breath too, further from the mouth', () => {
+    // The other end of the same effect: across a table the low air never
+    // arrives and what is left is hiss. Both must be a blow, and the bar is
+    // lower here honestly — hiss has a very regular crossing count, so a few
+    // windows in forty sit inside the steady zone and read as nothing.
+    const far = breathing(3000, 0.3);
+    const heard = hear(40, () => far());
+
+    expect(heard.blow).toBeGreaterThan(20);
+    expect(heard.whistle).toBe(0);
+  });
+
+  it('does not hear talking as breath, however long it goes on', () => {
+    // **The fault that was worse than the missing blow.** Speech is sustained
+    // and its crossing count wanders, which is what the old rule asked of
+    // breath — so forty-seven windows in seventy-one of ordinary speech were
+    // reported as a blow, and a child describing the dog blew the candle out.
+    // Speech wanders *differently*: it swings between a voiced syllable at ten
+    // crossings and a fricative at over a hundred, which is more than twice its
+    // own mean. See `WANDER_SHARE`.
+    const hiss = noise(21);
+    let at = 0;
+    const heard = hear(80, () => {
+      at += 1 / RATE;
+      const phoneme = Math.floor(at / 0.12) % 5;
+      if (phoneme === 2 || phoneme === 4) return (hiss() - 0.5) * 2 * 0.12;
+      const f0 = [170, 210, 0, 240, 0][phoneme] ?? 200;
+      return (
+        0.3 *
+        (Math.sin(2 * Math.PI * f0 * at) +
+          0.5 * Math.sin(2 * Math.PI * f0 * 3 * at) +
+          0.3 * Math.sin(2 * Math.PI * f0 * 5 * at))
+      );
+    });
+
+    expect(heard.blow).toBe(0);
     expect(heard.whistle).toBe(0);
   });
 

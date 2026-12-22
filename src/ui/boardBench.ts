@@ -107,6 +107,8 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
    */
   const strikeLine = el('p', { className: 'bench__strike' });
   strikeLine.hidden = true;
+  const hintLine = el('p', { className: 'bench__hint' });
+  hintLine.hidden = true;
   let shownStrike: unknown;
 
   const run = el('button', {
@@ -146,6 +148,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     tell(undefined);
     for (const lamp of lamps) lamp.classList.remove('bench__lamp--on');
     strikeLine.hidden = true;
+    hintLine.hidden = true;
     shownStrike = undefined;
     meter.style.width = '0%';
     meterBox.hidden = true;
@@ -174,9 +177,18 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     if (strike && strike !== shownStrike) {
       shownStrike = strike;
       const said =
-        strike.said === 'clap' ? 'تصفيق' : strike.said === 'snap' ? 'فرقعة' : 'لم تنتهِ — ليست طرقة';
+        strike.said === 'clap' ? 'تصفيق' : strike.said === 'snap' ? 'فرقعة' : 'صوت طويل، ليس طرقة';
+      // **«أعلى من الغرفة بـ ١٢٫٤ مرّة» meant nothing to anybody**, which is
+      // fair: «الغرفة» was my own shorthand for the sound level just before the
+      // strike, and a reader has no reason to guess that. The number is now
+      // introduced as what it is — how many times louder — and the line it is
+      // judged against is printed beside it, so the verdict can be checked
+      // rather than taken on trust.
       strikeLine.textContent =
-        `آخر طرقة: أعلى من الغرفة بـ ${strike.jump.toFixed(1)} مرّة — ${said}`;
+        `آخر صوت قويّ: أقوى من الصوت الذي قبله بـ ${strike.jump.toFixed(1)} مرّة — ${said}`;
+      hintLine.textContent =
+        'التصفيق من ٦٫٥ مرّات فأكثر، والفرقعة أقلّ من ذلك. صفّق مرّة وافرقع مرّة وقارن.';
+      hintLine.hidden = false;
       strikeLine.hidden = false;
     }
 
@@ -271,6 +283,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     meterBox,
     lampBox,
     strikeLine,
+    hintLine,
     monitor.element,
   ]);
 

@@ -190,9 +190,14 @@ describe('what the board hears', () => {
     const ear = new BoardEar();
     settle(ear);
 
+    // Long enough to be believed: breath has to wander for five windows in a
+    // row before it counts, because speech wanders too and only breath keeps
+    // it up. See `BLOW_HOLD`.
     const wander = [40, 72, 51, 88, 44, 95, 61, 79, 48, 90];
     let last = ear.hear({ level: 400, zcr: 60, peak: 520 });
-    for (const zcr of wander) last = ear.hear({ level: 400, zcr, peak: 520 });
+    for (let round = 0; round < 2; round += 1) {
+      for (const zcr of wander) last = ear.hear({ level: 400, zcr, peak: 520 });
+    }
 
     expect(last.blow).toBeGreaterThan(0.3);
     expect(last.whistle).toBe(0);

@@ -189,10 +189,49 @@ const WHISTLE_MAX_CROSSINGS = 160;
  * How much the crossing count may wander and still count as a pitch.
  *
  * As a share of the mean, so it does not change with the note being whistled.
- * A twelfth is strict: a held whistle sits inside a couple of per cent, and
- * breath wanders by a third or more.
+ * A held whistle sits inside a couple of per cent and the breath that wanders
+ * least — hissy breath across a table — wanders by a third, so the line has a
+ * factor of two of room on either side and sits in the middle at a sixth.
+ *
+ * **A twelfth was too strict by exactly one window.** A held vowel is a pitch
+ * with a little room hiss on it, and once in forty windows the hiss nudged its
+ * crossing count enough to leave the steady zone — at which point the rule
+ * below called it breath, and a child holding «آآآه» blew a candle out one
+ * frame in forty. A sixth absorbs the hiss and still clears real breath.
  */
-const STEADY_SHARE = 1 / 12;
+const STEADY_SHARE = 1 / 6;
+
+/**
+ * How much it may wander and still be breath rather than talking.
+ *
+ * **Two faults were found together here, and the second is the worse one.**
+ * A blow used to need the whistle's own lower bound — 32 crossings, about
+ * 800 Hz — before it would count, on the reasoning that breath is broadband
+ * hiss. Breath *at the mouth* is not: it is wind at a microphone, which is
+ * almost all below 200 Hz. Measured through the chain:
+ *
+ * ```
+ *                            crossings   spread   was called
+ *   a blow at the mouth          21        23     nothing
+ *   a blow a hand away           30        26     1 window in 7
+ *   a blow across the table      42        25     a blow
+ *   breath, hissy                88        30     a blow
+ *   speech                       39       100     a blow, 47 windows of 71
+ *   a held whistle               63         0     a whistle
+ * ```
+ *
+ * So **the blow a child actually makes was never heard**, and **talking blew
+ * the candle out** — a trick that costs less than describing the dog.
+ *
+ * The crossing *count* cannot fix either, because breath and speech sit on top
+ * of each other at 21 and 39. How much that count **wanders** separates all
+ * three, and it separates them on one axis with three zones: a whistle barely
+ * moves, breath wanders by about its own size, and speech swings between a
+ * voiced syllable and a fricative — from ten crossings to a hundred and ten —
+ * so it wanders by more than twice its own mean. The two lines sit at a twelfth
+ * and at one and a fifth, with a clear gap on either side of each.
+ */
+const WANDER_SHARE = 1.2;
 
 /**
  * How many readings the steadiness is measured over. Ten windows is 200 ms.
@@ -208,6 +247,20 @@ const STEADY_WINDOWS = 10;
 
 /** Readings of sustained sound before a blow or whistle is believed. */
 const SUSTAIN_WINDOWS = 4;
+
+/**
+ * Windows of unbroken turbulence before breath is believed.
+ *
+ * **Speech is only accidentally steady, and breath is steadily turbulent.**
+ * Putting a ceiling on the wander turned ordinary speech from forty-seven
+ * reported blows in seventy-one windows down to nine, and the nine are the
+ * stretches where the last ten windows happened to land inside one phoneme — a
+ * vowel's crossing count sitting still for a fifth of a second. Breath has no
+ * such stretches because it has no phonemes: it qualifies in every window from
+ * the first to the last. Asking for five in a row costs real breath 100 ms and
+ * costs speech all nine.
+ */
+const BLOW_HOLD = 5;
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
@@ -225,6 +278,8 @@ export class BoardEar {
   private recentPeak = 0;
   private lockout = 0;
   private sustained = 0;
+  /** Windows of unbroken turbulence, for `BLOW_HOLD`. */
+  private turbulent = 0;
   private readonly crossings: number[] = [];
   /** Windows left to watch before the strike being weighed is judged. */
   private weighing = 0;
@@ -330,13 +385,25 @@ export class BoardEar {
     if (held) {
       const mean = this.crossings.reduce((a, b) => a + b, 0) / this.crossings.length;
       const spread = Math.max(...this.crossings) - Math.min(...this.crossings);
-      const steady = mean > 0 && spread <= mean * STEADY_SHARE;
+      const wander = mean > 0 ? spread / mean : Number.POSITIVE_INFINITY;
       const inBand = mean >= WHISTLE_MIN_CROSSINGS && mean <= WHISTLE_MAX_CROSSINGS;
 
-      if (inBand && steady) whistle = loudness;
-      // Unsteady crossings over sustained sound is turbulence — breath. Below
-      // the band it is a voice, which is neither of these two effects.
-      else if (mean >= WHISTLE_MIN_CROSSINGS) blow = loudness;
+      if (wander <= STEADY_SHARE) {
+        this.turbulent = 0;
+        // Barely moving: a pitch. A pitch inside the band is a whistle, and a
+        // pitch below it is a held vowel — steady, and not one of the four.
+        if (inBand) whistle = loudness;
+      } else if (wander <= WANDER_SHARE) {
+        this.turbulent += 1;
+        // Wandering by about its own size: turbulence, which is breath. No
+        // lower bound on the count — see `WANDER_SHARE`; the blow a child makes
+        // at the microphone is almost all below 200 Hz and had none.
+        if (this.turbulent >= BLOW_HOLD) blow = loudness;
+      } else {
+        this.turbulent = 0;
+      }
+      // Wandering by more than twice its own mean is speech, and speech is
+      // none of the four, however loud and however long it is held.
     }
 
     return { level: loudness, clap, snap, blow, whistle };
@@ -348,6 +415,7 @@ export class BoardEar {
     this.recentPeak = 0;
     this.lockout = 0;
     this.sustained = 0;
+    this.turbulent = 0;
     this.crossings.length = 0;
     this.weighing = 0;
     this.strike = 0;

@@ -178,6 +178,11 @@ describe('the bench on the start page', () => {
     expect(line.hasAttribute('hidden')).toBe(false);
     expect(line.textContent).toContain('12.4');
     expect(line.textContent).toContain('تصفيق');
+    // And the line it was judged against, printed beside it — a number with no
+    // threshold next to it cannot be checked by the person reading it.
+    const hint = bench.element.querySelector('.bench__hint') as HTMLElement;
+    expect(hint.hasAttribute('hidden')).toBe(false);
+    expect(hint.textContent).toContain('٦٫٥');
     bench.stop();
     // And it goes away with the trial, rather than hanging about as a fact
     // about a board that is no longer running.
