@@ -215,6 +215,11 @@ export class EnglishScreen implements Screen {
     this.resources.add(
       context.bus.on('voice:room-open', ({ open, reason }) => {
         roomOpen = open;
+        // Shown here and not only on the next phase change: the microphone is
+        // granted a moment after the mode opens, and waiting for a phase would
+        // leave the bar missing through the whole greeting — which is when a
+        // parent is watching to see whether anything is listening at all.
+        meter.classList.toggle('meter--visible', open);
         // Said once and plainly, rather than left as a silent absence: a
         // parent who knows the microphone was refused can grant it, and one
         // who does not concludes the game is broken.
@@ -332,11 +337,14 @@ export class EnglishScreen implements Screen {
         // With the buttons, never without them: a caption for controls that
         // are not on screen is an instruction to press nothing.
         play.classList.toggle('effects__hint--visible', playable);
-        // The meter goes with them. While a question stands the microphone
-        // belongs to speech recognition — Android will not let the two share
-        // it — so the bar genuinely has nothing to show, and a flat bar left
-        // on screen reads as a dead microphone rather than a lent one.
-        meter.classList.toggle('meter--visible', playable && roomOpen);
+        // **The meter does not go with them.** It used to appear only while the
+        // effects were usable, on the reasoning that a lent microphone has
+        // nothing to show. But a meter that comes and goes is read as a meter
+        // that is broken, and it is the one thing on screen that answers «هل
+        // يسمعني؟» — which is asked most loudly exactly when it was hidden.
+        // So it stays for as long as there is a microphone to report on, and
+        // its absence now means one thing only: there is no microphone.
+        meter.classList.toggle('meter--visible', roomOpen);
         // Held back during the celebration itself, so the first thing offered
         // after an answer is the reward rather than a way past it.
         next.classList.toggle('choice--visible', phase === 'word' || phase === 'ready');
@@ -389,9 +397,13 @@ export class EnglishScreen implements Screen {
       coach.element,
       el('footer', { className: 'hud__footer' }, [
         heard,
+        // Directly under the transcript, deliberately: the two answer the same
+        // question from either side. The bar says the room is being heard, and
+        // the line says what was made of it — so a bar that moves above an
+        // empty line is an engine fault, and a still bar is a microphone fault.
+        meter,
         thinking,
         mic,
-        meter,
         play,
         effects,
         next,

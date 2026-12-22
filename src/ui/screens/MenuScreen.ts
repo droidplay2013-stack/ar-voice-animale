@@ -3,6 +3,7 @@ import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
 import { createBoardBench, type BoardBench } from '../boardBench';
+import { createBoardDiagram } from '../boardDiagram';
 import { createGuideFace } from '../guideFace';
 import { MENU_MOTES } from '../menuMotes';
 import { createModeIcon } from '../menuIcons';
@@ -529,7 +530,14 @@ export class MenuScreen implements Screen {
     const bench = createBoardBench(context.logger);
     this.bench = bench;
     this.resources.addFn(() => bench.stop());
-    return bench.element;
+
+    // The drawing is fed by the bench rather than opening a source of its own:
+    // two things asking for the microphone would fight over it, and a drawing
+    // with its own numbers could show a circuit working that is not.
+    const diagram = createBoardDiagram();
+    bench.watch(diagram.show);
+
+    return el('div', { className: 'bench__pair' }, [bench.element, diagram.element]);
   }
 
   /**

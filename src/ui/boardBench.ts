@@ -1,7 +1,7 @@
 import type { Logger } from '@/core/Logger';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import { readRoomSenseSource } from '@/audio/roomSensePreference';
-import type { RoomSense } from '@/audio/RoomSense';
+import type { BoardMonitor, RoomSense } from '@/audio/RoomSense';
 import { createBoardMonitor } from './boardMonitor';
 import { el } from './Screen';
 
@@ -29,6 +29,14 @@ export interface BoardBench {
    * bench the phone's microphone needs.
    */
   retune(): void;
+  /**
+   * Hands each snapshot on, so something else can show the same readings.
+   *
+   * The circuit drawing uses this: it must not open a second microphone of its
+   * own — the two would fight for the device — and it must not invent numbers.
+   * So it is shown exactly what the bench is already reading.
+   */
+  watch(sink: (monitor: BoardMonitor | undefined) => void): void;
 }
 
 /**
@@ -86,6 +94,10 @@ export function createBoardBench(
 
   let ears: RoomSense | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+  const sinks: ((monitor: BoardMonitor | undefined) => void)[] = [];
+  const tell = (monitor: BoardMonitor | undefined): void => {
+    for (const sink of sinks) sink(monitor);
+  };
 
   const idleRun = (): string => (testingABoard ? 'جرّب المؤثّرات' : 'تأكَّد من الميكروفون');
   const idleStatus = (): string => (testingABoard ? 'اضغط للتجربة' : 'اضغط للتأكُّد');
@@ -106,6 +118,7 @@ export function createBoardBench(
     ears?.dispose();
     ears = undefined;
     monitor.clear();
+    tell(undefined);
     for (const lamp of lamps) lamp.classList.remove('bench__lamp--on');
     meter.style.width = '0%';
     run.textContent = idleRun();
@@ -131,6 +144,7 @@ export function createBoardBench(
     const board = ears.monitor;
     if (board) monitor.show(board.label, board.lines, board.count);
     else monitor.clear();
+    tell(board);
   };
 
   const start = async (): Promise<void> => {
@@ -219,5 +233,12 @@ export function createBoardBench(
 
   retune();
 
-  return { element, stop, retune };
+  return {
+    element,
+    stop,
+    retune,
+    watch: (sink) => {
+      sinks.push(sink);
+    },
+  };
 }

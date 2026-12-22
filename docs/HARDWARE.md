@@ -150,6 +150,23 @@ The bench holds the microphone while it runs, so it is stopped when the screen
 goes — otherwise the next mode would find the speech recogniser deaf with the
 start page to blame.
 
+### On the start page: the circuit, drawn
+
+Under the bench there is **كيف تعمل اللوحة؟**. It opens a drawing of this
+circuit — the KY-038 module, the Uno, the three wires, and D0 drawn as what it
+is: unconnected — with the board's own three numbers under it and the serial
+line as sent.
+
+It makes two claims, and only the second needs guarding:
+
+- *how* it works is a picture, and a picture cannot be wrong about itself;
+- *that* it works is the signal moving along the A0 wire and the numbers
+  changing, and those happen **only while readings are actually arriving**. The
+  drawing is fed by the bench rather than opening a source of its own — two
+  things asking Android for the microphone fight over it — and the line is read
+  by `parseReading`, the same function the effects go through. So the drawing
+  cannot show numbers the game never saw.
+
 ### In AR: the same panel, over the camera
 
 A small monospaced panel sits at the top left with the transport's name, a line

@@ -378,3 +378,50 @@ describe('the quiz HUD names a failure asking cannot fix', () => {
     expect(micText(root)).not.toContain('تعذّر');
   });
 });
+
+
+describe('the room meter, under the transcript', () => {
+  it('stays for as long as there is a microphone to report on', () => {
+    // It used to appear only while the effects were usable, on the reasoning
+    // that a microphone lent to speech recognition has nothing to show. But a
+    // meter that comes and goes is read as a meter that is broken, and it is
+    // the one thing on screen that answers «هل يسمعني؟» — asked most loudly
+    // exactly when it was hidden.
+    const { root, bus } = mount();
+    const meter = root.querySelector('.meter') as HTMLElement;
+
+    expect(meter.classList.contains('meter--visible')).toBe(false);
+
+    bus.emit('voice:room-open', { open: true });
+    expect(meter.classList.contains('meter--visible')).toBe(true);
+
+    // Through the question, where it used to vanish.
+    bus.emit('guide:phase', { phase: 'waiting' });
+    expect(meter.classList.contains('meter--visible')).toBe(true);
+
+    bus.emit('guide:phase', { phase: 'idle' });
+    expect(meter.classList.contains('meter--visible')).toBe(true);
+  });
+
+  it('is absent only when there is no microphone at all', () => {
+    // Its absence now means one thing, and the chip beside it says which.
+    const { root, bus } = mount();
+    const meter = root.querySelector('.meter') as HTMLElement;
+
+    bus.emit('voice:room-open', { open: true });
+    bus.emit('voice:room-open', { open: false, reason: 'denied' });
+
+    expect(meter.classList.contains('meter--visible')).toBe(false);
+  });
+
+  it('sits directly under what was heard', () => {
+    // The two answer the same question from either side: the bar says the room
+    // is being heard, the line says what was made of it. A bar that moves above
+    // an empty line is an engine fault; a still bar is a microphone fault.
+    const { root } = mount();
+    const footer = root.querySelector('.hud__footer') as HTMLElement;
+    const order = [...footer.children].map((child) => child.className.split(' ')[0]);
+
+    expect(order.indexOf('meter')).toBe(order.indexOf('heard') + 1);
+  });
+});
