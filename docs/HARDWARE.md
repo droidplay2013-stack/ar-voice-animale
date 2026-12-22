@@ -24,6 +24,44 @@ phone hears the child, and nothing competes.
 
 ---
 
+## Who actually hears the child
+
+**The game always plays on the phone's own microphone.** Not sometimes, not by
+default, not unless an adult changes a setting:
+[`chooseRoomSense`](../src/audio/chooseRoomSense.ts) takes a logger and returns
+`new MicLevel(logger)`, with no branch and nothing to read. There is no way to
+put a board on the path the child plays on.
+
+This was not always so, and the reason it is so now is worth recording. While
+the source was switchable, two faults appeared the moment it was used on a
+laptop:
+
+- a letter that **inflated on its own**, with nobody speaking — the board's
+  `level` on a laptop's normalised, auto-gained capture sits high enough to read
+  as a continuous blow;
+- the four effects on the **phone** losing their old sensitivity, because the
+  gate the board's readings pass through rescales every value, not only the
+  loud ones.
+
+Both are properties of putting a 10-bit, 10 kHz, single-number judgement where a
+1024-point FFT used to be. Neither is a bug in the board — the board reports the
+room correctly — and neither is worth a child's game. So the board is a
+demonstration, which is what the project asks it to be, and the FFT keeps the
+game.
+
+What the board still has to do, and does:
+
+| Where | What it shows |
+|---|---|
+| The start page, the bench | the board hearing the room, with its lamps and its lines |
+| The start page, the drawing | the circuit, and the signal moving along `A0` |
+| Inside the game, the panel | the sketch's arithmetic running **live**, over the camera |
+
+The last one is [`BoardWatcher`](../src/audio/BoardWatcher.ts), and it decides
+nothing — see «In AR: the same panel» below.
+
+---
+
 ## The wiring
 
 Three wires.
@@ -95,9 +133,15 @@ crossings stands in for pitch, which is what separates a whistle from a blow.
 
 1. Flash `hardware/room-sense/room-sense.ino` to the Uno.
 2. Open the game in **desktop Chrome or Edge** (Web Serial; see below).
-3. On the start page, open **حالة الجهاز** and pick **لوحة أردوينو**.
+3. On the start page, under **اللوحة — للعرض لا للّعب**, press
+   **وصل أردوينو عبر USB**.
 4. The browser asks which port. Pick the Uno. It asks once, ever — after that
-   every session finds the board without asking.
+   every session finds the board without asking, and the button reads
+   **لوحة موصولة ✓**.
+5. Press **جرّب اللوحة** to see it speak.
+
+A connected board is a *demonstration*, not a source the game plays on. See
+«Who actually hears the child» below.
 
 ### Web Serial, and why this is the desktop path
 
@@ -122,33 +166,37 @@ So the board shows its own output, in two places.
 
 ### On the start page: the bench
 
-Under the source switch in «حالة الجهاز» there is a button, and it is two
-different tests depending on what the switch is set to.
+There are two buttons there, side by side, and they are two different tests —
+not one button that changes meaning with a switch. An adult can press both in
+either order and see what each proves.
 
-**With a board chosen** — real or simulated — **جرّب المؤثّرات** opens the
-chosen ears right there, with no camera, no AR session and no surface to find.
-It shows a loudness bar, the four effects lighting as the board decides them,
-and the serial panel below, so the board can be proven in one screen.
+**جرّب اللوحة** opens the board right there, with no camera, no AR session and
+no surface to find. It shows a loudness bar, the four effects lighting as the
+board decides them, and the serial panel below, so the board can be proven in
+one screen. If a real Uno is paired it runs on that; otherwise it runs the
+sketch's arithmetic on the laptop's microphone. The detail line under the
+buttons names which of the two it will use, so the claim is never ambiguous.
 
-**With ميكروفون الجهاز chosen**, the button is **تأكَّد من الميكروفون** and the
-lamps and the bar are gone. One press, one answer — **✓ الميكروفون يعمل** — and
-the device goes straight back. The FFT is not the thing under test here; it is
-what the whole program already runs on, and the only question worth asking of it
-is whether it opens. Four lamps beside it would invite an adult to judge it by
-how brightly they blink.
+**تأكَّد من الميكروفون** has no lamps and no bar. One press, one answer —
+**✓ الميكروفون يعمل** — and the device goes straight back. The FFT is not the
+thing under test here; it is what the whole program already runs on, and the
+only question worth asking of it is whether it opens. Four lamps beside it would
+invite an adult to judge it by how brightly they blink.
 
-So the demonstration is the switch itself:
+So the difference between the two answers is the demonstration:
 
-1. **ميكروفون الجهاز** — a tick, and nothing else. No board is claimed.
-2. **أردوينو محاكى** — the lamps light, **the lines appear**, and the count
+1. **تأكَّد من الميكروفون** — a tick, and nothing else. No board is claimed.
+2. **جرّب اللوحة** — the lamps light, **the lines appear**, and the count
    climbs.
 
 That difference cannot be faked from the markup: the panel is driven by an
 optional `monitor` member that only a board provides.
 
-The bench holds the microphone while it runs, so it is stopped when the screen
-goes — otherwise the next mode would find the speech recogniser deaf with the
-start page to blame.
+Only one of the two can hold the device at a time, so pressing either stops the
+other first. Android gives the microphone to one page at a time, and a bench
+left running would leave the next mode deaf with the start page to blame.
+
+It is stopped when the screen goes, for the same reason.
 
 ### On the start page: the circuit, drawn
 
@@ -169,11 +217,23 @@ It makes two claims, and only the second needs guarding:
 
 ### In AR: the same panel, over the camera
 
-A small monospaced panel sits at the top left with the transport's name, a line
-count, and the last six lines **exactly as the board sent them**:
+Inside the game the panel is fed by
+[`src/audio/BoardWatcher.ts`](../src/audio/BoardWatcher.ts): the sketch's
+arithmetic, running on the same microphone the game is already holding, every
+20 ms, **deciding nothing**. It never opens, releases or disposes that
+microphone — it only reads the window the game has just read — so it cannot take
+the device from the speech recogniser and cannot change a single effect. Take it
+out and the game behaves identically; that is the point of it.
+
+What it buys is the one thing a picture cannot give: the board visibly working
+*while the child plays*, in a mode, over the camera, with the letter on the
+table.
+
+A small monospaced panel sits at the top left with the watcher's name, a line
+count, and the last six lines **exactly as the arithmetic produced them**:
 
 ```
-أردوينو محاكى              1184
+أردوينو محاكى — مراقبة      1184
 R 8 3 14
 R 8 4 12
 R 401 56 519
@@ -188,20 +248,31 @@ live board from a picture of one.
 It repaints eight times a second. The board speaks fifty times a second, which
 as a panel is a blur rather than a stream.
 
-## The adult's gate, after the board
+The panel appears only once a line has actually arrived. A board that has said
+nothing gets no panel, so an empty box can never stand in for a working one —
+and if a real Uno is paired, its own `monitor` is what shows instead.
 
-Whatever the source is, nothing reaches the game until it has passed the
-sensitivity gate in [`src/audio/sensitivity.ts`](../src/audio/sensitivity.ts).
-The dial for it is the **⚙** button in the AR header, with a mute beside it.
+## The adult's gate
 
-This sits *after* the board's judgement, not instead of it. A noisy room is not
-a board problem — the board reports what the room is doing, correctly — but a
-letter that stays inflated with nobody speaking is still unplayable, and the
-adult holding the phone is the only one who can see which it is.
+Nothing reaches the game until it has passed the sensitivity gate in
+[`src/audio/sensitivity.ts`](../src/audio/sensitivity.ts). The dial for it is
+the **⚙** button in the AR header, with a mute beside it.
 
-So the mute silences the board path too. That is deliberate: it is one gate on
-everything the room produces, and a gate that applied to some of the four
-effects and not the others would be a setting that half works.
+It sits *after* the hearing, not instead of it. A noisy room is not a
+microphone problem — the microphone reports what the room is doing, correctly —
+but a letter that stays inflated with nobody speaking is still unplayable, and
+the adult holding the phone is the only one who can see which it is.
+
+**Its default is 1, which is the identity**: the readings reach the game exactly
+as they arrive, and nothing is rescaled until an adult moves the slider. An
+earlier default of 0.6 and then 0.85 silently retuned the four effects for every
+child who never touched the dial — a dial with a default is a dial that changes
+behaviour for people who do not know it exists. `sensitivity.test.ts` holds that
+default in place.
+
+The mute cuts everything the room produces. That is deliberate: a gate that
+applied to some of the four effects and not the others would be a setting that
+half works.
 
 The second dial in the same panel darkens the camera picture, with a quad drawn
 first inside the scene rather than a layer over the canvas — the room goes down
@@ -215,7 +286,8 @@ meant by "simulation" here. They are not interchangeable.
 
 ### 1. The board's arithmetic, on the phone's microphone — **أردوينو محاكى**
 
-Pick it on the start page. This is the one to use.
+This is what **جرّب اللوحة** runs with no Uno paired, and what the panel inside
+the game shows. It is the demonstration, not the game's ears.
 
 `ArduinoLoop` is the sketch's `loop()` ported line for line — the same
 fixed-point midpoint, the same ±2 dead band, the same integer square root — and
@@ -286,7 +358,8 @@ path is for.
 | `src/audio/ArduinoTransport.ts` | that loop, fed by the phone as an ADC |
 | `src/audio/FakeTransport.ts` | a fixed script, for the tests |
 | `src/audio/BoardRoomSense.ts` | a `RoomSense` over any transport |
-| `src/audio/chooseRoomSense.ts` | reads the adult's choice and builds one |
+| `src/audio/chooseRoomSense.ts` | the game's ears, and separately the demo's |
+| `src/audio/BoardWatcher.ts` | the sketch's arithmetic, watching, deciding nothing |
 | `src/audio/roomSensePreference.ts` | that choice, stored |
 
 `MicLevel` — the phone's own microphone, unchanged — now declares

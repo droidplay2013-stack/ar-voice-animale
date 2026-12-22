@@ -115,9 +115,9 @@ describe('the drawing and the bench', () => {
       stop: () => {},
       dispose: () => {},
     };
-    localStorage.setItem('ar-voice-animals:room-sense', 'simulated');
-    const bench = createBoardBench(logger(), () => ears as unknown as RoomSense);
-    bench.retune();
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
 
     const seen: (BoardMonitor | undefined)[] = [];
     bench.watch((snapshot) => seen.push(snapshot));
@@ -132,7 +132,6 @@ describe('the drawing and the bench', () => {
     // And it is told when the board stops, so the drawing goes still.
     bench.stop();
     expect(seen.at(-1)).toBeUndefined();
-    localStorage.clear();
   });
 
   it('is mounted beside the bench, on the start page', async () => {

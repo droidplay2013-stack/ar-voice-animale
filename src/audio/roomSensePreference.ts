@@ -81,30 +81,6 @@ export function writeRoomSenseSource(
  * here too, and «Web Serial» is a thing somebody can look up while «الطريقة
  * الجديدة» is not. `detail` is shown only for the side that is live.
  */
-/**
- * Whether the chosen source takes the phone's own microphone.
- *
- * **The single reason this function exists.** Android refuses to let
- * `SpeechRecognition` and `getUserMedia` hold the microphone at once, so the
- * dog mode — whose whole point is being spoken to — cannot open the phone's
- * ears while Android's own recogniser is listening. That is a fact about the
- * *phone*, not about hearing noises: a board hears the room over a serial
- * cable and a simulated one hears nothing at all, so neither has anything to
- * contend with, and the gate must not apply to them. Without this, choosing a
- * board changes the setting and nothing else, which is the opposite of what
- * the board is for.
- */
-export function usesThePhoneMicrophone(
-  source: RoomSenseSource = readRoomSenseSource(),
-): boolean {
-  // **Not `=== 'phone'`, and the difference is the dog mode.** The simulated
-  // board does its own arithmetic but it still reads the phone's microphone to
-  // get samples at all, so it contends for the device exactly as the phone
-  // source does. Only a real board, on a microphone of its own at the end of a
-  // cable, is free of it.
-  return source !== 'board';
-}
-
 export const SOURCE_LABELS: Readonly<
   Record<RoomSenseSource, { where: string; name: string; detail: string }>
 > = Object.freeze({

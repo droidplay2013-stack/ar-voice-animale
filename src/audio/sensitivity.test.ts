@@ -111,10 +111,33 @@ describe('remembering the sensitivity', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('starts slightly deaf rather than wide open', () => {
-    // Deliberate: a wide-open default is what produced the report.
+  it('starts wide open, so it changes nothing until it is asked to', () => {
+    // **Twice this default was set below 1, and twice it broke the game it was
+    // meant to help** — a flat meter at 0.6, retuned effects at 0.85. At 1 the
+    // gate is the identity and the game is exactly the game it was before this
+    // file existed. The dial is for a noisy room, not for every room.
     expect(readSensitivity()).toBe(DEFAULT_SENSITIVITY);
-    expect(DEFAULT_SENSITIVITY).toBeLessThan(1);
+    expect(DEFAULT_SENSITIVITY).toBe(1);
+  });
+
+  it('is the identity transform at the default, field for field', () => {
+    // Not merely "roughly unchanged": the same numbers, so nothing that was
+    // tuned against the raw reading has to be tuned again.
+    const target = emptySound();
+    const loud = room(0.42, { blow: 0.33, whistle: 0.77, clap: true, snap: true });
+    const heard = gate(loud, DEFAULT_SENSITIVITY, target);
+
+    expect(heard.level).toBeCloseTo(0.42, 10);
+    expect(heard.blow).toBeCloseTo(0.33, 10);
+    expect(heard.whistle).toBeCloseTo(0.77, 10);
+    expect(heard.clap).toBe(true);
+    expect(heard.snap).toBe(true);
+
+    // Including the quietest sound the FFT reports at all, which earlier
+    // defaults erased.
+    const faint = room(0.02, { blow: 0.02 });
+    expect(gate(faint, DEFAULT_SENSITIVITY, target).level).toBeCloseTo(0.02, 10);
+    expect(gate(faint, DEFAULT_SENSITIVITY, target).blow).toBeCloseTo(0.02, 10);
   });
 
   it('keeps what it is given, and clamps what it cannot', () => {

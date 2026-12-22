@@ -1,6 +1,6 @@
 import type { Logger } from '@/core/Logger';
-import { chooseRoomSense } from '@/audio/chooseRoomSense';
-import { readRoomSenseSource } from '@/audio/roomSensePreference';
+import { chooseDemoSense } from '@/audio/chooseRoomSense';
+import { MicLevel } from '@/audio/MicLevel';
 import type { BoardMonitor, RoomSense } from '@/audio/RoomSense';
 import { createBoardMonitor } from './boardMonitor';
 import { el } from './Screen';
@@ -24,12 +24,6 @@ export interface BoardBench {
   /** Lets the microphone go. Safe to call when it was never taken. */
   stop(): void;
   /**
-   * Re-reads the chosen source and reshapes the bench for it. Called when the
-   * switch above it changes, because the bench built for a board is not the
-   * bench the phone's microphone needs.
-   */
-  retune(): void;
-  /**
    * Hands each snapshot on, so something else can show the same readings.
    *
    * The circuit drawing uses this: it must not open a second microphone of its
@@ -39,41 +33,41 @@ export interface BoardBench {
   watch(sink: (monitor: BoardMonitor | undefined) => void): void;
 }
 
+export interface BoardBenchParts {
+  /** How the board's ears are built. Injected only so the release can be proven. */
+  readonly makeBoard?: (logger: Logger) => RoomSense;
+  /** How the microphone is built, for the same reason. */
+  readonly makeMicrophone?: (logger: Logger) => RoomSense;
+}
+
 /**
  * A test bench for the ears, on the start page.
  *
- * **Why it is here and not only in AR.** The AR panel proves the board is
- * speaking, but only to somebody willing to start a camera session, point a
- * phone at a table and find a surface first. For showing that the simulated
- * board works at all — and that it is a *board* and not the phone's FFT — none
- * of that is relevant. So the same monitor runs here, on whatever source is
- * currently chosen.
+ * **Two buttons, and no switch between them.** The game plays on the phone's
+ * microphone and only on the microphone; the board is a demonstration. A switch
+ * here would say otherwise — it would look like the thing that decides what the
+ * game listens to, which is exactly the arrangement that broke the letter on a
+ * laptop and the effects on a phone. So the two are simply two questions, asked
+ * separately:
  *
- * **It is two benches, not one.** A board — real or simulated — is the thing
- * under test: it gets the full trial, with the four effects lit as it decides
- * them and its serial lines on screen. The phone's microphone is not under
- * test; it is the device the whole program already depends on, and the only
- * question worth asking of it is whether it opens. So it gets one press and a
- * tick, and none of the lamps that would invite an adult to judge the FFT by
- * how brightly it blinks here.
+ *  - **تأكَّد من الميكروفون** — one press, one answer, and the device straight
+ *    back. The microphone is not under test; it is what the whole program runs
+ *    on, and the only question worth asking of it is whether it opens.
+ *  - **جرّب اللوحة** — the full trial: the four effects lighting as the board
+ *    decides them, and its serial lines on screen. A real board if one has been
+ *    paired over USB, the sketch's own arithmetic otherwise.
+ *
+ * **Only one of them runs at a time**, because both want the same device.
  *
  * **It holds the microphone while it runs**, which is why it has to be stopped
  * rather than merely hidden: the speech recogniser wants the same device.
  */
-export function createBoardBench(
-  logger: Logger,
-  /**
-   * How the ears are built. Injected only so the release can be proven.
-   *
-   * Without a seam here, nothing could test the one property that matters: in a
-   * test DOM every source refuses to open, so `stop()` would always be tidying
-   * up ears that were never taken, and a `stop` that released nothing would
-   * pass. That is exactly the bug that costs the next mode its microphone.
-   */
-  makeEars: (logger: Logger) => RoomSense = chooseRoomSense,
-): BoardBench {
+export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): BoardBench {
+  const makeBoard = parts.makeBoard ?? chooseDemoSense;
+  const makeMicrophone = parts.makeMicrophone ?? ((log: Logger) => new MicLevel(log));
+
   const monitor = createBoardMonitor();
-  const status = el('p', { className: 'bench__status', text: '' });
+  const status = el('p', { className: 'bench__status', text: 'اضغط للتجربة' });
 
   const lamps = EFFECTS.map(({ label }) =>
     el('span', { className: 'bench__lamp', text: label }),
@@ -83,24 +77,24 @@ export function createBoardBench(
   const meter = el('span', { className: 'bench__fill' });
   const meterBox = el('div', { className: 'bench__meter' }, [meter]);
   const lampBox = el('div', { className: 'bench__lamps' }, lamps);
+
   const run = el('button', {
     className: 'bench__run',
-    text: '',
+    text: 'جرّب اللوحة',
+    attrs: { type: 'button' },
+  });
+  const check = el('button', {
+    className: 'bench__check',
+    text: 'تأكَّد من الميكروفون',
     attrs: { type: 'button' },
   });
 
-  /** True while a board is chosen: the only case the full trial is about. */
-  let testingABoard = true;
-
   let ears: RoomSense | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
-  const sinks: ((monitor: BoardMonitor | undefined) => void)[] = [];
-  const tell = (monitor: BoardMonitor | undefined): void => {
-    for (const sink of sinks) sink(monitor);
+  const sinks: ((snapshot: BoardMonitor | undefined) => void)[] = [];
+  const tell = (snapshot: BoardMonitor | undefined): void => {
+    for (const sink of sinks) sink(snapshot);
   };
-
-  const idleRun = (): string => (testingABoard ? 'جرّب المؤثّرات' : 'تأكَّد من الميكروفون');
-  const idleStatus = (): string => (testingABoard ? 'اضغط للتجربة' : 'اضغط للتأكُّد');
 
   const refusal = (why: RoomSense['refusedBecause']): string =>
     why === 'denied'
@@ -121,9 +115,11 @@ export function createBoardBench(
     tell(undefined);
     for (const lamp of lamps) lamp.classList.remove('bench__lamp--on');
     meter.style.width = '0%';
-    run.textContent = idleRun();
+    meterBox.hidden = true;
+    lampBox.hidden = true;
+    run.textContent = 'جرّب اللوحة';
     run.classList.remove('bench__run--on');
-    status.textContent = idleStatus();
+    status.textContent = 'اضغط للتجربة';
   };
 
   const tick = (): void => {
@@ -147,24 +143,28 @@ export function createBoardBench(
     tell(board);
   };
 
-  const start = async (): Promise<void> => {
+  /**
+   * Opens whichever ears were asked for, and refuses to hold two devices.
+   *
+   * The race guard is the part that matters: granting a microphone takes a few
+   * hundred milliseconds on a phone, which is long enough to press the button
+   * again — and this continuation used to resume against ears that `stop` had
+   * already let go, reading a field off nothing. Worse than the throw: a device
+   * opened after the bench was finished with it would be held with no way left
+   * to release it.
+   */
+  const take = async (build: (logger: Logger) => RoomSense): Promise<RoomSense | undefined> => {
     status.textContent = 'يفتح الميكروفون…';
     // Built here, in the click: a real board's port chooser is refused outside
     // a gesture, and the microphone prompt belongs to one too.
-    const mine = makeEars(logger);
+    const mine = build(logger);
     ears = mine;
     const open = await mine.start();
 
-    // **Stopped while it was opening.** Granting a microphone takes a few
-    // hundred milliseconds on a phone, which is long enough to press the button
-    // again — and this continuation used to resume against ears that `stop`
-    // had already let go, reading a field off nothing. Worse than the throw: a
-    // device opened after the bench was finished with it would be held with no
-    // way left to release it.
     if (ears !== mine) {
       mine.stop();
       mine.dispose();
-      return;
+      return undefined;
     }
 
     if (!open) {
@@ -172,71 +172,64 @@ export function createBoardBench(
       status.textContent = refusal(why);
       mine.dispose();
       ears = undefined;
-      return;
+      return undefined;
     }
+    return mine;
+  };
+
+  const start = async (): Promise<void> => {
+    const mine = await take(makeBoard);
+    if (!mine) return;
 
     // No monitor means no board behind the ears, and saying so is half of what
     // the bench is for.
-    status.textContent = mine.monitor ? 'اللوحة تُرسل الآن' : 'ميكروفون الجهاز — بلا لوحة';
+    status.textContent = mine.monitor ? 'اللوحة تُرسل الآن' : 'لا لوحة خلف هذه الأذن';
+    meterBox.hidden = false;
+    lampBox.hidden = false;
     run.textContent = 'إيقاف';
     run.classList.add('bench__run--on');
     timer = setInterval(tick, REFRESH_MS);
   };
 
   /**
-   * The phone's whole test: can it be opened. One press, one answer, and the
-   * device goes straight back — a tick that left the microphone held would cost
-   * the next mode the recogniser, which is a steep price for a tick.
+   * The microphone's whole test: can it be opened. One press, one answer, and
+   * the device goes straight back — a tick that left the microphone held would
+   * cost the next mode the recogniser, which is a steep price for a tick.
    */
-  const check = async (): Promise<void> => {
-    status.textContent = 'يفتح الميكروفون…';
-    const mine = makeEars(logger);
-    ears = mine;
-    const open = await mine.start();
-    if (ears !== mine) {
-      mine.stop();
-      mine.dispose();
-      return;
-    }
-    const why = mine.refusedBecause;
+  const askTheMicrophone = async (): Promise<void> => {
+    const mine = await take(makeMicrophone);
+    if (!mine) return;
     mine.stop();
     mine.dispose();
     ears = undefined;
-    status.textContent = open ? '✓ الميكروفون يعمل' : refusal(why);
+    status.textContent = '✓ الميكروفون يعمل';
   };
 
   run.addEventListener('click', () => {
     if (ears || timer !== undefined) stop();
-    else if (testingABoard) void start();
-    else void check();
+    else void start();
   });
 
-  const retune = (): void => {
-    const wanted = readRoomSenseSource() !== 'phone';
-    // Stop first and unconditionally: a trial running on the old source is
-    // holding a device the new source is about to ask for.
-    stop();
-    testingABoard = wanted;
-    meterBox.hidden = !wanted;
-    lampBox.hidden = !wanted;
-    monitor.clear();
-    run.textContent = idleRun();
-    status.textContent = idleStatus();
-  };
+  check.addEventListener('click', () => {
+    // One device, so the trial stops first rather than both asking at once.
+    if (ears || timer !== undefined) stop();
+    void askTheMicrophone();
+  });
+
+  meterBox.hidden = true;
+  lampBox.hidden = true;
 
   const element = el('div', { className: 'bench' }, [
-    el('div', { className: 'bench__head' }, [run, status]),
+    el('div', { className: 'bench__head' }, [run, check]),
+    status,
     meterBox,
     lampBox,
     monitor.element,
   ]);
 
-  retune();
-
   return {
     element,
     stop,
-    retune,
     watch: (sink) => {
       sinks.push(sink);
     },

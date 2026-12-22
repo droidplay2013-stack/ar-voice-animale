@@ -4,22 +4,24 @@ import type { RoomSound } from './MicLevel';
 const KEY = 'ar-voice-animals:mic-sensitivity';
 
 /**
- * The default: a gate that is barely there.
+ * The default: wide open, so the gate changes nothing until it is asked to.
  *
- * **It was 0.6, and that was wrong.** At 0.6 the gate demands a quarter of full
- * scale before it hears anything, which an ordinary room never produces — so
- * the loudness meter in the quiz sat flat and the microphone looked dead
- * («اين ذهب مؤشر المايك»). A default that makes the microphone look broken is
- * worse than the noisy room it was guarding against, because a parent can see
- * the former and cannot diagnose it.
+ * **It has been 0.6 and 0.85, and both were wrong.** At 0.6 the gate demanded a
+ * quarter of full scale before it heard anything, and the loudness meter sat
+ * flat — the microphone looked dead. At 0.85 it still rescaled every reading
+ * the game had been tuned on, and the four effects stopped behaving the way
+ * they were measured to behave («حساسية المؤثرات خربت»).
  *
- * So the default takes off only the bottom tenth — about what a fan or a room
- * tone sits at — and leaves everything else exactly as it was before this
- * existed. The noisy room «يستمر بالتضخم كان هنالك ضوضاء» is what the dial is
- * *for*: it is the adult in the room who can see whether this is one, and they
- * move it down until the letter settles.
+ * At 1 the gate is the identity: floor 0, no rescaling, every effect through
+ * untouched. The game is exactly the game it was before this file existed, and
+ * the dial is what it should always have been — something an adult reaches for
+ * when the room is noisy, not something applied to every room in advance.
+ *
+ * A default that quietly changes a tuned instrument is a worse fault than the
+ * noise it guards against: the noise is visible to whoever is in the room, and
+ * the retuning is visible to nobody.
  */
-export const DEFAULT_SENSITIVITY = 0.85;
+export const DEFAULT_SENSITIVITY = 1;
 
 /**
  * The quietest the gate can be set to demand, as a share of the running peak.

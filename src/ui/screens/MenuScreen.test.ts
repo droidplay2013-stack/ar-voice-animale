@@ -3,7 +3,6 @@ import type { GameContext } from '@/app/GameContext';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
 import { ENGINE_LABELS, readHearingEngine } from '@/voice/hearingPreference';
-import { SOURCE_LABELS, readRoomSenseSource } from '@/audio/roomSensePreference';
 import { MenuScreen } from './MenuScreen';
 
 /**
@@ -208,125 +207,85 @@ describe('the start page keeps the adult controls out of the way', () => {
  * hear a whistle at all. A board is the way out of that, and the switch is
  * how an adult says they have one.
  */
-describe('choosing where the effects are heard', () => {
+
+/**
+ * The board section, which is a demonstration and says so.
+ *
+ * **It used to be a switch, and the switch was the bug.** It chose what the
+ * running game listened to, and the one round where a board answered that
+ * question cost a laptop its letter — inflating with nobody speaking — and a
+ * phone the separation of its four effects. The game hears the phone's
+ * microphone, always; this section connects a real board to the bench below it
+ * and changes nothing else. «فقط اعتمد على المايك في العمل الرسمي».
+ */
+describe('the board section on the start page', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  const sources = (root: HTMLElement): HTMLElement[] =>
-    [...root.querySelectorAll('.asr__choice[data-source]')] as HTMLElement[];
-  const source = (root: HTMLElement, which: string): HTMLElement =>
-    root.querySelector(`.asr__choice[data-source="${which}"]`) as HTMLElement;
+  it('says in words that the game hears the microphone', () => {
+    // The first thing read, before any button: an adult must not be able to
+    // conclude from this section that it decides what the child's game hears.
+    const { screen, root } = mount();
+    const text = (root.querySelector('.asr--board') as HTMLElement).textContent ?? '';
 
-  it('offers the three sources and names what each one runs', () => {
-    const { root, screen } = mount();
-
-    expect(sources(root)).toHaveLength(3);
-    expect(source(root, 'phone').textContent).toContain('Web Audio API');
-    expect(source(root, 'board').textContent).toContain('Web Serial API');
-    expect(source(root, 'simulated').textContent).toContain('أردوينو');
+    expect(text).toContain('ميكروفون الجهاز');
+    expect(text).toContain('لا يغيّر ما تسمعه اللعبة');
     screen.dispose();
   });
 
-  it('starts on the phone, which is the one that needs nothing of anybody', () => {
-    const { root, screen } = mount();
+  it('offers no switch at all, because there is nothing to switch', () => {
+    const { screen, root } = mount();
 
-    expect(readRoomSenseSource()).toBe('phone');
-    const on = sources(root).filter((c) => c.classList.contains('asr__choice--on'));
-    expect(on).toHaveLength(1);
-    expect(on[0]!.getAttribute('data-source')).toBe('phone');
-    screen.dispose();
-  });
-
-  it('remembers the simulated board, which needs no permission to pick', () => {
-    const { root, screen } = mount();
-
-    source(root, 'simulated').click();
-
-    expect(readRoomSenseSource()).toBe('simulated');
-    expect(source(root, 'simulated').classList.contains('asr__choice--on')).toBe(true);
-    expect(source(root, 'phone').classList.contains('asr__choice--on')).toBe(false);
+    // The three-way radiogroup is gone, and with it every way to ask the game
+    // to listen to something else.
+    expect(root.querySelector('.asr__choices--three')).toBeNull();
+    expect(root.querySelector('[data-source]')).toBeNull();
+    expect(root.querySelector('.asr__pair')).not.toBeNull();
     screen.dispose();
   });
 
   it('does not claim a board when Web Serial refused to give one', async () => {
-    // The decisive guard. There is no Web Serial in a test DOM, so picking the
-    // board is refused — and a switch that moved anyway would leave the game
-    // listening to a board that is not there, which is silence with no
-    // explanation. The choice must stay where it was.
-    const { root, screen } = mount();
+    // A refusal is an answer, not a fault. Nothing is written, and the line
+    // underneath says what the bench is running instead.
+    const { screen, root } = mount();
+    const pair = root.querySelector('.asr__pair') as HTMLButtonElement;
 
-    source(root, 'board').click();
+    pair.click();
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(readRoomSenseSource()).toBe('phone');
-    expect(source(root, 'board').classList.contains('asr__choice--on')).toBe(false);
-    expect(source(root, 'phone').classList.contains('asr__choice--on')).toBe(true);
+    expect(localStorage.getItem('ar-voice-animals:room-sense')).toBeNull();
+    expect(pair.textContent).toBe('وصل أردوينو عبر USB');
     screen.dispose();
   });
 
-  it('says so, where the choice was made, when no board was picked', () => {
-    const { root, screen } = mount();
-    const line = (): string =>
-      (root.querySelectorAll('.asr__detail')[1] as HTMLElement).textContent ?? '';
+  it('says which board the bench is running on', () => {
+    const { screen, root } = mount();
+    const board = root.querySelector('.asr--board') as HTMLElement;
+    const detail = [...board.querySelectorAll('.asr__detail')].at(-1) as HTMLElement;
 
-    expect(line()).toBe(SOURCE_LABELS.phone.detail);
-    source(root, 'board').click();
-    return Promise.resolve()
-      .then(() => Promise.resolve())
-      .then(() => {
-        // Not the board's own description either: that sentence reads as a
-        // board that is working, which is the opposite of what happened.
-        expect(line()).not.toBe(SOURCE_LABELS.phone.detail);
-        expect(line()).not.toBe(SOURCE_LABELS.board.detail);
-        expect(line()).toContain('لم تُختَر');
-        screen.dispose();
-      });
-  });
-
-  it('says what the chosen source does, and only that one', async () => {
-    const { root, screen } = mount();
-    const line = (): string =>
-      (root.querySelectorAll('.asr__detail')[1] as HTMLElement).textContent ?? '';
-
-    expect(line()).toBe(SOURCE_LABELS.phone.detail);
-    source(root, 'simulated').click();
-    expect(line()).toBe(SOURCE_LABELS.simulated.detail);
+    expect(detail.textContent).toContain('حساب السكتش');
     screen.dispose();
   });
 
-  it('does not tick a setting a refusing storage never kept', () => {
-    // A private-browsing storage throws on write. The switch must repaint from
-    // what was read back, not from what was asked for, or the adult is shown a
-    // board that the next session will not remember — and silence they were
-    // told to expect from a microphone they did not choose.
-    const { root, screen } = mount();
-    const real = Storage.prototype.setItem;
-    Storage.prototype.setItem = function refuse(): never {
-      throw new Error('storage is full');
-    };
-    try {
-      source(root, 'simulated').click();
-    } finally {
-      Storage.prototype.setItem = real;
+  it('shows how to wire one, since the drawing alone is not instructions', () => {
+    const { screen, root } = mount();
+    const wiring = root.querySelector('.asr__wiring') as HTMLElement;
+
+    for (const pin of ['5V', 'GND', 'A0', 'D0']) {
+      expect(wiring.textContent, pin).toContain(pin);
     }
-
-    expect(readRoomSenseSource()).toBe('phone');
-    expect(source(root, 'simulated').classList.contains('asr__choice--on')).toBe(false);
-    expect(source(root, 'phone').classList.contains('asr__choice--on')).toBe(true);
     screen.dispose();
   });
 
   it('keeps it in the device report, not above the modes', () => {
-    // The hearing switch was asked to be above the modes because every mode
-    // runs through it. This one is for an adult who owns a board, so it
-    // belongs with the rest of what this machine can and cannot do.
-    const { root, screen } = mount();
+    // It is for an adult who has a board, so it belongs where the rest of what
+    // this particular machine can and cannot do already is.
+    const { screen, root } = mount();
+    const report = root.querySelector('.settings__body') as HTMLElement;
 
-    const report = root.querySelector('.settings') as HTMLElement;
-    expect(report.contains(source(root, 'board'))).toBe(true);
-    // And the hearing switch is still not in there.
-    expect(report.querySelector('.asr__choice[data-engine]')).toBeNull();
+    expect(report).not.toBeNull();
+    expect(report.querySelector('.asr__pair')).not.toBeNull();
     screen.dispose();
   });
 });

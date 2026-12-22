@@ -110,7 +110,10 @@ describe('what the game publishes, and when', () => {
     // The panel's absence is half the demonstration, so it must come from the
     // absence of a board and not from a flag anybody could set: no monitor, no
     // event, no panel.
-    expect(PUBLISH).toContain('const monitor = room.monitor;');
+    // The watcher is the board on this path — the game's own ears are the
+    // phone's microphone and have no monitor — and the room is still asked, for
+    // a real board over USB.
+    expect(PUBLISH).toContain('this.watcher?.monitor ?? room.monitor');
     expect(PUBLISH).toContain('if (!monitor) return;');
     // And the early return really does precede the emit.
     expect(PUBLISH.indexOf('if (!monitor) return;')).toBeLessThan(

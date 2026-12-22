@@ -1498,8 +1498,59 @@ body {
 
 .bench__head {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
+}
+
+/* The microphone's own button: quieter than the board's, because it asks a
+   smaller question and gets a tick for an answer. */
+.bench__check {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.bench__check:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  color: var(--text);
+}
+
+/* Connecting a real board over USB. A button, not a switch: it adds a board to
+   the demonstration and changes nothing about what the game hears. */
+.asr__pair {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 183, 3, 0.36);
+  border-radius: 12px;
+  background: rgba(255, 183, 3, 0.1);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.asr__pair:hover {
+  background: rgba(255, 183, 3, 0.18);
+}
+
+.asr__wiring {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.7;
 }
 
 .bench__run {

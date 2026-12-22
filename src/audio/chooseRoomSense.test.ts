@@ -3,13 +3,12 @@ import { LogLevel, Logger, MemorySink } from '@/core/Logger';
 import { BoardRoomSense } from './BoardRoomSense';
 import { ArduinoTransport } from './ArduinoTransport';
 import { FakeTransport } from './FakeTransport';
-import { chooseRoomSense } from './chooseRoomSense';
+import { chooseDemoSense, chooseRoomSense } from './chooseRoomSense';
 import { MicLevel } from './MicLevel';
 import {
   DEFAULT_SOURCE,
   readRoomSenseSource,
   SOURCE_LABELS,
-  usesThePhoneMicrophone,
   writeRoomSenseSource,
 } from './roomSensePreference';
 
@@ -19,20 +18,41 @@ const silentLogger = (): Logger => Logger.create(LogLevel.Silent, new MemorySink
 const transportOf = (sense: unknown): unknown =>
   (sense as { transport?: unknown }).transport;
 
-describe('choosing where the room is heard', () => {
+describe('the ears the game plays on', () => {
+  it('is the phone’s microphone, whatever is stored', () => {
+    // **The regression this is here to stop.** A board was allowed to decide
+    // the running game's effects, and the letter inflated with nobody speaking
+    // on a laptop while the four noises stopped separating on a phone. The FFT
+    // is the measured instrument; the board is the demonstration.
+    for (const stored of ['phone', 'board', 'simulated'] as const) {
+      localStorage.clear();
+      writeRoomSenseSource(stored);
+      expect(chooseRoomSense(silentLogger()), stored).toBeInstanceOf(MicLevel);
+    }
+    localStorage.clear();
+  });
+
+  it('cannot be asked for anything else', () => {
+    // A function that cannot pick the wrong source cannot regress this way
+    // again, so it takes no source to pick from.
+    expect(chooseRoomSense).toHaveLength(1);
+  });
+});
+
+describe('the ears the demonstration runs on', () => {
   it('gives the phone’s microphone by default', () => {
-    expect(chooseRoomSense(silentLogger(), DEFAULT_SOURCE)).toBeInstanceOf(MicLevel);
+    expect(chooseDemoSense(silentLogger(), DEFAULT_SOURCE)).toBeInstanceOf(MicLevel);
     expect(DEFAULT_SOURCE).toBe('phone');
   });
 
   it('gives a board when a board is asked for', () => {
-    expect(chooseRoomSense(silentLogger(), 'board')).toBeInstanceOf(BoardRoomSense);
-    const simulated = chooseRoomSense(silentLogger(), 'simulated');
+    expect(chooseDemoSense(silentLogger(), 'board')).toBeInstanceOf(BoardRoomSense);
+    const simulated = chooseDemoSense(silentLogger(), 'simulated');
     expect(simulated).toBeInstanceOf(BoardRoomSense);
     // **Which board, not merely that it is one.** The scripted `FakeTransport`
     // replays fixed readings and cannot hear the child at all, so a chooser
-    // that handed it back here would give a switch that looks alive and
-    // answers nobody. It stays, for the tests.
+    // that handed it back here would give a bench that looks alive and answers
+    // nobody. It stays, for the tests.
     expect(transportOf(simulated)).toBeInstanceOf(ArduinoTransport);
     expect(transportOf(simulated)).not.toBeInstanceOf(FakeTransport);
   });
@@ -40,7 +60,7 @@ describe('choosing where the room is heard', () => {
   it('never opens anything, because a port chooser needs a tap', () => {
     // Web Serial refuses `requestPort` outside a gesture. A chooser that
     // opened here would be a chooser that is always refused.
-    const sense = chooseRoomSense(silentLogger(), 'simulated');
+    const sense = chooseDemoSense(silentLogger(), 'simulated');
     expect(sense.isOpen).toBe(false);
     sense.dispose();
   });
@@ -97,29 +117,21 @@ describe('remembering the choice', () => {
 });
 
 /**
- * Which sources contend for the phone's microphone.
+ * Which ears take the phone's microphone.
  *
- * One boolean, and the dog mode rests on it: Android refuses
- * `SpeechRecognition` and `getUserMedia` the device together, so `Game.ts`
- * gates the ears in that mode on this answer. Wrong, and «يا كلب اجلس» stops
- * working with nothing on screen to say why.
+ * One answer now, and that is the point: the game plays on the phone's
+ * microphone whatever the start page is demonstrating, so the dog mode's gate
+ * — Android refuses `SpeechRecognition` and `getUserMedia` the device together
+ * — applies always, with nothing to read and nothing to get wrong.
  */
 describe('which ears take the phone', () => {
-  it('counts the simulated board as taking it, because it does', () => {
-    // It runs the board's arithmetic, but it reads the phone's microphone to
-    // get the samples at all. Only a real board, on a microphone of its own at
-    // the end of a cable, is free of the contention.
-    expect(usesThePhoneMicrophone('phone')).toBe(true);
-    expect(usesThePhoneMicrophone('simulated')).toBe(true);
-    expect(usesThePhoneMicrophone('board')).toBe(false);
-  });
+  it('is not a question the game asks any more', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const game = readFileSync(join(process.cwd(), 'src/app/Game.ts'), 'utf8');
 
-  it('reads the stored choice when it is not told one', () => {
-    localStorage.clear();
-    writeRoomSenseSource('board');
-    expect(usesThePhoneMicrophone()).toBe(false);
-    writeRoomSenseSource('simulated');
-    expect(usesThePhoneMicrophone()).toBe(true);
-    localStorage.clear();
+    // The gate is unconditional, as it was before a board could answer it.
+    expect(game).toContain('if (!scribeIsReady()) return;');
+    expect(game).not.toContain('usesThePhoneMicrophone');
   });
 });

@@ -1,25 +1,50 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBoardBench } from './boardBench';
 import { LogLevel, Logger, MemorySink } from '@/core/Logger';
-import { writeRoomSenseSource } from '@/audio/roomSensePreference';
 import type { RoomSense } from '@/audio/RoomSense';
 
 const logger = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 
 const run = (bench: { element: HTMLElement }): HTMLButtonElement =>
   bench.element.querySelector('.bench__run') as HTMLButtonElement;
+const check = (bench: { element: HTMLElement }): HTMLButtonElement =>
+  bench.element.querySelector('.bench__check') as HTMLButtonElement;
 const status = (bench: { element: HTMLElement }): string =>
   (bench.element.querySelector('.bench__status') as HTMLElement).textContent ?? '';
 const lamps = (bench: { element: HTMLElement }): HTMLElement[] =>
   [...bench.element.querySelectorAll('.bench__lamp')] as HTMLElement[];
 
+/** A stand-in for ears that really open, which no test DOM provides. */
+const standIn = (over: Partial<RoomSense> & { monitor?: RoomSense['monitor'] } = {}) => ({
+  isOpen: true,
+  refusedBecause: undefined,
+  monitor: undefined,
+  stopped: 0,
+  disposed: 0,
+  start: () => Promise.resolve(true),
+  read: () => ({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 }),
+  release: () => {},
+  stop(this: { stopped: number }): void {
+    this.stopped += 1;
+  },
+  dispose(this: { disposed: number }): void {
+    this.disposed += 1;
+  },
+  ...over,
+});
+
 /**
  * The bench on the start page.
  *
  * Its job is to let somebody check, without starting a camera session, that the
- * chosen ears work and which of them is listening. The tests hold the two
- * things that make it honest: it must not hold the microphone after it is
- * finished, and it must not claim a source it could not open.
+ * board works and that the microphone opens — **two separate questions, with no
+ * switch between them.** A switch here would look like the thing that decides
+ * what the game listens to, and that arrangement is exactly what cost a laptop
+ * its letter and a phone its effects. The game hears the microphone, always.
+ *
+ * The tests hold what makes it honest: it must not hold the microphone after it
+ * is finished, it must not claim a source it could not open, and the two
+ * buttons must never hold the device at the same time.
  */
 describe('the bench on the start page', () => {
   beforeEach(() => {
@@ -31,6 +56,17 @@ describe('the bench on the start page', () => {
     localStorage.clear();
   });
 
+  it('asks the two questions separately, with no switch between them', () => {
+    const bench = createBoardBench(logger());
+
+    expect(run(bench).textContent).toBe('جرّب اللوحة');
+    expect(check(bench).textContent).toBe('تأكَّد من الميكروفون');
+    // No radiogroup, no data-source: nothing here that looks like a setting.
+    expect(bench.element.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(bench.element.querySelector('[data-source]')).toBeNull();
+    bench.stop();
+  });
+
   it('offers the four effects by name, before anything is running', () => {
     const bench = createBoardBench(logger());
 
@@ -40,9 +76,9 @@ describe('the bench on the start page', () => {
       'صفير',
       'نفخ',
     ]);
-    for (const lamp of lamps(bench)) {
-      expect(lamp.classList.contains('bench__lamp--on')).toBe(false);
-    }
+    // Out of sight until a board is actually sending, so they cannot be read
+    // as four things the game is doing.
+    expect((bench.element.querySelector('.bench__lamps') as HTMLElement).hidden).toBe(true);
     bench.stop();
   });
 
@@ -58,7 +94,6 @@ describe('the bench on the start page', () => {
   it('says plainly when there is no source to open', async () => {
     // There is no microphone and no Web Serial in a test DOM, so every source
     // refuses. A bench that showed a stream anyway would be a bench that lies.
-    writeRoomSenseSource('simulated');
     const bench = createBoardBench(logger());
 
     run(bench).click();
@@ -77,7 +112,6 @@ describe('the bench on the start page', () => {
     // speech recogniser wants the same device: a bench left running when the
     // screen goes would leave the next mode quietly deaf, with nothing saying
     // the start page was to blame.
-    writeRoomSenseSource('simulated');
     const bench = createBoardBench(logger());
 
     run(bench).click();
@@ -95,24 +129,12 @@ describe('the bench on the start page', () => {
     // every other test here would pass a `stop()` that released nothing — and
     // that is precisely the bug which leaves the next mode deaf. So the ears
     // are stood in for, opened for real, and asked whether they were let go.
-    writeRoomSenseSource('simulated');
-    const ears = {
-      isOpen: true,
-      refusedBecause: undefined,
+    const ears = standIn({
       monitor: { label: 'لوحة اختبار', lines: ['R 8 3 14'], count: 1 },
-      stopped: 0,
-      disposed: 0,
-      start: () => Promise.resolve(true),
-      read: () => ({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 }),
-      release: () => {},
-      stop(): void {
-        this.stopped += 1;
-      },
-      dispose(): void {
-        this.disposed += 1;
-      },
-    };
-    const bench = createBoardBench(logger(), () => ears as unknown as RoomSense);
+    });
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
 
     run(bench).click();
     await Promise.resolve();
@@ -125,18 +147,13 @@ describe('the bench on the start page', () => {
   });
 
   it('shows the board\u2019s own lines once it is running', async () => {
-    writeRoomSenseSource('simulated');
-    const ears = {
-      isOpen: true,
-      refusedBecause: undefined,
+    const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 400 56 520'], count: 42 },
-      start: () => Promise.resolve(true),
       read: () => ({ level: 0.5, clap: false, snap: false, blow: 0, whistle: 0.8 }),
-      release: () => {},
-      stop: () => {},
-      dispose: () => {},
-    };
-    const bench = createBoardBench(logger(), () => ears as unknown as RoomSense);
+    });
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
 
     run(bench).click();
     await Promise.resolve();
@@ -153,29 +170,32 @@ describe('the bench on the start page', () => {
     bench.stop();
   });
 
+  it('says so rather than pretending when there is no board behind the ears', async () => {
+    // Half of what the bench is for. A monitor is what a board has; without one
+    // there is nothing being demonstrated and the status must not imply there
+    // is.
+    const ears = standIn();
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
+
+    run(bench).click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(status(bench)).toBe('لا لوحة خلف هذه الأذن');
+    bench.stop();
+  });
+
   it('does not hold a microphone granted after it was stopped', async () => {
     // Granting takes a few hundred ms on a phone — long enough to press the
     // button twice. The device must not be left open with the bench already
     // finished with it and no handle left to close it.
-    writeRoomSenseSource('simulated');
     let settle: (ok: boolean) => void = () => {};
-    const ears = {
-      isOpen: true,
-      refusedBecause: undefined,
-      monitor: undefined,
-      stopped: 0,
-      disposed: 0,
-      start: () => new Promise<boolean>((resolve) => (settle = resolve)),
-      read: () => ({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 }),
-      release: () => {},
-      stop(): void {
-        this.stopped += 1;
-      },
-      dispose(): void {
-        this.disposed += 1;
-      },
-    };
-    const bench = createBoardBench(logger(), () => ears as unknown as RoomSense);
+    const ears = standIn({ start: () => new Promise<boolean>((resolve) => (settle = resolve)) });
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => ears as unknown as RoomSense,
+    });
 
     run(bench).click();
     bench.stop();
@@ -188,59 +208,38 @@ describe('the bench on the start page', () => {
     expect(status(bench)).toBe('اضغط للتجربة');
   });
 
-  it('tests the phone\u2019s microphone with a tick and not with lamps', async () => {
-    // «المايكروفون فقط عليه صح انه يعمل». The FFT is not the thing under test
-    // here — it is what the whole program already runs on — and four lamps
-    // beside it invite an adult to judge it by how brightly they blink.
-    localStorage.clear();
-    const ears = {
-      isOpen: true,
-      refusedBecause: undefined,
-      monitor: undefined,
-      stopped: 0,
-      disposed: 0,
-      start: () => Promise.resolve(true),
-      read: () => ({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 }),
-      release: () => {},
-      stop(): void {
-        this.stopped += 1;
-      },
-      dispose(): void {
-        this.disposed += 1;
-      },
-    };
-    const bench = createBoardBench(logger(), () => ears as unknown as RoomSense);
+  it('checks the microphone with a tick, and hands it straight back', async () => {
+    // «المايكروفون فقط عليه صح انه يعمل». A tick that left the microphone held
+    // would cost the next mode the recogniser, which is a steep price for a
+    // tick.
+    const ears = standIn();
+    const bench = createBoardBench(logger(), {
+      makeMicrophone: () => ears as unknown as RoomSense,
+    });
 
-    expect(run(bench).textContent).toBe('تأكَّد من الميكروفون');
-    expect((bench.element.querySelector('.bench__lamps') as HTMLElement).hidden).toBe(true);
-    expect((bench.element.querySelector('.bench__meter') as HTMLElement).hidden).toBe(true);
-
-    run(bench).click();
+    check(bench).click();
     await Promise.resolve();
     await Promise.resolve();
 
     expect(status(bench)).toBe('✓ الميكروفون يعمل');
-    // And it gave the device straight back: a tick is not worth the recogniser.
     expect(ears.stopped).toBeGreaterThan(0);
     expect(ears.disposed).toBeGreaterThan(0);
+    // And no lamps: the microphone is not what is being judged here.
+    expect((bench.element.querySelector('.bench__lamps') as HTMLElement).hidden).toBe(true);
     bench.stop();
   });
 
-  it('does not claim the phone\u2019s microphone works when it refused', async () => {
-    localStorage.clear();
-    const ears = {
+  it('does not claim the microphone works when it refused', async () => {
+    const ears = standIn({
       isOpen: false,
-      refusedBecause: 'denied' as const,
-      monitor: undefined,
+      refusedBecause: 'denied',
       start: () => Promise.resolve(false),
-      read: () => ({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 }),
-      release: () => {},
-      stop: () => {},
-      dispose: () => {},
-    };
-    const bench = createBoardBench(logger(), () => ears as unknown as RoomSense);
+    });
+    const bench = createBoardBench(logger(), {
+      makeMicrophone: () => ears as unknown as RoomSense,
+    });
 
-    run(bench).click();
+    check(bench).click();
     await Promise.resolve();
     await Promise.resolve();
 
@@ -248,18 +247,32 @@ describe('the bench on the start page', () => {
     bench.stop();
   });
 
-  it('puts the lamps back when a board is chosen again', () => {
-    // The switch is above the bench and changes under it. A bench that kept the
-    // phone's shape would hide the board's lamps while the board was sending.
-    localStorage.clear();
-    const bench = createBoardBench(logger());
-    expect((bench.element.querySelector('.bench__lamps') as HTMLElement).hidden).toBe(true);
+  it('never lets the two buttons hold the device at once', async () => {
+    // One microphone. Checking it while the board trial is running would ask
+    // Android for a device it has already given away, and the trial would die
+    // without saying why.
+    const board = standIn({
+      monitor: { label: 'أردوينو محاكى', lines: ['R 400 56 520'], count: 3 },
+    });
+    const microphone = standIn();
+    const bench = createBoardBench(logger(), {
+      makeBoard: () => board as unknown as RoomSense,
+      makeMicrophone: () => microphone as unknown as RoomSense,
+    });
 
-    writeRoomSenseSource('simulated');
-    bench.retune();
+    run(bench).click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(status(bench)).toBe('اللوحة تُرسل الآن');
 
-    expect((bench.element.querySelector('.bench__lamps') as HTMLElement).hidden).toBe(false);
-    expect(run(bench).textContent).toBe('جرّب المؤثّرات');
+    check(bench).click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // The trial let go before the check asked.
+    expect(board.stopped).toBeGreaterThan(0);
+    expect(board.disposed).toBeGreaterThan(0);
+    expect(status(bench)).toBe('✓ الميكروفون يعمل');
     bench.stop();
   });
 
@@ -283,16 +296,5 @@ describe('the screen that holds the bench', () => {
     const build = menu.slice(menu.indexOf('private buildBench'));
 
     expect(build.slice(0, build.indexOf('}'))).toContain('this.resources.addFn(() => bench.stop())');
-  });
-
-  it('retunes it when the source switch moves', async () => {
-    // Also read from the source: `retune` exists only for this call, and the
-    // bench's own tests cannot see whether the screen ever makes it.
-    const { readFileSync } = await import('node:fs');
-    const { join } = await import('node:path');
-    const menu = readFileSync(join(process.cwd(), 'src/ui/screens/MenuScreen.ts'), 'utf8');
-    const apply = menu.slice(menu.indexOf('private applyRoomSense'));
-
-    expect(apply.slice(0, apply.indexOf('\n  }'))).toContain('this.bench?.retune()');
   });
 });

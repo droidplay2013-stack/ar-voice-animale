@@ -64,11 +64,12 @@ import { isLeadIn } from '@/guide/leadIn';
 import { studioNeedsTap } from '@/guide/studioTurn';
 import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
+import type { SampleSource } from '@/audio/ArduinoTransport';
+import { BoardWatcher } from '@/audio/BoardWatcher';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import type { RoomSense } from '@/audio/RoomSense';
 import { emptySound, gate, readSensitivity } from '@/audio/sensitivity';
 import { readCameraDim } from '@/fx/cameraDimPreference';
-import { usesThePhoneMicrophone } from '@/audio/roomSensePreference';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { CommandAction } from '@/commands/Command';
@@ -247,6 +248,15 @@ export class Game implements Disposable {
    * game, and `localStorage` on the frame path is a synchronous disk-backed
    * call. Changed by the control in AR, which sets it directly.
    */
+  /**
+   * The simulated board, watching the same microphone and deciding nothing.
+   *
+   * It is here so the demonstration can be seen while the game is being
+   * played — «في داخل اللعبة ايضا اظهر مؤشر ان المحاكي يعمل» — without the
+   * game depending on it for anything. The four effects come from the FFT.
+   */
+  private watcher: BoardWatcher | undefined;
+
   private sensitivity = readSensitivity();
   /**
    * How far the camera picture is darkened, 0 to 1.
@@ -719,6 +729,8 @@ export class Game implements Disposable {
     this.music.pause();
     this.party = undefined;
     this.english = undefined;
+    this.watcher?.stop();
+    this.watcher = undefined;
     this.room?.dispose();
     this.room = undefined;
     this.resources.dispose();
@@ -1352,8 +1364,28 @@ export class Game implements Disposable {
    * is real work for nothing; eight a second reads as a stream and costs
    * nothing.
    */
+  /**
+   * Puts the simulated board behind the microphone the game is already using.
+   *
+   * **It borrows and never owns.** The watcher is handed the live `MicLevel`
+   * and never starts, releases or disposes it — that belongs to the game and
+   * to the handover with the speech recogniser. A watcher that closed the
+   * device would take the microphone out from under the round it is decorating.
+   */
+  private watchTheBoard(room: RoomSense): void {
+    const samples = room as unknown as Partial<SampleSource>;
+    // Only a microphone can be watched: a board over USB reports its own lines
+    // and has nothing for the sketch's arithmetic to chew on.
+    if (typeof samples.rawWindow !== 'function') return;
+    this.watcher ??= new BoardWatcher(samples as SampleSource);
+    this.watcher.start();
+  }
+
   private publishBoardLines(room: RoomSense): void {
-    const monitor = room.monitor;
+    // The watcher's lines first: on this path the room is the phone's
+    // microphone and has no monitor of its own, and the board is the thing
+    // being shown.
+    const monitor = this.watcher?.monitor ?? room.monitor;
     if (!monitor) return;
 
     const now = performance.now();
@@ -1511,11 +1543,7 @@ export class Game implements Disposable {
       // Called twice per mode for this: once before `chooseRecognition`, when
       // the answer is last mode's and this returns, and once after, when it is
       // this mode's and it does not.
-      // ...but only when those ears are the phone's. A board hears the room
-      // over a cable, so there is no device to arbitrate and the dog can have
-      // its noises whichever engine is listening — which is the whole reason
-      // the board exists.
-      if (usesThePhoneMicrophone() && !scribeIsReady()) return;
+      if (!scribeIsReady()) return;
     } else if (content !== 'english' && content !== 'arabic' && content !== 'studio') {
       return;
     }
@@ -1547,7 +1575,13 @@ export class Game implements Disposable {
         open,
         ...(room.refusedBecause ? { reason: room.refusedBecause } : {}),
       });
-      if (open) room.release();
+      if (!open) return;
+      // The board watches the device the game already holds. It is started
+      // after the grant and before the handover, because `release()` keeps the
+      // permission and the audio context — only the stream goes — so the
+      // watcher simply reads nothing until the next turn comes round.
+      this.watchTheBoard(room);
+      room.release();
     });
 
     this.resources.add(
