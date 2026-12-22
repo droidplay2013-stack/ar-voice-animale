@@ -181,6 +181,31 @@ describe('AnimalAnimator', () => {
       animator.dispose();
     });
 
+    it('goes straight there when told to skip the exit', () => {
+      // **«تعال … لا تستجيب بعد استخدام حركات اخرى».** The exit is the held
+      // pose played backwards at the speed it was animated. For a short pose
+      // that is right; for a whole trick it is seconds of undoing it. On the
+      // real dog, rewinding the roll-over takes 8.4 of them, and the game
+      // looks like it has stopped listening.
+      const animator = seatedAnimator();
+
+      animator.play(AnimalClip.Idle, { skipExit: true });
+
+      expect(animator.transitioning, 'it is still unwinding the pose').toBe(false);
+      expect(animator.playing).toBe(AnimalClip.Idle);
+      expect(animator.timelinePosition).toBeGreaterThanOrEqual(8);
+      animator.dispose();
+    });
+
+    it('still leaves a pose properly when it is not told to skip', () => {
+      // The flag must not become the way out of every pose: a dog that stands
+      // up by cutting is the snap the exit exists to avoid.
+      const animator = seatedAnimator();
+      animator.play(AnimalClip.Idle, { skipExit: false });
+      expect(animator.transitioning).toBe(true);
+      animator.dispose();
+    });
+
     it('arrives at the requested clip once the transition finishes', () => {
       const animator = seatedAnimator();
 

@@ -2,15 +2,21 @@
    heavy CSS costs frames on the target device. */
 
 :root {
-  --bg: #0d1b2a;
-  --bg-soft: #16324f;
+  /* **Violet-leaning, not blue.** #0d1b2a and #16324f were a clean navy, which
+     a phone panel renders as grey: the page read as switched off rather than
+     as dark. Carrying a little red into the shadow is what makes a dark page
+     feel warm — and it puts the whole background in فوفو's own hue family
+     instead of across the wheel from it. «استخدم اسلوب اخر فيه اكثر
+     جمالا واناقة». */
+  --bg: #120f1f;
+  --bg-soft: #241d3b;
   /* **Opaque on purpose.** This was 8% white, so each row showed whatever part
      of the page lay behind it: the top row read noticeably lighter than the
      bottom one, and the colour tints on the badges inherited the difference. A
      solid panel is the same panel wherever it sits in the stack. It is the
      colour the translucent version happened to have halfway down, so the page
      looks as it did — only consistently. */
-  --surface: #223449;
+  --surface: #2a2340;
   --text: #f4f7fb;
   --text-muted: #b7c4d6;
   --accent: #ffb703;
@@ -31,8 +37,8 @@
 
      `--panel` is the heavier relative, for the things that are read rather than
      glanced at: the back button and the genie's own line. */
-  --chip: rgba(12, 22, 35, 0.62);
-  --panel: rgba(12, 22, 35, 0.72);
+  --chip: rgba(16, 13, 28, 0.62);
+  --panel: rgba(16, 13, 28, 0.72);
 
   /* **One scale for what sits above what.** Three things used to share
      `z-index: 10` and the bottom of the screen — the toasts, the sizing panel
@@ -63,27 +69,39 @@ body {
 }
 
 body {
-  /* **A vertical field, with the light coming from where فوفو is.**
+  /* **One light, one hue, and depth from value instead of colour.**
      
-     A circle centred at the top used to be a lens: every panel on the page was
-     a few per cent of white, so a row showed the gradient through itself and
-     read lighter at its centre than at its ends — the icons looked like they
-     sat on two backgrounds at once. The panels are opaque now (see
-     `--surface`), so nothing is read *through* any more, and the page can be
-     lit properly instead of flatly: «الخلفية غير انيقة».
+     Reported twice. First as «الخلفية غير انيقة», when a circle centred at
+     the top acted as a lens through the then-translucent panels. Then as
+     «الوان الخلفية واضائتها استخدم اسلوب اخر», and the second time the
+     fault was the warm amber at the top meeting a cool blue at the bottom: two
+     light sources in two colours, which is what a room lit by a lamp and a
+     window looks like, and not what anybody calls elegant.
      
-     Three layers, in the order they are painted. The vertical gradient still
-     carries the light and still has no sideways variation, so it is what every
-     row meets. Above it, a warm glow high on the page — فوفو's own amber,
-     behind فوفو — which says the light has a source, and a cool one low down
-     that keeps the bottom of a long page from going flat black. Both are weak
-     enough (0.13 and 0.10) that no row's surroundings change visibly across
-     its width; they give the page depth, not pattern. */
+     So the cool pool is gone and nothing replaced its hue. Everything
+     chromatic on this page now comes from one family — فوفو's amber through
+     to ember — and the depth comes from three things that add no colour at
+     all:
+     
+      - **A vignette.** The page darkens towards its edges, so the content sits
+        in a pool of light rather than on a flat field. Large and weak, so no
+        row's surroundings change visibly across its own width.
+      - **A deeper, slightly violet base.** #0d1b2a was a blue a screen renders
+        as grey-navy; carrying a little red into the shadow is what makes a
+        dark page read as warm rather than as switched off.
+      - **Grain.** One screen of fine noise at three per cent. This is the part
+        that does the most and is least often there: a smooth gradient across a
+        dark blue is where phone panels band, and the stripes are unmissable
+        once seen. Noise breaks the bands up. It is a 100 × 100 tile of SVG
+        turbulence — no file, no request, and nothing to animate. */
   background:
-    radial-gradient(120% 60% at 50% -8%, rgba(255, 183, 3, 0.13), transparent 62%),
-    radial-gradient(90% 50% at 50% 104%, rgba(80, 140, 200, 0.1), transparent 68%),
-    linear-gradient(180deg, var(--bg-soft), var(--bg) 58%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='0.33'/%3E%3C/svg%3E"),
+    radial-gradient(130% 70% at 50% -10%, rgba(255, 183, 3, 0.16), transparent 60%),
+    radial-gradient(100% 55% at 50% 108%, rgba(251, 133, 0, 0.07), transparent 66%),
+    radial-gradient(135% 105% at 50% 42%, transparent 38%, rgba(5, 8, 18, 0.55)),
+    linear-gradient(180deg, var(--bg-soft), var(--bg) 62%);
   background-attachment: fixed;
+  background-size: 100px 100px, auto, auto, auto, auto;
   color: var(--text);
   font-family: var(--font);
   -webkit-tap-highlight-color: transparent;
@@ -1052,7 +1070,7 @@ body {
   bottom: -24vh;
   width: 86vw;
   height: 86vw;
-  background: radial-gradient(circle, rgb(255 160 60 / 0.05), rgb(255 160 60 / 0) 70%);
+  background: radial-gradient(circle, rgb(255 140 70 / 0.06), rgb(255 140 70 / 0) 70%);
   animation-duration: 31s;
   animation-delay: -7s;
   --wander-x: -13vw;
@@ -1060,13 +1078,17 @@ body {
 }
 
 /* A third, crossing the middle: with two the page reads as a corner lit and a
-   corner shaded, which is a gradient. Three never settles into a shape. */
+   corner shaded, which is a gradient. Three never settles into a shape.
+
+   A rose, which is the one departure from the single hue — but it is the
+   neighbour of the base's violet rather than its opposite, so it deepens the
+   shadow instead of lighting it a second colour. Five per cent. */
 .aurora__one--3 {
   top: 24vh;
   left: 34vw;
   width: 62vw;
   height: 62vw;
-  background: radial-gradient(circle, rgb(255 126 71 / 0.05), rgb(255 126 71 / 0) 72%);
+  background: radial-gradient(circle, rgb(214 110 150 / 0.05), rgb(214 110 150 / 0) 72%);
   animation-duration: 41s;
   animation-delay: -19s;
   --wander-x: -19vw;
@@ -1082,64 +1104,6 @@ body {
   to {
     opacity: 1;
     transform: translate3d(var(--wander-x, 10vw), var(--wander-y, 8vh), 0) scale(1.22);
-  }
-}
-
-/* Some of the motes are letters. The dust gathering into a letter is the whole
-   project, so the drifting specks say it outright every few of them — and a
-   letter is the one shape that cannot be mistaken for decoration. */
-.motes__one--letter {
-  width: auto;
-  height: auto;
-  border-radius: 0;
-  background: none;
-  /* A letter carries its own glow in the text, not around a box that is not
-     there: the speck's `box-shadow` would draw a halo around an invisible
-     square and give the shape away. */
-  box-shadow: none;
-  text-shadow: 0 0 12px rgba(255, 183, 3, 0.6);
-  color: var(--accent);
-  font-family: var(--font);
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1;
-  /* **Letters turn; dust does not.** A letter rising dead straight and dead
-     level is a character pasted on the background. Giving the letters their own
-     keyframes — the same rise, with a lean that builds and then unwinds — is
-     what makes them read as writing drifting through the page: «كثر في
-     الخلفية حركة الحروف».
-
-     The turn is small on purpose. A letter past about fifteen degrees stops
-     being read and starts being a shape, and an Arabic letter upside down is
-     not a letter at all. */
-  animation-name: letter-drift;
-}
-
-@keyframes letter-drift {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.6) rotate(-6deg);
-  }
-
-  12% {
-    opacity: 0.78;
-  }
-
-  33% {
-    transform: translate3d(calc(var(--drift, 18px) * 1.6), -35vh, 0) scale(0.9) rotate(9deg);
-  }
-
-  66% {
-    transform: translate3d(calc(var(--drift, 18px) * -0.7), -70vh, 0) scale(1) rotate(-4deg);
-  }
-
-  80% {
-    opacity: 0.6;
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--drift, 18px), -105vh, 0) scale(1.08) rotate(7deg);
   }
 }
 
@@ -1199,201 +1163,84 @@ body {
   }
 }
 
-/* Fourteen of them, each with its own column, pace and drift, because fourteen
-   on one timer is a row of dots rising together rather than dust.
-   
-   Nine was too few to keep the page alive: with the slowest at thirty-eight
-   seconds there were long stretches with two specks on screen. Fourteen at
-   sixteen to twenty-three seconds keeps four or five in the air at any moment,
-   which is the difference between a page that drifts and a page that twitches
-   now and then. The durations are deliberately co-prime so the columns never
-   fall into step and start looking like a counter. */
-.motes__one--1 {
-  left: 8%;
-  animation-duration: 17s;
-  animation-delay: 0s;
-  --drift: 22px;
+/* Some of the motes are letters. The dust gathering into a letter is the whole
+   project, so the drifting specks say it outright every few of them — and a
+   letter is the one shape that cannot be mistaken for decoration. */
+.motes__one--glyph {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  /* A letter carries its own glow in the text, not around a box that is not
+     there: the speck's `box-shadow` would draw a halo around an invisible
+     square and give the shape away. */
+  box-shadow: none;
+  text-shadow: 0 0 12px rgba(255, 183, 3, 0.6);
+  color: var(--accent);
+  font-family: var(--font);
+  font-weight: 700;
+  line-height: 1;
+  /* **Letters turn; dust does not.** A letter rising dead straight and dead
+     level is a character pasted on the background. Giving the letters their own
+     keyframes — the same rise, with a lean that builds and then unwinds — is
+     what makes them read as writing drifting through the page: «كثر في
+     الخلفية حركة الحروف».
+
+     The turn is small on purpose. A letter past about fifteen degrees stops
+     being read and starts being a shape, and an Arabic letter upside down is
+     not a letter at all. */
+  animation-name: letter-drift;
 }
 
-.motes__one--2 {
-  left: 16%;
-  animation-duration: 21s;
-  animation-delay: 4s;
-  --drift: -16px;
-  width: 4px;
-  height: 4px;
+/* The English letters are not set in an Arabic face: Tajawal has Latin glyphs
+   and they are the weakest thing in it. */
+.motes__one--english {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.04em;
 }
 
-.motes__one--3 {
-  left: 25%;
-  animation-duration: 19s;
-  animation-delay: 11s;
-  --drift: 14px;
-  width: 5px;
-  height: 5px;
+/* **A shape is a picture, and keeps its own colours.** An emoji inherits no
+   `color`, so the amber and the glow do nothing for it — what it needs instead
+   is to be quieter than the letters, because a full-colour picture at a
+   letter's weight stops being background and starts competing with the
+   buttons. Sized smaller in `menuMotes.ts`, and faded here. */
+.motes__one--shape {
+  text-shadow: none;
+  filter: saturate(0.7);
+  opacity: 0.8;
 }
 
-.motes__one--4 {
-  left: 34%;
-  animation-duration: 23s;
-  animation-delay: 2s;
-  --drift: -24px;
-  width: 7px;
-  height: 7px;
+@keyframes letter-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6) rotate(-6deg);
+  }
+
+  12% {
+    opacity: 0.78;
+  }
+
+  33% {
+    transform: translate3d(calc(var(--drift, 18px) * 1.6), -35vh, 0) scale(0.9) rotate(9deg);
+  }
+
+  66% {
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), -70vh, 0) scale(1) rotate(-4deg);
+  }
+
+  80% {
+    opacity: 0.6;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 18px), -105vh, 0) scale(1.08) rotate(7deg);
+  }
 }
 
-.motes__one--5 {
-  left: 43%;
-  animation-duration: 16s;
-  animation-delay: 15s;
-  --drift: 18px;
-  width: 4px;
-  height: 4px;
-}
-
-.motes__one--6 {
-  left: 51%;
-  animation-duration: 20s;
-  animation-delay: 7s;
-  --drift: -12px;
-}
-
-.motes__one--7 {
-  left: 59%;
-  animation-duration: 18s;
-  animation-delay: 19s;
-  --drift: 20px;
-  width: 5px;
-  height: 5px;
-}
-
-.motes__one--8 {
-  left: 67%;
-  animation-duration: 22s;
-  animation-delay: 9s;
-  --drift: -18px;
-}
-
-.motes__one--9 {
-  left: 74%;
-  animation-duration: 17s;
-  animation-delay: 23s;
-  --drift: 26px;
-  width: 4px;
-  height: 4px;
-}
-
-.motes__one--10 {
-  left: 82%;
-  animation-duration: 21s;
-  animation-delay: 13s;
-  --drift: -20px;
-  width: 5px;
-  height: 5px;
-}
-
-.motes__one--11 {
-  left: 89%;
-  animation-duration: 19s;
-  animation-delay: 5s;
-  --drift: 16px;
-}
-
-.motes__one--12 {
-  left: 95%;
-  animation-duration: 23s;
-  animation-delay: 17s;
-  --drift: -14px;
-  width: 4px;
-  height: 4px;
-}
-
-.motes__one--13 {
-  left: 30%;
-  animation-duration: 20s;
-  animation-delay: 26s;
-  --drift: 24px;
-  width: 5px;
-  height: 5px;
-}
-
-.motes__one--14 {
-  left: 63%;
-  animation-duration: 18s;
-  animation-delay: 29s;
-  --drift: -22px;
-}
-
-/* Fifteen to twenty-two, added when fourteen still read as too still. Paced
-   faster than the first fourteen — twelve to seventeen seconds rather than
-   sixteen to twenty-three — so the field has two speeds in it: a few specks
-   that cross while you are reading a line, and the slow ones behind them. A
-   single pace is a conveyor belt however many things are on it. */
-.motes__one--15 {
-  left: 4%;
-  animation-duration: 13s;
-  animation-delay: 6s;
-  --drift: -20px;
-  width: 4px;
-  height: 4px;
-}
-
-.motes__one--16 {
-  left: 21%;
-  animation-duration: 16s;
-  animation-delay: 22s;
-  --drift: 26px;
-}
-
-.motes__one--17 {
-  left: 38%;
-  animation-duration: 12s;
-  animation-delay: 13s;
-  --drift: -15px;
-  width: 3px;
-  height: 3px;
-}
-
-.motes__one--18 {
-  left: 47%;
-  animation-duration: 17s;
-  animation-delay: 31s;
-  --drift: 19px;
-  width: 5px;
-  height: 5px;
-}
-
-.motes__one--19 {
-  left: 56%;
-  animation-duration: 14s;
-  animation-delay: 9s;
-  --drift: -27px;
-}
-
-.motes__one--20 {
-  left: 72%;
-  animation-duration: 15s;
-  animation-delay: 24s;
-  --drift: 13px;
-  width: 4px;
-  height: 4px;
-}
-
-.motes__one--21 {
-  left: 84%;
-  animation-duration: 12s;
-  animation-delay: 35s;
-  --drift: -18px;
-  width: 3px;
-  height: 3px;
-}
-
-.motes__one--22 {
-  left: 92%;
-  animation-duration: 16s;
-  animation-delay: 16s;
-  --drift: 21px;
-}
+/* The column, pace, delay and drift of each speck arrive as inline custom
+   properties, from `ui/menuMotes.ts`. There were thirty-four rules here,
+   differing only in four numbers, which is a table living in a stylesheet. */
 
 /* ---- the icon tints ---- */
 
@@ -2082,7 +1929,7 @@ body {
   /* Heavier than `--panel` on purpose, and the one exception to the two
      weights: a toast says what the game just did, over a camera feed that can
      be any colour, and is the one surface that must never be hard to read. */
-  background: rgba(12, 22, 35, 0.94);
+  background: rgba(16, 13, 28, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 1rem;
   line-height: 1.6;

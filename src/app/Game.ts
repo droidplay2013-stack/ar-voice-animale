@@ -57,7 +57,7 @@ import { clearGlyphStencils } from '@/fx/ShapeSampler';
 import { VoiceAnswering } from '@/quiz/VoiceAnswering';
 import type { HearableLetter } from '@/quiz/hearLetter';
 import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
-import { chooseRecognition, createRecognizer } from '@/voice/createRecognizer';
+import { chooseRecognition, createRecognizer, scribeIsReady } from '@/voice/createRecognizer';
 import type { SpeechRecognizer } from '@/voice/SpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
 import { isLeadIn } from '@/guide/leadIn';
@@ -122,6 +122,32 @@ const FETCH_DISTANCE = 1.2;
  * Not a line length — a ceiling. The longest recorded line is under four.
  */
 const MAX_TALKING_SECONDS = 10;
+
+/**
+ * The poses that leave the dog off its feet.
+ *
+ * Measured, not assumed. Roll-over's window ends with the dog back on all four
+ * — the trick is a roll *and a recovery* — and shaking a paw is done from
+ * standing in the first place. Only sitting and lying down end down, and only
+ * those two need getting up from.
+ *
+ * It matters because the only way out of a held pose is to play it backwards,
+ * and a dog asked to come after a roll-over spent 8.4 seconds undoing the roll
+ * before it moved: «حركة تعال … لا تستجيب بعد استخدام حركات اخرى».
+ */
+/**
+ * How loud a whistle counts as started, and how quiet as finished.
+ *
+ * Two thresholds, not one: a whistle wavers, and a single threshold crossed
+ * four times on the way up is four orders.
+ */
+const WHISTLE_ON = 0.6;
+const WHISTLE_OFF = 0.35;
+
+const POSES_OFF_ITS_FEET: ReadonlySet<AnimalClip> = new Set([
+  AnimalClip.Sit,
+  AnimalClip.LieDown,
+]);
 
 /** Jumps per «اقفز». One looks like a glitch; two reads as deliberate. */
 const HOPS_PER_JUMP = 2;
@@ -271,6 +297,9 @@ export class Game implements Disposable {
    * waiting is what makes the walk right as well as the posture.
    */
   private standingUpFor: Destination | undefined;
+  /** Edge latches for the two transient noises. See `answerNoises`. */
+  private wasClapping = false;
+  private wasSnapping = false;
   private intro: IntroShow | undefined;
   private introGiveUp: ReturnType<typeof setTimeout> | undefined;
   /** The letter the genie is asking about, and the row it is offering. */
@@ -419,6 +448,9 @@ export class Game implements Disposable {
     // every mode below builds its ears from the answer, and it is one local
     // request — the AR session itself takes far longer.
     await chooseRecognition(this.context.logger);
+    // Again, now that the answer is this mode's: the dog's noises need the
+    // microphone and may only have it when the server is doing the hearing.
+    this.openMicrophone(content);
 
     const result = await this.ar.start();
     if (!result.ok) return result;
@@ -1253,10 +1285,26 @@ export class Game implements Disposable {
       ? ['correct', 'word', 'ready'].includes(this.english.currentPhase)
       : this.studio
         ? ['drawing', 'holding', 'admiring'].includes(this.studio.currentPhase)
-        : undefined;
+        : // The dog has no phases: a child may whistle at it whenever they
+          // like, which is the whole character of the mode. `answerNoises`
+          // handles the mode's own question, which is whether the dog is busy.
+          this.content === 'animal'
+          ? true
+          : undefined;
     if (playable === undefined) return;
 
     const sound = room.read();
+
+    if (this.content === 'animal') {
+      // The meter, so a parent can see the microphone is alive, and the three
+      // noises bound to the three tricks they each belong to.
+      this.context.bus.emit('audio:room', {
+        level: sound.level,
+        blow: Math.max(sound.blow, sound.whistle),
+      });
+      this.answerNoises(sound);
+      return;
+    }
     // Always published, whatever the phase: the HUD shows this as a live
     // meter, and a meter that only moves after an answer cannot tell a parent
     // whether the microphone works at all.
@@ -1281,12 +1329,67 @@ export class Game implements Disposable {
     }
     if (sound.snap) this.context.bus.emit('audio:snap', {});
     this.context.bus.emit('audio:whistle', { strength: sound.whistle });
-    // A whistle is how a dog is actually called to a trick, so it asks for the
-    // one every child tries first. Edge-latched: a whistle is held for a
-    // second or more and the roll must happen once, at the start of it.
-    const whistling = sound.whistle > 0.6;
-    if (whistling && !this.wasWhistling) this.rollOver();
-    this.wasWhistling = sound.whistle > 0.35;
+  }
+
+  /**
+   * The three noises a child makes at a dog, each bound to the trick it fits.
+   *
+   * **Edge-latched, every one of them.** A whistle is held for a second or
+   * more, a clap carries across several frames, and sixty orders a second is
+   * not a dog, it is a seizure. Each fires once, at the start of the noise.
+   *
+   * **And nothing interrupts a trick in progress.** A clap during a roll-over
+   * used to be a second order on top of the first; now the dog finishes what it
+   * is doing. This is also what keeps a dog from being whistled across the
+   * table and clapped into a jump in the same breath.
+   */
+  private answerNoises(sound: {
+    readonly clap: boolean;
+    readonly snap: boolean;
+    readonly whistle: number;
+  }): void {
+    const whistling = sound.whistle > WHISTLE_ON;
+    const startedWhistling = whistling && !this.wasWhistling;
+    this.wasWhistling = sound.whistle > WHISTLE_OFF;
+
+    if (this.busyWithATrick()) {
+      // Latches still advance while it is busy, or the noise that was ignored
+      // fires the instant the trick ends.
+      this.wasClapping = sound.clap;
+      this.wasSnapping = sound.snap;
+      return;
+    }
+
+    // A whistle calls a dog. Every child tries it, and the dog should arrive
+    // and say so — «اجعل التصفير يجعله يأتي وينبح».
+    if (startedWhistling) {
+      // Barking on arrival is `travelToChild`'s doing, not a second step here:
+      // every journey to the child ends in a bark, however it was asked for.
+      this.orderByNoise(CommandAction.Come);
+      return;
+    }
+    // A clap is what you do at something to make it jump.
+    if (sound.clap && !this.wasClapping) {
+      this.wasClapping = true;
+      this.orderByNoise(CommandAction.Jump);
+      return;
+    }
+    this.wasClapping = sound.clap;
+    // And a snap is what gets a trick out of a dog.
+    if (sound.snap && !this.wasSnapping) {
+      this.wasSnapping = true;
+      this.orderByNoise(CommandAction.RollOver);
+      return;
+    }
+    this.wasSnapping = sound.snap;
+  }
+
+  /** True while the dog is in the middle of doing something it was told. */
+  private busyWithATrick(): boolean {
+    if (this.motion?.busy) return true;
+    if (this.standingUpFor) return true;
+    const held = this.animator?.playing;
+    return held !== undefined && !isLoopingClip(held);
   }
 
   private openMicrophone(content: GameContent): void {
@@ -1300,7 +1403,25 @@ export class Game implements Disposable {
     //
     // The whistle therefore does not roll the dog over on a phone. Saying
     // «تدحرج» does, and always did.
-    if (content !== 'english' && content !== 'arabic' && content !== 'studio') return;
+    if (content === 'animal') {
+      // **The dog can hear noises, but only when its ears are the server's.**
+      //
+      // The arbitration this used to fear is real and specific: Android
+      // refuses to let `SpeechRecognition` and `getUserMedia` hold the
+      // microphone together, so opening this under the browser's recogniser
+      // costs the mode its whole point — «يا كلب اجلس» stops working. But two
+      // `getUserMedia` streams in one page are ordinary, and that is all
+      // `ScribeRecognizer` is. When the server does the hearing there is no
+      // contention to arbitrate, so the whistle, the clap and the snap can
+      // have the device at the same time as the orders.
+      //
+      // Called twice per mode for this: once before `chooseRecognition`, when
+      // the answer is last mode's and this returns, and once after, when it is
+      // this mode's and it does not.
+      if (!scribeIsReady()) return;
+    } else if (content !== 'english' && content !== 'arabic' && content !== 'studio') {
+      return;
+    }
     const room = (this.room ??= new MicLevel(this.context.logger));
 
     // **They take turns, and the turn is the phase.**
@@ -1626,16 +1747,26 @@ export class Game implements Disposable {
    * Separate from `obey` because nothing was *said* — there is no transcript
    * to parse and no feedback line that quotes one.
    */
-  private rollOver(): void {
-    if (this.content !== 'animal' || !this.animator?.supports(AnimalClip.RollOver)) return;
-    // Through the same door as a spoken order, so a whistle stops a dog that
-    // is walking instead of rolling it over while it slides.
-    if (!this.performCommand(CommandAction.RollOver)) return;
-    const definition = COMMAND_DEFINITIONS.find(
-      (entry) => entry.action === CommandAction.RollOver,
-    );
+  /**
+   * One of the three noises, turned into an order.
+   *
+   * **Which noise means which trick is not arbitrary.** A child calls a dog by
+   * whistling, claps at something to make it jump, and snaps to get a trick out
+   * of it — so a whistle brings it over barking, a clap makes it jump, and a
+   * snap rolls it over. Asked for as «اربطهم حسب تناسبهم مع الحركة».
+   *
+   * Through the same door as a spoken order, so a noise stops a dog that is
+   * walking instead of rolling it over while it slides — and so the caption
+   * says the same thing either way. A child who whistles and a child who says
+   * «تعال» are asking for exactly the same thing and get exactly the same
+   * answer.
+   */
+  private orderByNoise(action: CommandAction): void {
+    if (this.content !== 'animal') return;
+    if (!this.performCommand(action)) return;
+    const definition = COMMAND_DEFINITIONS.find((entry) => entry.action === action);
     this.context.bus.emit('command:heard', {
-      action: CommandAction.RollOver,
+      action,
       feedback: definition?.feedback ?? '',
     });
   }
@@ -1747,13 +1878,26 @@ export class Game implements Disposable {
    */
   private setOff(destination: Destination): void {
     const animator = this.animator;
-    const down = animator?.playing;
-    if (animator && down && !isLoopingClip(down)) {
+    const held = animator?.playing;
+    if (!animator || !held || isLoopingClip(held)) {
+      this.standingUpFor = undefined;
+      this.motion?.travelTo(destination);
+      return;
+    }
+
+    if (POSES_OFF_ITS_FEET.has(held)) {
+      // Off its feet, so it has to get up first, and the journey waits. Both
+      // of these are quick: sitting rewinds in 0.36 s, lying down has an
+      // animated exit that runs forward in 1.6 s.
       this.standingUpFor = destination;
       animator.play(AnimalClip.Idle);
       return;
     }
+
+    // A trick that ends on the dog's feet. Back to the resting clip, but
+    // without unwinding the trick to get there — see `PlayOptions.skipExit`.
     this.standingUpFor = undefined;
+    animator.play(AnimalClip.Idle, { skipExit: true });
     this.motion?.travelTo(destination);
   }
 

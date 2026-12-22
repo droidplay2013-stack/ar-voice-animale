@@ -16,6 +16,19 @@ const DEFAULT_FADE_SECONDS = 0.3;
 export interface PlayOptions {
   readonly loop?: boolean;
   readonly fadeSeconds?: number;
+  /**
+   * Go straight to the clip, without leaving the held pose first.
+   *
+   * The exit is the held pose played backwards, at the speed it was animated.
+   * That is right when the pose is a short one the dog has to come out of —
+   * sitting takes 0.36 s — and wrong when it is a whole trick: rewinding the
+   * roll-over takes 8.4 seconds, during which the dog is visibly undoing it and
+   * answering nothing. Reported as «تعال لا تستجيب بعد استخدام حركات
+   * اخرى».
+   *
+   * Tricks that end on the dog's feet need no exit at all. Use this for those.
+   */
+  readonly skipExit?: boolean;
 }
 
 interface TimeWindow {
@@ -145,7 +158,7 @@ export class AnimalAnimator implements Disposable {
 
     const window = this.windows.get(clip);
     if (window) {
-      this.playWindow(clip, window, loop);
+      this.playWindow(clip, window, loop, options.skipExit ?? false);
       return true;
     }
 
@@ -240,11 +253,11 @@ export class AnimalAnimator implements Disposable {
    * travels along the timeline itself, which is always anatomically valid
    * because the artist animated it.
    */
-  private playWindow(clip: AnimalClip, window: TimeWindow, loop: boolean): void {
+  private playWindow(clip: AnimalClip, window: TimeWindow, loop: boolean, skipExit: boolean): void {
     this.current?.stop();
     this.current = undefined;
 
-    const exit = this.buildExitStep(clip);
+    const exit = skipExit ? undefined : this.buildExitStep(clip);
     const main: Step = { clip, from: window.from, to: window.to, loop, reverse: false };
 
     this.steps = exit ? [exit, main] : [main];

@@ -3,6 +3,7 @@ import { DisposableStore } from '@/core/Disposable';
 import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
 import { createGuideFace } from '../guideFace';
+import { MENU_MOTES } from '../menuMotes';
 import { createModeIcon } from '../menuIcons';
 import { el, type Screen } from '../Screen';
 import {
@@ -85,49 +86,6 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
   { label: 'المهمّات', event: 'ui:missions-requested', mode: 'missions', modifier: 'soon' },
 ];
 
-/**
- * The drifting specks, and which of them are letters.
- *
- * Fifteen letters among twenty-two motes. All of them as letters would be an
- * alphabet chart floating behind the page; none would be dust that means
- * nothing.
- *
- * The ratio held at a little under half through nine → fourteen → twenty-two,
- * and then went past it on purpose: «كثر في الخلفية حركة الحروف». What
- * changed is not just the count — the letters now turn as they rise (see
- * `.motes__one--letter`), so the page behind the buttons reads as writing
- * drifting through it rather than specks with a few characters among them.
- * Plain dust is still a third of them, which is what keeps it from being a
- * chart.
- *
- * `undefined` is a plain speck. They are listed rather than chosen at random so
- * that the letters land in columns that are spread across the page — the random
- * version put three of them in the right-hand third on the first reload.
- */
-const MOTES: readonly (string | undefined)[] = [
-  'أ',
-  undefined,
-  'د',
-  'ب',
-  undefined,
-  'س',
-  'ط',
-  undefined,
-  'م',
-  undefined,
-  'ر',
-  'ل',
-  undefined,
-  'ن',
-  undefined,
-  'ج',
-  'ق',
-  undefined,
-  'ع',
-  undefined,
-  'ح',
-  'هـ',
-];
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
 export class MenuScreen implements Screen {
@@ -259,16 +217,29 @@ export class MenuScreen implements Screen {
         el('span', { className: 'aurora__one aurora__one--2' }),
         el('span', { className: 'aurora__one aurora__one--3' }),
       ]),
-      el('div', { className: 'motes', attrs: { 'aria-hidden': 'true' } }, [
-        ...Array.from({ length: MOTES.length }, (_, i) =>
+      el(
+        'div',
+        { className: 'motes', attrs: { 'aria-hidden': 'true' } },
+        MENU_MOTES.map((mote) =>
           el('span', {
-            className: MOTES[i]
-              ? `motes__one motes__one--${i + 1} motes__one--letter`
-              : `motes__one motes__one--${i + 1}`,
-            ...(MOTES[i] ? { text: MOTES[i] } : {}),
+            className: mote.glyph
+              ? `motes__one motes__one--glyph motes__one--${mote.kind}`
+              : 'motes__one',
+            ...(mote.glyph ? { text: mote.glyph } : {}),
+            // Inline, because a column and a pace are **data**: this was
+            // thirty-four near-identical CSS rules differing in four numbers.
+            // See `menuMotes.ts` for where they come from.
+            attrs: {
+              style:
+                `left:${mote.left}%;` +
+                `animation-duration:${mote.seconds}s;` +
+                `animation-delay:${mote.delay}s;` +
+                `--drift:${mote.drift}px;` +
+                (mote.glyph ? `font-size:${mote.size}rem` : `width:${mote.size}px;height:${mote.size}px`),
+            },
           }),
         ),
-      ]),
+      ),
     ]);
   }
 

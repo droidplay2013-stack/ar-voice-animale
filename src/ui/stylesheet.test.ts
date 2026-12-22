@@ -219,21 +219,8 @@ describe('the stylesheet', () => {
         .filter((value) => value > 0);
       expect(Math.max(...peak)).toBeGreaterThanOrEqual(0.6);
 
-      // Every column crosses in under half a minute, and there are enough of
-      // them that the page is never empty.
-      const columns = [...css.matchAll(/\.motes__one--(\d+) \{[\s\S]*?animation-duration:\s*(\d+)s/g)];
-      expect(columns.length).toBeGreaterThanOrEqual(20);
-      for (const [, which, seconds] of columns) {
-        expect(Number(seconds), `column ${which} drifts too slowly to notice`).toBeLessThan(25);
-      }
-      // Two speeds in the field, not one: a single pace is a conveyor belt
-      // however many specks are on it.
-      const paces = columns.map(([, , seconds]) => Number(seconds));
-      // Some that cross while you are reading a line, and the slow ones behind
-      // them. The spread alone is not enough: four fast columns slowed to the
-      // middle of the range leaves the spread wide and the field uniform.
-      expect(paces.filter((seconds) => seconds <= 14).length).toBeGreaterThanOrEqual(3);
-      expect(paces.filter((seconds) => seconds >= 19).length).toBeGreaterThanOrEqual(3);
+      // The columns and paces themselves live in `ui/menuMotes.ts` now, and
+      // are checked there: a column is data, not a style rule.
     });
 
     it('wanders the dust up instead of firing it in a straight line', () => {
@@ -292,7 +279,19 @@ describe('the stylesheet', () => {
     it('turns the drifting letters, and only the letters', () => {
       // A letter rising dead straight and dead level is a character pasted on
       // the background: «كثر في الخلفية حركة الحروف».
-      expect(rule_of(css, '.motes__one--letter')).toMatch(/animation-name:\s*letter-drift/);
+      expect(rule_of(css, '.motes__one--glyph')).toMatch(/animation-name:\s*letter-drift/);
+
+      // **And in that order.** All three selectors have the same specificity,
+      // so source order is the whole cascade here: the base sets the animation,
+      // the glyph rule replaces its name, and reduced motion turns it off. Put
+      // the base last and every letter silently drifts without turning — which
+      // happened, and which the text of the rules cannot show.
+      const base = css.indexOf('\n.motes__one {');
+      const glyph = css.indexOf('\n.motes__one--glyph {');
+      const stopped = css.indexOf('\n  .motes__one,');
+      expect(base, 'the base rule is gone').toBeGreaterThan(0);
+      expect(glyph, 'the glyph rule comes before the base it overrides').toBeGreaterThan(base);
+      expect(stopped, 'reduced motion comes before the rules it silences').toBeGreaterThan(glyph);
 
       const letter = css.slice(css.indexOf('@keyframes letter-drift'));
       const body = letter.slice(0, letter.indexOf('\n}'));
