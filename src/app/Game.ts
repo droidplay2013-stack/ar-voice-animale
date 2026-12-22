@@ -1975,6 +1975,35 @@ export class Game implements Disposable {
       motion.travelTo(waiting);
     }
 
+    // **The simulation runs every frame, busy or not.** This used to return
+    // here, and everything below it — `motion.update`, and with it `settle` —
+    // stopped running the instant a journey ended. `settle` is the only thing
+    // that fades the generated walk back out of the legs, so the gesture was
+    // left frozen at whatever authority it last had: full, with a stride phase
+    // stuck mid-step, or with a hop's 22° crouch and 34° tuck held on all four
+    // legs for the rest of the session. And `captureStanding` only runs while
+    // the gesture is quiet, so the standing reference went stale with it.
+    //
+    // Both of the faults reported came out of that one line. «تجعل ارجله
+    // jitters» is the frozen walk fighting each new clip; «احيانا تختفي الرجل
+    // الامامية التي يصافح بها» is a shake-paw clip raising a leg that a
+    // stuck tuck immediately folds back into the chest.
+    //
+    // Running it always costs four quaternion slerps on a still dog, which is
+    // nothing, and it is what lets the legs come back to the clip gradually
+    // instead of being dropped.
+    const reading = motion.update(delta);
+    dog.position.set(reading.x, reading.lift, reading.z);
+    dog.rotation.y = reading.yaw;
+    // The legs. Applied after the mixer, in `renderFrame`, so only handed over
+    // here — the body's part of the motion is the two lines above.
+    this.gait?.drive(reading);
+    // The shadow belongs to the stage, not to the animal, so it has to be told.
+    if (this.stage instanceof ARStage) this.stage.setAnimalOffset(reading.x, reading.z);
+    if (reading.finished) this.arrive();
+
+    // Only the bookkeeping of a journey in progress is skipped when there is
+    // none. A dog standing still has nowhere to be re-aimed.
     if (!motion.busy && !this.following) return;
 
     // A child being followed is a moving target, and the goalposts move with
@@ -1994,17 +2023,6 @@ export class Game implements Disposable {
         });
       }
     }
-
-    const reading = motion.update(delta);
-    dog.position.set(reading.x, reading.lift, reading.z);
-    dog.rotation.y = reading.yaw;
-    // The legs. Applied after the mixer, in `renderFrame`, so only handed over
-    // here — the body's part of the motion is the three lines above.
-    this.gait?.drive(reading);
-    // The shadow belongs to the stage, not to the animal, so it has to be told.
-    if (this.stage instanceof ARStage) this.stage.setAnimalOffset(reading.x, reading.z);
-
-    if (reading.finished) this.arrive();
   }
 
   /** The end of a journey: the second leg of a fetch, or a bark. */
@@ -2544,10 +2562,14 @@ export class Game implements Disposable {
   private updateAnimalLiveliness(delta: number): void {
     if (this.content !== 'animal' || this.animal?.visible !== true) return;
 
+    const held = this.animator?.playing;
     const act = this.alive.tick(delta, {
       talking: this.animalTalking,
       moving: this.motion?.busy === true,
       canBark: this.canBark(),
+      // The same two poses `setOff` has to stand the dog up out of, and for the
+      // same reason: these are the ones that end with it off its feet.
+      settled: held !== undefined && POSES_OFF_ITS_FEET.has(held),
     });
 
     if (act === 'bark') this.barkToTheChild();

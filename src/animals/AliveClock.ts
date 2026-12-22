@@ -24,6 +24,14 @@ export interface AliveWorld {
   readonly moving: boolean;
   /** This animal has bark sounds at all. */
   readonly canBark: boolean;
+  /**
+   * The dog is off its feet — sitting, or lying down.
+   *
+   * It still amuses itself, but not by jumping: «عندما ينام يقفز تلقائيا لا
+   * نريد». A child who has just told a dog to lie down and watched it bounce
+   * off the floor has been told that the word did not take.
+   */
+  readonly settled: boolean;
 }
 
 export class AliveClock {
@@ -64,7 +72,12 @@ export class AliveClock {
     // Barks and hops alternate: two barks running sound like a loop, while a
     // bark and then a bounce reads as a dog amusing itself. A silent animal
     // hops every time rather than standing still every other turn.
-    return this.barksNext && world.canBark ? 'bark' : 'hop';
+    if (this.barksNext && world.canBark) return 'bark';
+    // A dog on the floor barks from the floor, and does not get up to bounce.
+    // It is never silent *and* settled in this project — the dog has barks —
+    // but an animal added later without them simply stays as it was put.
+    if (world.settled) return world.canBark ? 'bark' : 'nothing';
+    return 'hop';
   }
 
   private nextGap(): number {

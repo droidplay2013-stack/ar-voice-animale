@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALIVE_GAP_MAX, ALIVE_GAP_MIN, AliveClock, type AliveWorld } from './AliveClock';
 
-const FREE: AliveWorld = { talking: false, moving: false, canBark: true };
+const FREE: AliveWorld = { talking: false, moving: false, canBark: true, settled: false };
 /** Mid-range, so a wait is the same every time and the tests are not a gamble. */
 const steady = () => 0.5;
 const GAP = ALIVE_GAP_MIN + 0.5 * (ALIVE_GAP_MAX - ALIVE_GAP_MIN);
@@ -74,7 +74,7 @@ describe('AliveClock', () => {
 
   it('hops every time when the animal has no bark sounds', () => {
     const clock = new AliveClock(steady);
-    const mute = { ...FREE, canBark: false };
+    const mute = { ...FREE, canBark: false, settled: false };
 
     // A second animal with no sounds must not stand still every other turn.
     expect(runUntilAction(clock, mute)).toBe('hop');
@@ -97,5 +97,37 @@ describe('AliveClock', () => {
       expect(wait).toBeGreaterThanOrEqual(ALIVE_GAP_MIN);
       expect(wait).toBeLessThanOrEqual(ALIVE_GAP_MAX);
     }
+  });
+  it('does not get a dog off the floor to bounce', () => {
+    // «عندما ينام يقفز تلقائيا لا نريد». A child who tells a dog to lie down and
+    // then watches it bounce off the floor has been shown that the word did
+    // not take.
+    const settled: AliveWorld = { ...FREE, settled: true };
+    const clock = new AliveClock(steady);
+
+    // Eight turns is long enough that the bark/hop alternation would have
+    // offered a hop four times over.
+    for (let turn = 0; turn < 8; turn += 1) {
+      expect(runUntilAction(clock, settled)).toBe('bark');
+    }
+  });
+
+  it('settles for silence rather than a bounce when the animal has no voice', () => {
+    // Not the dog — it barks — but an animal added later without sounds must
+    // not fall back to the one thing a lying animal cannot do.
+    const mute: AliveWorld = { ...FREE, canBark: false, settled: true };
+    const clock = new AliveClock(steady);
+
+    expect(runUntilAction(clock, mute)).toBe('nothing');
+  });
+
+  it('still bounces when the dog is on its feet', () => {
+    // The guard above must not have turned the fidget off altogether.
+    const clock = new AliveClock(steady);
+    const seen = new Set<string>();
+
+    for (let turn = 0; turn < 6; turn += 1) seen.add(runUntilAction(clock, FREE));
+    expect(seen).toContain('hop');
+    expect(seen).toContain('bark');
   });
 });
