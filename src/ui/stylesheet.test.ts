@@ -276,6 +276,56 @@ describe('the stylesheet', () => {
       expect(rule_of(css, '.menu__mark')).toMatch(/position:\s*relative/);
     });
 
+    it('drops the field down the page rather than lifting it up', () => {
+      // «اجعل الرموز تعوم من فوق للاسفل». Direction lives in two places that
+      // must agree — the edge a speck is anchored to, and the sign of the
+      // travel — and getting one of them alone turns the whole field into
+      // specks that start offscreen and never arrive. Nothing caught the
+      // change when it was made, which is why this is here.
+      expect(rule_of(css, '.motes__one')).toMatch(/\btop:\s*-/);
+      expect(rule_of(css, '.motes__one'), 'anchored to both edges').not.toMatch(/\bbottom:/);
+
+      for (const name of ['mote-drift', 'letter-drift']) {
+        const frames = css.slice(css.indexOf(`@keyframes ${name}`));
+        const body = frames.slice(0, frames.indexOf('\n}\n'));
+        const travel = [...body.matchAll(/,\s*(-?[\d.]+)vh,/g)].map(([, v]) => Number(v));
+        expect(travel.length, `${name} does not travel`).toBeGreaterThanOrEqual(3);
+        // Every waypoint is downward, and the last one is clear of the screen.
+        expect(Math.min(...travel), `${name} still rises`).toBeGreaterThan(0);
+        expect(Math.max(...travel)).toBeGreaterThan(100);
+      }
+    });
+
+    it('keeps the page a saturated navy rather than a grey that leans blue', () => {
+      // Reported twice, and the second time as the thing not to repeat: «لكن
+      // لا تجعله شاحبا». In a dark palette paleness is a want of chroma, not
+      // of light — #0d1b2a is a perfectly dark colour that a phone renders as
+      // grey because it is only about half saturated. So the floor is on
+      // saturation at the hue, not on brightness.
+      const hex = (name: string): string => {
+        const found = new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(css);
+        expect(found, `--${name} is not a flat hex colour any more`).not.toBeNull();
+        return found![1]!;
+      };
+
+      for (const name of ['bg', 'bg-soft', 'surface']) {
+        const value = hex(name);
+        const r = parseInt(value.slice(1, 3), 16) / 255;
+        const g = parseInt(value.slice(3, 5), 16) / 255;
+        const b = parseInt(value.slice(5, 7), 16) / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const light = (max + min) / 2;
+        const saturation = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
+
+        expect(b, `--${name} is no longer blue-dominant`).toBeGreaterThan(r);
+        expect(b).toBeGreaterThan(g);
+        expect(saturation, `--${name} (${value}) is washed out`).toBeGreaterThan(0.6);
+        // Dark enough that white text sits on it without a panel.
+        expect(light, `--${name} (${value}) is too light for the text on it`).toBeLessThan(0.25);
+      }
+    });
+
     it('turns the drifting letters, and only the letters', () => {
       // A letter rising dead straight and dead level is a character pasted on
       // the background: «كثر في الخلفية حركة الحروف».

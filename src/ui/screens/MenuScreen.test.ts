@@ -29,8 +29,8 @@ function mount(
   return { root, screen };
 }
 
-const drawer = (root: HTMLElement): HTMLDetailsElement =>
-  root.querySelector('.settings') as HTMLDetailsElement;
+const report = (root: HTMLElement): HTMLElement =>
+  root.querySelector('.settings') as HTMLElement;
 
 const cards = (root: HTMLElement): HTMLElement[] =>
   [...root.querySelectorAll('.asr__choice')] as HTMLElement[];
@@ -91,13 +91,19 @@ describe('the start page keeps the adult controls out of the way', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('folds the device report into a shut drawer', () => {
+  it('leaves the device report open, with nothing to press to read it', () => {
+    // «حالة الجهاز ابقها مفتوحة بدون مربع منسدل». It was a `<details>`
+    // that opened only on trouble, so on a working phone the adult saw one
+    // word and had to guess a tap would tell them whether the microphone was
+    // allowed.
     const { root, screen } = mount();
 
-    expect(drawer(root).open).toBe(false);
-    // Shut, not absent: nothing was taken away, and `<details>` keeps its
-    // contents in the document either way.
-    expect(drawer(root).contains(root.querySelector('.status'))).toBe(true);
+    const section = report(root);
+    expect(section.tagName).toBe('SECTION');
+    expect(section.querySelector('summary')).toBeNull();
+    expect(root.querySelector('details')).toBeNull();
+    // And the rows themselves are there, not merely reachable.
+    expect(section.contains(root.querySelector('.status'))).toBe(true);
     screen.dispose();
   });
 
@@ -110,7 +116,7 @@ describe('the start page keeps the adult controls out of the way', () => {
 
     const asr = root.querySelector('.asr');
     expect(asr).not.toBeNull();
-    expect(drawer(root).contains(asr)).toBe(false);
+    expect(report(root).contains(asr)).toBe(false);
     screen.dispose();
   });
 
@@ -138,10 +144,9 @@ describe('the start page keeps the adult controls out of the way', () => {
     screen.dispose();
   });
 
-  it('opens itself, and says so, when the device cannot do something', () => {
-    // The one moment this page has anything urgent to say is the moment the
-    // adult has no reason to go looking for it. A blocked microphone behind a
-    // shut drawer is a blocked microphone nobody is told about.
+  it('marks the report, and says why, when the device cannot do something', () => {
+    // Nothing has to open itself any more, but a red mark beside the heading
+    // is still read before three rows of grey text are.
     const { root, screen } = mount({
       webgl: true,
       webxr: true,
@@ -150,8 +155,7 @@ describe('the start page keeps the adult controls out of the way', () => {
       secureContext: false,
     });
 
-    expect(drawer(root).open).toBe(true);
-    expect(drawer(root).classList.contains('settings--alert')).toBe(true);
+    expect(report(root).classList.contains('settings--alert')).toBe(true);
     expect(root.querySelector('.settings__alert')).not.toBeNull();
     // And the reason, which is the only part that can be acted on.
     expect(root.querySelector('.status__why')?.textContent ?? '').not.toBe('');
@@ -162,18 +166,18 @@ describe('the start page keeps the adult controls out of the way', () => {
     const { root, screen } = mount();
 
     expect(root.querySelector('.settings__alert')).toBeNull();
-    expect(drawer(root).classList.contains('settings--alert')).toBe(false);
+    expect(report(root).classList.contains('settings--alert')).toBe(false);
     screen.dispose();
   });
 
-  it('keeps the credits outside the drawer, where the licence needs them', () => {
-    // CC-BY asks for attribution wherever the work appears. Behind a
-    // disclosure is attribution the licence has to take on trust.
+  it('keeps the credits outside the report, where the licence needs them', () => {
+    // CC-BY asks for attribution wherever the work appears, and not folded in
+    // with a technical readout.
     const { root, screen } = mount();
 
     const credits = root.querySelector('.credits') as HTMLElement;
     expect(credits).not.toBeNull();
-    expect(drawer(root).contains(credits)).toBe(false);
+    expect(report(root).contains(credits)).toBe(false);
     screen.dispose();
   });
 

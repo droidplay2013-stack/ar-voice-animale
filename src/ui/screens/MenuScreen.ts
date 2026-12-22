@@ -256,36 +256,33 @@ export class MenuScreen implements Screen {
    * six buttons they sat under. On a phone the page scrolled before the child
    * had touched anything, which is the whole of «واجهة… من غير تعقيد».
    *
-   * Nothing is removed. A native `<details>` keeps it one tap away, and brings
-   * the keyboard and screen-reader behaviour with it rather than having it
-   * rebuilt out of a button and `aria-expanded`.
+   * **No box to open.** It was a native `<details>`, opening itself only when
+   * something was wrong — which meant that on a working phone the adult saw
+   * the word and nothing else, and had to guess that a tap would tell them
+   * whether the microphone was allowed. «حالة الجهاز ابقها مفتوحة بدون
+   * مربع منسدل». Three short rows are not what made this page long — the
+   * recogniser switch's two paragraphs were, and those have their own section
+   * — so the rows are simply on the page, read at a glance, with no state to
+   * be in and nothing to discover.
    *
-   * **It opens itself when something is actually wrong.** A section that must
-   * be opened to find out the microphone is blocked is a section nobody opens:
-   * the one moment this page has anything urgent to say is the moment the adult
-   * does not know to look. The summary carries a mark too, so a closed section
-   * still reads as «there is something here» rather than as furniture.
+   * The warning mark stays beside the heading when something is wrong, because
+   * at a glance down a page of grey rows a red mark is still faster than
+   * reading three of them.
    */
   private buildSettings(context: GameContext): HTMLElement {
     const caps = context.capabilities;
     const deaf = describeVoiceBlocker(caps);
     const trouble = deaf !== undefined || describeArBlocker(caps) !== undefined || !caps.webgl;
 
-    const summary = el('summary', { className: 'settings__summary' }, [
+    const heading = el('h2', { className: 'settings__summary' }, [
       el('span', { className: 'settings__title', text: 'حالة الجهاز' }),
       ...(trouble ? [el('span', { className: 'settings__alert', text: '⚠' })] : []),
     ]);
 
     return el(
-      'details',
-      {
-        className: `settings${trouble ? ' settings--alert' : ''}`,
-        ...(trouble ? { attrs: { open: '' } } : {}),
-      },
-      [
-        summary,
-        el('div', { className: 'settings__body' }, [this.buildStatus(caps)]),
-      ],
+      'section',
+      { className: `settings${trouble ? ' settings--alert' : ''}` },
+      [heading, el('div', { className: 'settings__body' }, [this.buildStatus(caps)])],
     );
   }
 

@@ -2,21 +2,25 @@
    heavy CSS costs frames on the target device. */
 
 :root {
-  /* **Violet-leaning, not blue.** #0d1b2a and #16324f were a clean navy, which
-     a phone panel renders as grey: the page read as switched off rather than
-     as dark. Carrying a little red into the shadow is what makes a dark page
-     feel warm — and it puts the whole background in فوفو's own hue family
-     instead of across the wheel from it. «استخدم اسلوب اخر فيه اكثر
-     جمالا واناقة». */
-  --bg: #120f1f;
-  --bg-soft: #241d3b;
+  /* **Navy, and saturated enough to stay navy.** Asked for back: «نظام الألوان
+     ارجعه كالسابق . لكن لا تجعله شاحبا». The violet experiment is gone and the
+     blue is the page's hue again.
+
+     The two are not the same navy, though. #0d1b2a and #16324f sit at about
+     55% saturation, and a dark colour that weak is what reads as pale — grey
+     with a hint of blue, which is how a phone panel renders it and why the
+     page looked switched off the first time. Same hue, same lightness, chroma
+     pushed to ~72%: it is unmistakably blue at the depth it already had.
+     Paleness in a dark palette is a want of saturation, never of light. */
+  --bg: #07192f;
+  --bg-soft: #0e3458;
   /* **Opaque on purpose.** This was 8% white, so each row showed whatever part
      of the page lay behind it: the top row read noticeably lighter than the
      bottom one, and the colour tints on the badges inherited the difference. A
      solid panel is the same panel wherever it sits in the stack. It is the
      colour the translucent version happened to have halfway down, so the page
      looks as it did — only consistently. */
-  --surface: #2a2340;
+  --surface: #123a68;
   --text: #f4f7fb;
   --text-muted: #b7c4d6;
   --accent: #ffb703;
@@ -37,8 +41,8 @@
 
      `--panel` is the heavier relative, for the things that are read rather than
      glanced at: the back button and the genie's own line. */
-  --chip: rgba(16, 13, 28, 0.62);
-  --panel: rgba(16, 13, 28, 0.72);
+  --chip: rgba(7, 18, 32, 0.62);
+  --panel: rgba(7, 18, 32, 0.72);
 
   /* **One scale for what sits above what.** Three things used to share
      `z-index: 10` and the bottom of the screen — the toasts, the sizing panel
@@ -78,17 +82,17 @@ body {
      light sources in two colours, which is what a room lit by a lamp and a
      window looks like, and not what anybody calls elegant.
      
-     So the cool pool is gone and nothing replaced its hue. Everything
-     chromatic on this page now comes from one family — فوفو's amber through
-     to ember — and the depth comes from three things that add no colour at
-     all:
+     Then «نظام الألوان ارجعه كالسابق . لكن لا تجعله شاحبا» — so the
+     two lights are back, warm above and cool below, and the fault to avoid
+     this time is the other one: washing out. Both pools are a shade stronger
+     than they were, over a base with its blue put back in (see `--bg`), and
+     two colourless layers stay because neither adds a hue:
      
       - **A vignette.** The page darkens towards its edges, so the content sits
         in a pool of light rather than on a flat field. Large and weak, so no
-        row's surroundings change visibly across its own width.
-      - **A deeper, slightly violet base.** #0d1b2a was a blue a screen renders
-        as grey-navy; carrying a little red into the shadow is what makes a
-        dark page read as warm rather than as switched off.
+        row's surroundings change visibly across its own width — and it is what
+        keeps a two-light page from reading as evenly lit, which is the other
+        road to pale.
       - **Grain.** One screen of fine noise at three per cent. This is the part
         that does the most and is least often there: a smooth gradient across a
         dark blue is where phone panels band, and the stripes are unmissable
@@ -96,10 +100,10 @@ body {
         turbulence — no file, no request, and nothing to animate. */
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='0.33'/%3E%3C/svg%3E"),
-    radial-gradient(130% 70% at 50% -10%, rgba(255, 183, 3, 0.16), transparent 60%),
-    radial-gradient(100% 55% at 50% 108%, rgba(251, 133, 0, 0.07), transparent 66%),
-    radial-gradient(135% 105% at 50% 42%, transparent 38%, rgba(5, 8, 18, 0.55)),
-    linear-gradient(180deg, var(--bg-soft), var(--bg) 62%);
+    radial-gradient(125% 65% at 50% -8%, rgba(255, 183, 3, 0.16), transparent 62%),
+    radial-gradient(95% 52% at 50% 106%, rgba(80, 140, 200, 0.14), transparent 68%),
+    radial-gradient(135% 105% at 50% 42%, transparent 40%, rgba(2, 10, 22, 0.5)),
+    linear-gradient(180deg, var(--bg-soft), var(--bg) 60%);
   background-attachment: fixed;
   background-size: 100px 100px, auto, auto, auto, auto;
   color: var(--text);
@@ -1070,7 +1074,7 @@ body {
   bottom: -24vh;
   width: 86vw;
   height: 86vw;
-  background: radial-gradient(circle, rgb(255 140 70 / 0.06), rgb(255 140 70 / 0) 70%);
+  background: radial-gradient(circle, rgb(255 160 60 / 0.06), rgb(255 160 60 / 0) 70%);
   animation-duration: 31s;
   animation-delay: -7s;
   --wander-x: -13vw;
@@ -1088,7 +1092,7 @@ body {
   left: 34vw;
   width: 62vw;
   height: 62vw;
-  background: radial-gradient(circle, rgb(214 110 150 / 0.05), rgb(214 110 150 / 0) 72%);
+  background: radial-gradient(circle, rgb(120 170 230 / 0.06), rgb(120 170 230 / 0) 72%);
   animation-duration: 41s;
   animation-delay: -19s;
   --wander-x: -19vw;
@@ -1118,7 +1122,11 @@ body {
    screensaver — but now each speck is something you can follow. */
 .motes__one {
   position: absolute;
-  bottom: -12px;
+  /* **They fall.** «اجعل الرموز تعوم من فوق للاسفل» — anchored above the
+     top edge and travelling down, not below the bottom edge and travelling up.
+     Rising specks are embers off a fire; drifting down is snow, or letters
+     settling onto the page, which is nearer what this page is about. */
+  top: -12px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -1146,11 +1154,11 @@ body {
   }
 
   33% {
-    transform: translate3d(calc(var(--drift, 18px) * 1.6), -35vh, 0) scale(0.85);
+    transform: translate3d(calc(var(--drift, 18px) * 1.6), 35vh, 0) scale(0.85);
   }
 
   66% {
-    transform: translate3d(calc(var(--drift, 18px) * -0.7), -70vh, 0) scale(0.95);
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), 70vh, 0) scale(0.95);
   }
 
   80% {
@@ -1159,7 +1167,7 @@ body {
 
   100% {
     opacity: 0;
-    transform: translate3d(var(--drift, 18px), -105vh, 0) scale(1);
+    transform: translate3d(var(--drift, 18px), 105vh, 0) scale(1);
   }
 }
 
@@ -1221,11 +1229,11 @@ body {
   }
 
   33% {
-    transform: translate3d(calc(var(--drift, 18px) * 1.6), -35vh, 0) scale(0.9) rotate(9deg);
+    transform: translate3d(calc(var(--drift, 18px) * 1.6), 35vh, 0) scale(0.9) rotate(9deg);
   }
 
   66% {
-    transform: translate3d(calc(var(--drift, 18px) * -0.7), -70vh, 0) scale(1) rotate(-4deg);
+    transform: translate3d(calc(var(--drift, 18px) * -0.7), 70vh, 0) scale(1) rotate(-4deg);
   }
 
   80% {
@@ -1234,7 +1242,7 @@ body {
 
   100% {
     opacity: 0;
-    transform: translate3d(var(--drift, 18px), -105vh, 0) scale(1.08) rotate(7deg);
+    transform: translate3d(var(--drift, 18px), 105vh, 0) scale(1.08) rotate(7deg);
   }
 }
 
@@ -1434,49 +1442,27 @@ body {
   background: #16263a;
 }
 
+/* A heading now, not a control: no chevron, no pointer, nothing to press.
+   Everything that said «there is more this way» is gone, because there is not
+   — the rows are already under it. */
 .settings__summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 40px;
+  margin: 0;
   padding: 0 16px;
   color: var(--text-muted);
   font-size: 0.88rem;
   font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* Safari draws its own triangle through `::-webkit-details-marker` and ignores
-   `list-style`, so both have to be said. */
-.settings__summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The project's own chevron, turned to point down when the drawer is open —
-   the same glyph the menu buttons use, so one language for «there is more
-   this way». */
-.settings__summary::after {
-  content: '‹';
-  margin-inline-start: auto;
-  font-size: 1.4rem;
-  line-height: 1;
-  opacity: 0.45;
-  transition: transform 0.18s ease;
-}
-
-.settings[open] > .settings__summary::after {
-  transform: rotate(-90deg);
 }
 
 .settings__title {
   flex: none;
 }
 
-/* Something is actually wrong, and the drawer opens itself. The mark is on the
-   summary as well, so a drawer closed again still says there is something in
-   it rather than reading as furniture. */
+/* Something is actually wrong. The rows say so themselves now that they are
+   always visible, but a red mark on the heading is still read first. */
 .settings__alert {
   color: var(--bad);
   font-size: 0.95rem;
@@ -1493,18 +1479,11 @@ body {
   padding: 2px 12px 12px;
 }
 
-/* Inside the drawer the report sets its own spacing, so the margin it carries
-   for standing alone on the page would double it. It named `.asr` too until the
-   switch was lifted out onto the page. */
+/* The report sets its own spacing inside this section, so the margin it
+   carries for standing alone on the page would double it. */
 .settings__body > .status {
   width: 100%;
   margin: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings__summary::after {
-    transition: none;
-  }
 }
 
 /* The ASR switch on the start page.
@@ -1635,12 +1614,6 @@ body {
   font-size: 0.7rem;
   line-height: 1.55;
   text-align: center;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings__summary::after {
-    transition: none;
-  }
 }
 
 .status {
