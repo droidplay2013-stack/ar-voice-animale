@@ -1,8 +1,5 @@
 # The board: an Arduino Uno and a KY-038 as the game's ears
 
-Written for whoever wires the board and runs the game from it — not for the
-child, and not for someone reading the rest of `docs/`.
-
 The game has four sound effects: a clap, a finger snap, a whistle and a blow.
 Until now they came from the phone's own microphone. This document covers the
 second source: an **Arduino Uno** with a **KY-038** sound sensor, speaking to
