@@ -490,4 +490,62 @@ describe('the stone as something the rest of the scene can answer to', () => {
     expect(shader.indexOf('float dx =')).toBeLessThan(shader.indexOf('if (vLayer > 0.001)'));
     expect(shader).toMatch(/vec3 wall = [^;]*facing/);
   });
+
+  it('blurs its glow instead of stamping copies of the letter round it', () => {
+    // «عليه مثل ٣ ظلال متوهجة لا اريدها». The glow was twelve taps on two
+    // circles of six. At radii near a stroke's own width those taps do not
+    // merge into light — each is a legible displaced copy of the glyph, and
+    // the stone sat inside a rosette of glowing ghosts of itself.
+    //
+    // No test can run GLSL, so the tap pattern is rebuilt here from the
+    // shader's own numbers and measured. What is checked is the property that
+    // was violated, not the constants: enough taps, no two on the same circle,
+    // and no wide gap of angle for a ghost to stand out in.
+    const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
+    const start = source.indexOf('const GLOW_FRAGMENT_SHADER');
+    const shader = source.slice(start, source.indexOf('const GEM_VERTEX_SHADER', start));
+
+    const count = Number(/for \(int i = 0; i < (\d+); i\+\+\)/.exec(shader)?.[1]);
+    const step = Number(/float angle = float\(i\) \* ([0-9.]+);/.exec(shader)?.[1]);
+    const reach = Number(/float radius = ([0-9.]+) \* sqrt\(k\);/.exec(shader)?.[1]);
+    expect(count).toBeGreaterThanOrEqual(12);
+    expect(Number.isFinite(step)).toBe(true);
+    expect(Number.isFinite(reach)).toBe(true);
+
+    const taps = [...Array(count)].map((_, i) => {
+      const k = (i + 0.5) / count;
+      return { angle: (i * step) % (Math.PI * 2), radius: reach * Math.sqrt(k) };
+    });
+
+    // Every tap at its own distance: a circle of taps all the same distance out
+    // is exactly what a rosette is.
+    const radii = new Set(taps.map((t) => t.radius.toFixed(4)));
+    expect(radii.size).toBe(count);
+
+    // And no empty wedge. A ghost is visible because the taps either side of
+    // it are far away in angle; with the gaps even and small there is nowhere
+    // for one to stand out.
+    const sorted = taps.map((t) => t.angle).sort((a, b) => a - b);
+    const gaps = sorted.map((a, i) =>
+      i === 0 ? a + Math.PI * 2 - sorted[sorted.length - 1]! : a - sorted[i - 1]!,
+    );
+    expect(Math.max(...gaps)).toBeLessThan(Math.PI / 4);
+  });
+
+  it('throws less light than the stone itself, so the stone is the bright thing', () => {
+    // The other half of «اريد ان يظهر كانه جسم واقعي». An object in a room
+    // throws a little light; a neon tube is light. At the old weights the air
+    // around the letter was bright enough to read as the tube's own glow.
+    const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
+    const start = source.indexOf('const GLOW_FRAGMENT_SHADER');
+    const shader = source.slice(start, source.indexOf('const GEM_VERTEX_SHADER', start));
+
+    const weights = /float light = halo \* ([0-9.]+) \+ wash \* ([0-9.]+);/.exec(shader);
+    const halo = Number(weights?.[1]);
+    const wash = Number(weights?.[2]);
+
+    // Both at their brightest at once — directly under the stroke, where the
+    // glow is strongest of all.
+    expect(halo + wash).toBeLessThan(0.6);
+  });
 });

@@ -731,28 +731,37 @@ const GLOW_FRAGMENT_SHADER = /* glsl */ `
     // nothing of its own accord and the quad has no visible edge.
     vec2 base = (vUv - 0.5) * uSpread + 0.5;
 
+    // **A spiral, not two rings.** Twelve taps on two circles are twelve
+    // displaced copies of the letter, and at radii near a stroke's own width
+    // they do not merge: they read as a rosette of glowing ghosts around the
+    // stone — «٣ ظلال متوهجة». Sixteen taps on a golden-angle spiral never
+    // repeat an angle and spread over every radius out to the edge, so what
+    // comes back is light rather than copies, for three more lookups.
     float acc = texture2D(uMap, base).r * 1.4;
     float weight = 1.4;
-    for (int ring = 1; ring <= 2; ring++) {
-      float radius = float(ring) * 0.045;
-      float ringWeight = 1.0 / float(ring);
-      for (int step = 0; step < 6; step++) {
-        float angle = (float(step) + float(ring) * 0.5) * 1.0472;
-        vec2 at = base + vec2(cos(angle), sin(angle)) * radius;
-        acc += texture2D(uMap, at).r * ringWeight;
-        weight += ringWeight;
-      }
+    for (int i = 0; i < 16; i++) {
+      float k = (float(i) + 0.5) / 16.0;
+      // sqrt, so the taps are spread evenly over the area and not bunched at
+      // the middle, and a falling weight so the far ones only soften the edge.
+      float radius = 0.13 * sqrt(k);
+      float angle = float(i) * 2.3999632;
+      float w = exp(-k * 2.2);
+      acc += texture2D(uMap, base + vec2(cos(angle), sin(angle)) * radius).r * w;
+      weight += w;
     }
-    // Raised to a fractional power so the halo spreads instead of hugging the
-    // stroke: a blur of a hard silhouette is still mostly hard.
-    float halo = pow(acc / weight, 0.6);
+    // Close to linear now. The old 0.6 lifted the faint taps until each ghost
+    // was a visible thing of its own; a smooth blur needs no such rescue.
+    float halo = pow(acc / weight, 0.85);
 
     // The wash. Measured in this quad's own space, so it reaches nothing
     // exactly where the quad ends whatever size the letter is.
     vec2 fromCentre = (vUv - 0.5) * 2.0;
     float wash = exp(-dot(fromCentre, fromCentre) * 3.1);
 
-    float light = halo * 0.62 + wash * 0.26;
+    // Halved. A solid object in a room throws a little light; it is not a
+    // lamp. What was here lit the air brightly enough that the letter read as
+    // a neon tube — the thing the stone was built to stop being.
+    float light = halo * 0.34 + wash * 0.18;
     if (light < 0.002) discard;
 
     // Deliberately kept under the stone's own brightness. This is the air
@@ -840,38 +849,55 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
       return;
     }
 
-    // Deep in the middle where the stone is thick, bright at the edges where it
-    // thins — which is how coloured glass actually reads.
-    vec3 colour = mix(uEdge, uCore, smoothstep(0.0, 0.55, thickness));
+    // **One body colour, reached quickly.** Spread over 0.55 — more than half
+    // the half-width of a stroke — the gradient never settled on a colour, so
+    // every stroke was a tube shading from its edge to its middle rather than
+    // an object with a colour. 0.3 leaves the middle of the stroke a plain,
+    // solid blue and keeps the shading for the edge, where a real surface
+    // turns away.
+    vec3 colour = mix(uEdge, uCore, smoothstep(0.0, 0.3, thickness));
 
-    // A rim that catches the light all round the silhouette.
-    float rim = pow(1.0 - smoothstep(0.0, 0.32, thickness), 2.0);
-    colour += uEdge * rim * 0.85;
+    // A rim that catches the light all round the silhouette — quietly. It was
+    // 0.85 over the outer third of the stroke, which is a white casing, not a
+    // highlight: a letter wearing two bright outlines reads as a glowing
+    // outline of a letter and not as a letter made of something.
+    float rim = pow(1.0 - smoothstep(0.0, 0.2, thickness), 2.0);
+    colour += uEdge * rim * 0.3;
 
     // A polished bevel: a bright band a little way inside the outline, the way
     // a cut edge catches light. This is what separates a stone from a sticker —
     // the outline stops being where the colour ends and becomes a surface that
-    // turns.
-    float bevel = smoothstep(0.0, 0.09, thickness) * (1.0 - smoothstep(0.09, 0.26, thickness));
-    colour += mix(uEdge, vec3(1.0), 0.3) * bevel * 0.8;
+    // turns. Narrowed and dimmed with the rim, for the same reason.
+    float bevel = smoothstep(0.0, 0.07, thickness) * (1.0 - smoothstep(0.07, 0.22, thickness));
+    colour += mix(uEdge, vec3(1.0), 0.25) * bevel * 0.3;
 
     // One travelling glint, so the stone is never flat while the child moves.
+    // A sheen that crosses it now, rather than a bright bar laid over it.
     float sweep = sin((vUv.x + vUv.y) * 6.0 - uTime * 1.1);
-    float glint = pow(max(sweep, 0.0), 18.0) * (0.35 + thickness);
-    colour += vec3(1.0) * glint * 0.5;
+    float glint = pow(max(sweep, 0.0), 14.0) * (0.2 + thickness * 0.5);
+    colour += vec3(1.0) * glint * 0.22;
 
-    colour += vec3(1.0) * pow(facing, 24.0) * 0.6;
+    // The specular: tighter and weaker, so it is a point of light on a surface
+    // rather than a lit band running the length of every stroke.
+    colour += vec3(1.0) * pow(facing, 36.0) * 0.4;
 
     // A stone is lit from inside as well as outside: light enters it, bounces
-    // around and comes back out of the thick parts. Without this the core goes
-    // to near-black against a dark room and the letter reads as an outline
-    // rather than a solid — which is exactly what it was supposed to stop being.
-    colour += uCore * (0.45 + thickness * 0.5);
-    colour *= 0.82 + facing * 0.55;
+    // around and comes back out of the thick parts. Kept, because without it
+    // the core goes to near-black against a dark room — but at a quarter of
+    // what it was, because at 0.45 the stone was its own light source and
+    // nothing could be read on it as shading.
+    colour += uCore * (0.1 + thickness * 0.3);
+
+    // **Where the solidity actually comes from.** Light and shade across the
+    // form, with a real dark side: 0.82 to 1.37 is a flat object lit evenly,
+    // 0.62 to 1.42 is one that has a top and an underside.
+    colour *= 0.62 + facing * 0.8;
 
     // Glass thins in the middle, not at the rim: the edges of a real stone are
     // where it is least see-through, because you are looking through more of it.
-    float body = mix(1.0, 0.35 + rim * 0.5 + bevel * 0.4, uGlass);
-    gl_FragColor = vec4(colour, edgeMask * body * uOpacity);
+    // Less see-through all round than it was — a thing the child can believe is
+    // sitting on the table has to stop the table showing through it.
+    float body = mix(1.0, 0.6 + rim * 0.3 + bevel * 0.2, uGlass);
+    gl_FragColor = vec4(colour, edgeMask * min(body, 1.0) * uOpacity);
   }
 `;
