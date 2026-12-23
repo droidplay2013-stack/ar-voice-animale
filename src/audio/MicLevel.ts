@@ -86,6 +86,29 @@ const PEAK_FORGET = 0.35;
 const MIN_PEAK_OVER_ROOM = 8;
 /** A clap must be this many times the recent average to count. */
 const CLAP_RATIO = 2.6;
+/**
+ * How far a strike's **loudest sample** must tower over the room.
+ *
+ * **The rule the snap was missing.** Everything else here is judged on the RMS
+ * over the analyser's window — twenty-one milliseconds at 48 kHz — and a strike
+ * is the one sound that does not fill its window. A clap's thump and ring take
+ * up about half of it, so its RMS is two fifths of its peak. A fingertip crack
+ * lasts three milliseconds, so its RMS is a fifth. Work that through and a snap
+ * has to peak *twice as loud as a clap* to clear the same RMS gate — so an
+ * ordinary snap at arm's length was dropped in silence while claps went
+ * through, which is «افرقع فلا يستجيب» down to the letter.
+ *
+ * Judged on the peak instead, the two are the same sound at the same distance.
+ * The board path reached this conclusion first and for the same reason, which
+ * is why a snap works there and did not here.
+ *
+ * Ten times the room, where the room is an RMS: steady noise peaks at under
+ * twice its own RMS, so this is about five times anything the room does by
+ * itself.
+ */
+const HIT_PEAK_OVER_ROOM = 10;
+/** …and this many times the recent peaks, so a steady clatter is not a strike. */
+const HIT_PEAK_RATIO = 3;
 /** …and this loud in absolute terms, so a cough in silence is not a clap. */
 const CLAP_OVER_ROOM = 5;
 /**
@@ -212,6 +235,8 @@ export class MicLevel implements RoomSense, Disposable {
    */
   private room = 1;
   private average = 0;
+  /** The recent loudest samples, mirroring `average`. See `HIT_PEAK_RATIO`. */
+  private peakAverage = 0;
   private sinceClap = CLAP_GAP;
   private lastTime: number | undefined;
   /** The acquisition in flight, so a second request joins it rather than failing. */
@@ -461,9 +486,15 @@ export class MicLevel implements RoomSense, Disposable {
 
     analyser.getFloatTimeDomainData(this.samples);
     let sum = 0;
+    // The loudest single sample, taken in the walk the loudness already makes.
+    // Free, and it is the only thing in the window that a three-millisecond
+    // crack puts its whole self into. See `HIT_PEAK_OVER_ROOM`.
+    let peakSample = 0;
     for (let i = 0; i < this.samples.length; i++) {
       const value = this.samples[i] as number;
       sum += value * value;
+      const size = value < 0 ? -value : value;
+      if (size > peakSample) peakSample = size;
     }
     const rms = Math.sqrt(sum / this.samples.length);
 
@@ -563,7 +594,16 @@ export class MicLevel implements RoomSense, Disposable {
           this.sinceClap = 0;
         }
       }
-    } else if (rms > clapFloor && rms > this.average * CLAP_RATIO && this.sinceClap >= CLAP_GAP) {
+    } else if (
+      this.sinceClap >= CLAP_GAP &&
+      // Either the window as a whole jumped — a clap, which fills it — or its
+      // loudest sample did, which is the only trace a crack leaves. Both lead
+      // into the same seventy-millisecond watch, and that watch is what rejects
+      // a shouted syllable; this only decides what is worth watching.
+      ((rms > clapFloor && rms > this.average * CLAP_RATIO) ||
+        (peakSample > this.room * HIT_PEAK_OVER_ROOM &&
+          peakSample > this.peakAverage * HIT_PEAK_RATIO))
+    ) {
       this.strike = rms;
       this.strikeBright = brightness(this.spectrum, this.binHz, this.power);
       this.ringing = 0;
@@ -573,7 +613,9 @@ export class MicLevel implements RoomSense, Disposable {
     // The room a strike is judged against is the room from *before* it, not the
     // strike's own tail, so the average stops while one is being weighed.
     if (this.weighing <= 0) {
-      this.average += (rms - this.average) * (1 - Math.exp(-3 * delta));
+      const chaseRoom = 1 - Math.exp(-3 * delta);
+      this.average += (rms - this.average) * chaseRoom;
+      this.peakAverage += (peakSample - this.peakAverage) * chaseRoom;
     }
 
     // Breath and a clap are both unvoiced noise; only their length tells them

@@ -24,6 +24,7 @@ function seeded(seed: number): () => number {
  */
 function installMicrophone(): {
   feed: (amplitude: number) => void;
+  crack: (peak: number, millis: number) => void;
   stopped: () => number;
   tick: () => void;
   sound: (kind: 'voice' | 'wind' | 'snap' | 'whistle') => void;
@@ -41,6 +42,18 @@ function installMicrophone(): {
 
   // Which spectrum to hand back: a voice is peaky and mid, wind is flat and low.
   let shape: 'voice' | 'wind' | 'snap' | 'whistle' = 'voice';
+
+  /**
+   * A crack that fills only part of the window, which is what a strike is.
+   *
+   * **The fixture could not express one.** Every waveform below is normalised
+   * to fill the whole buffer at the requested RMS, so «a snap» in these tests
+   * was a twenty-one-millisecond burst of noise — a short hiss, not a snap. A
+   * real fingertip crack lasts two or three milliseconds inside that window, so
+   * its RMS is a fifth of its peak, and a rule that reads the RMS sees a fifth
+   * of the sound. Nothing written against this fixture could have caught that.
+   */
+  let crack: { peak: number; millis: number } | undefined;
 
   // How many nodes are still wired into the context. The real fault this
   // counts was invisible for weeks: a capture node created inline, never held
@@ -66,6 +79,14 @@ function installMicrophone(): {
       // RMS of what comes out is still the amplitude the test asked for and
       // the arithmetic above stays readable.
       const rand = seeded(7);
+      if (crack) {
+        // Loud for its few milliseconds, silent for the rest of the window.
+        const loud = Math.max(1, Math.round((crack.millis / 1000) * 44100));
+        for (let i = 0; i < target.length; i++) {
+          target[i] = i < loud ? (rand() * 2 - 1) * crack.peak : 0;
+        }
+        return;
+      }
       if (shape === 'whistle') {
         // One tone and nothing else: a pure 2.5 kHz sine.
         const k = (2 * Math.PI * 2500) / 44100;
@@ -162,7 +183,13 @@ function installMicrophone(): {
   });
 
   return {
-    feed: (value: number) => (amplitude = value),
+    feed: (value: number) => {
+      crack = undefined;
+      amplitude = value;
+      return value;
+    },
+    /** A strike of `peak` amplitude lasting `millis`, the rest of the window silent. */
+    crack: (peak: number, millis: number): void => void (crack = { peak, millis }),
     stopped: () => stopped,
     contexts: () => built,
     connected: () => connected,
@@ -384,6 +411,87 @@ describe('MicLevel', () => {
     // A clap and a blow are both unvoiced noise; only their length separates
     // them. A clap is over in a twentieth of a second.
     expect(highest).toBeLessThan(0.1);
+    mic.dispose();
+  });
+
+  it('hears a snap that peaks as high as a clap, not twice as high', async () => {
+    // **The gate reads the average, and a snap is almost all peak.**
+    //
+    // A strike has to beat five times the room — measured as the RMS over the
+    // whole 21 ms window. A clap's thump and ring fill about half of that, so
+    // its RMS is two fifths of its peak. A fingertip crack fills three
+    // milliseconds of it, so its RMS is a fifth. The arithmetic that follows:
+    // a snap must peak twice as loud as a clap to clear the same gate, and a
+    // snap at ordinary arm's length does not. It is dropped in silence, with
+    // nothing on screen to say it was heard and rejected.
+    //
+    // Which is «افرقع فلا يستجيب» exactly, and why claps worked all along.
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+
+    hold(mic, rig, 0.01, 40);
+    rig.sound('snap');
+
+    // Twenty times the room at its loudest sample — a real snap at arm's
+    // length, and comfortably louder than the room by any honest measure.
+    rig.crack(0.2, 3);
+    let heard = { ...mic.read() };
+    rig.feed(0.01);
+    for (let i = 0; i < 8 && !heard.clap && !heard.snap; i++) {
+      rig.tick();
+      heard = { ...mic.read() };
+    }
+
+    expect(heard.snap || heard.clap, 'the snap was dropped without a word').toBe(true);
+    mic.dispose();
+  });
+
+  it('does not add two claps up into a breath', async () => {
+    // **The loosest of the four rules, met by accident.** Breath is unvoiced,
+    // not a whistle, above twice the room, for a fifth of a second — and a clap
+    // passes every clause of that but the last. One clap is too short. Two are
+    // not: the room estimate is a decaying minimum, so after the first clap the
+    // floor is still sitting where the silence was while the clap's tail is well
+    // above it, and the gap between two claps is never quiet enough to break the
+    // run. So the counter carries straight from one clap into the next.
+    //
+    // Which is the dog's «تدحرج» scattering the dust it was supposed to roll in.
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+
+    hold(mic, rig, 0.01, 40);
+    rig.sound('wind');
+
+    let highest = 0;
+    const clap = (): void => {
+      rig.feed(0.7);
+      rig.tick();
+      highest = Math.max(highest, mic.read().blow);
+      // Its tail, which is the part that keeps the counter fed.
+      for (const tail of [0.3, 0.14, 0.07, 0.03]) {
+        rig.feed(tail);
+        rig.tick();
+        highest = Math.max(highest, mic.read().blow);
+      }
+    };
+
+    clap();
+    // A fifth of a second apart, as two claps are.
+    for (let i = 0; i < 8; i++) {
+      rig.feed(0.012);
+      rig.tick();
+      highest = Math.max(highest, mic.read().blow);
+    }
+    clap();
+    for (let i = 0; i < 12; i++) {
+      rig.feed(0.012);
+      rig.tick();
+      highest = Math.max(highest, mic.read().blow);
+    }
+
+    expect(highest, 'two claps were heard as a breath').toBeLessThan(0.3);
     mic.dispose();
   });
 
