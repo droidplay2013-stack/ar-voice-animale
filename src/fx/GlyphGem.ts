@@ -171,6 +171,17 @@ export class GlyphGem implements Disposable {
   private readonly glowMaterial: ShaderMaterial;
   private texture: CanvasTexture | undefined;
   private readonly height: number;
+  /**
+   * What the sizes panel's «حجم الحروف» multiplies the height by.
+   *
+   * **The dial reached the dust and never the stone.** The dust's letter is
+   * what the child sees *while being asked*; the stone is what they see for
+   * the rest of the round, and it is the one they called too big. Its height
+   * was fixed in this file with no way in from outside, so the dial moved a
+   * letter that was already gone and left the letter on screen untouched —
+   * «لا زال حجم الحرف لا يتغير».
+   */
+  private heightScale = 1;
   private readonly maxWidth: number;
   private readonly resolution: number;
   private visibility = 0;
@@ -334,14 +345,33 @@ export class GlyphGem implements Disposable {
     this.material.uniforms['uMap']!.value = this.texture;
     this.glowMaterial.uniforms['uMap']!.value = this.texture;
 
-    // The quad carries the whole canvas, but the glyph fills only part of it.
-    // Sizing the quad to the requested height therefore makes the *letter* far
-    // smaller than asked — and, worse, a different size from the dust, which is
-    // fitted to the glyph's own bounding box. Scale the quad up by how much of
-    // it the glyph actually occupies, then shift it so the glyph's centre lands
-    // where the mesh is.
+    this.fitTo(raster);
+    this.mesh.visible = true;
+    return true;
+  }
+
+  /**
+   * Sizes and centres the quad for a raster already cut.
+   *
+   * Its own method so the dial can re-run it. Re-rasterising to change a size
+   * would redraw a 256-pixel distance field on every slider frame; the raster
+   * is the glyph's *shape*, which a size does not change.
+   *
+   * The quad carries the whole canvas, but the glyph fills only part of it.
+   * Sizing the quad to the requested height therefore makes the *letter* far
+   * smaller than asked — and, worse, a different size from the dust, which is
+   * fitted to the glyph's own bounding box. So the quad is scaled up by how
+   * much of it the glyph actually occupies, then shifted so the glyph's centre
+   * lands where the mesh is.
+   */
+  private fitTo(raster: GlyphRaster): void {
     const aspect = raster.width / raster.height;
-    const height = Math.min(this.height, this.maxWidth / Math.max(aspect, 0.001));
+    // The width ceiling is scaled too. Left alone it would quietly cancel the
+    // dial for a wide letter — a child turning the dial up would watch ا grow
+    // and م stand still.
+    const wanted = this.height * this.heightScale;
+    const ceiling = (this.maxWidth * this.heightScale) / Math.max(aspect, 0.001);
+    const height = Math.min(wanted, ceiling);
     const quad = (height * raster.size) / raster.height;
     this.quad = quad;
 
@@ -351,8 +381,20 @@ export class GlyphGem implements Disposable {
     // Canvas Y grows downward; world Y grows up.
     this.restY = ((midY - raster.size / 2) / raster.size) * quad;
     this.applyPose();
-    this.mesh.visible = true;
-    return true;
+  }
+
+  /**
+   * Resizes the stone, live, from the sizes panel.
+   *
+   * Takes effect on a letter already on screen — the whole point of a dial —
+   * and is remembered for the next one, so a size chosen during one round is
+   * still the size in the next.
+   */
+  setHeightScale(scale: number): void {
+    const wanted = Math.max(0.1, scale);
+    if (this.heightScale === wanted) return;
+    this.heightScale = wanted;
+    if (this.currentRaster) this.fitTo(this.currentRaster);
   }
 
   /** Cuts the next stone from a different mineral. */

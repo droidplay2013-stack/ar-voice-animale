@@ -338,7 +338,15 @@ export class LetterQuizSession implements Disposable {
   }): void {
     if (tuning.guide !== undefined) this.guide.setScale(tuning.guide);
     if (tuning.particles !== undefined) this.dust.setGrainScale(tuning.particles);
-    if (tuning.letters !== undefined) this.dust.setLetterScale(tuning.letters);
+    if (tuning.letters !== undefined) {
+      // **Both letters, because the child sees two.** The dust's letter is the
+      // one being asked about; the stone is the one they keep looking at for the
+      // rest of the round. A dial that moved only the first read as a dial that
+      // did nothing, because the stone is the letter they called too big.
+      this.dust.setLetterScale(tuning.letters);
+      this.gem.setHeightScale(tuning.letters);
+      this.gemShadow.setHeightScale(tuning.letters);
+    }
     if (tuning.nebula !== undefined) this.dust.setNebulaScale(tuning.nebula);
     if (tuning.gemGlass !== undefined) this.gem.setTransparency(tuning.gemGlass);
     if (tuning.gemGlow !== undefined) this.gem.setGlow(tuning.gemGlow);

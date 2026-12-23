@@ -38,6 +38,10 @@ export class GlyphShadow implements Disposable {
   private readonly material: MeshBasicMaterial;
   private texture: CanvasTexture | undefined;
   private readonly height: number;
+  /** Follows the stone's «حجم الحروف», or the shadow outgrows what casts it. */
+  private heightScale = 1;
+  /** The raster last cut, so a size change can re-fit without one. */
+  private lastRaster: GlyphRaster | undefined;
   private visibility = 0;
   /** The mesh's resting size, before the letter swells or hops. */
   private restScaleX = 1;
@@ -84,6 +88,14 @@ export class GlyphShadow implements Disposable {
    * thickest and fading at the strokes' edges — a soft shadow, for free, where
    * the silhouette alone would have given a hard-edged cut-out.
    */
+  /** Matches the stone's size, so the two never come apart. */
+  setHeightScale(scale: number): void {
+    const wanted = Math.max(0.1, scale);
+    if (this.heightScale === wanted) return;
+    this.heightScale = wanted;
+    if (this.lastRaster) this.cut(this.lastRaster);
+  }
+
   cut(raster: GlyphRaster | undefined): boolean {
     if (!raster) return false;
 
@@ -95,7 +107,8 @@ export class GlyphShadow implements Disposable {
 
     // Same correction as the gem: the quad holds the whole canvas, so it has to
     // be scaled up by the share of it the glyph fills, and shifted to centre.
-    const quad = (this.height * raster.size) / raster.height;
+    this.lastRaster = raster;
+    const quad = (this.height * this.heightScale * raster.size) / raster.height;
     this.restScaleX = quad;
     this.restScaleY = quad * FORESHORTEN;
 
