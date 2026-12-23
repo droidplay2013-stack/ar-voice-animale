@@ -216,8 +216,18 @@ const HOPS_PER_JUMP = 2;
  * How long the scene waits to be put on a chosen surface before it appears
  * anyway, in seconds.
  *
- * Long enough that a child who is looking for the floor is not interrupted;
- * short enough that a child who will never tap is not left in an empty room.
+ * **Counted only while there is nothing to tap.** It used to run from the
+ * moment the session opened, so a child who could see the ring, and was taking
+ * their time choosing between the desk and the floor, had the scene put down
+ * for them mid-decision — «عند فتح الكاميرا وظهور الدائرة لا تنشئ المشهد
+ * تلقائياً. يجب أن يضغط المستخدم على الموضع المراد». Choosing the spot is the
+ * one decision in this mode that is genuinely theirs.
+ *
+ * The net is still there for the case it was written for, which is a different
+ * case: a plain wall, a dark room, a glass table — a hit test that finds
+ * nothing at all, where waiting for a tap is waiting for a tap that cannot be
+ * aimed. The moment a surface is offered the clock goes back to zero, so this
+ * is twelve seconds of *nothing on offer*, not twelve seconds of deciding.
  */
 const PLACEMENT_PATIENCE_SECONDS = 12;
 
@@ -3128,6 +3138,11 @@ export class Game implements Disposable {
     // Nothing is placed until the child asks for it. Choosing the spot is the
     // one decision here that is genuinely theirs — it is their table.
     this.reticle?.showAt(this.anchorPose.fromArray(hit.matrix));
+    // **And the clock goes back to zero.** There is a ring on a surface in
+    // front of them; they can see where the scene would go and they are
+    // deciding. The impatience above exists for a room that offers nothing,
+    // not for a child taking their time.
+    this.unplacedFor = 0;
   }
 
   /**

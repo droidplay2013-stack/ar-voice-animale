@@ -385,34 +385,66 @@ describe('the quiz HUD names a failure asking cannot fix', () => {
 
 
 describe('the room meter, under the transcript', () => {
-  it('stays for as long as there is a microphone to report on', () => {
-    // It used to appear only while the effects were usable, on the reasoning
-    // that a microphone lent to speech recognition has nothing to show. But a
-    // meter that comes and goes is read as a meter that is broken, and it is
-    // the one thing on screen that answers «هل يسمعني؟» — asked most loudly
-    // exactly when it was hidden.
+  it('waits for the child to be the one speaking', () => {
+    // It ran from the moment the mode opened once, so that it could answer
+    // «هل يسمعني؟» at any time. Through the camera that puts a bar over a room
+    // where nothing has been placed yet, and during the genie's introduction it
+    // invites speech into the one stretch where speech is not wanted. Asked
+    // for: «هذا المؤشر يظهر فقط عندما يتحدث اللاعب».
     const { root, bus } = mount();
     const meter = root.querySelector('.meter') as HTMLElement;
 
     expect(meter.classList.contains('meter--visible')).toBe(false);
 
+    // A microphone alone is not a reason to show it.
     bus.emit('voice:room-open', { open: true });
-    expect(meter.classList.contains('meter--visible')).toBe(true);
+    expect(meter.classList.contains('meter--visible')).toBe(false);
 
-    // Through the question, where it used to vanish.
+    // Nor is the question, until something is actually listening.
     bus.emit('guide:phase', { phase: 'waiting' });
-    expect(meter.classList.contains('meter--visible')).toBe(true);
+    expect(meter.classList.contains('meter--visible')).toBe(false);
 
-    bus.emit('guide:phase', { phase: 'idle' });
+    bus.emit('voice:listening-changed', { listening: true });
     expect(meter.classList.contains('meter--visible')).toBe(true);
   });
 
-  it('is absent only when there is no microphone at all', () => {
-    // Its absence now means one thing, and the chip beside it says which.
+  it('goes again when the listening stops', () => {
+    // The chip stays and says how to wake it; the bar has nothing to report,
+    // so it leaves rather than stand still and look broken.
     const { root, bus } = mount();
     const meter = root.querySelector('.meter') as HTMLElement;
 
     bus.emit('voice:room-open', { open: true });
+    bus.emit('voice:listening-changed', { listening: true });
+    bus.emit('voice:listening-changed', { listening: false });
+
+    expect(meter.classList.contains('meter--visible')).toBe(false);
+  });
+
+  it('does not come back still holding the last shout', () => {
+    // A bar that reappears half full reports a room nobody is in — and the
+    // child who sees it concludes the game hears things that were never said.
+    const { root, bus } = mount();
+    const meter = root.querySelector('.meter') as HTMLElement;
+    const fill = root.querySelector('.meter__fill') as HTMLElement;
+
+    bus.emit('voice:room-open', { open: true });
+    bus.emit('voice:listening-changed', { listening: true });
+    bus.emit('audio:room', { level: 0.8, blow: 0.9 } as never);
+    expect(fill.style.width).toBe('90%');
+
+    bus.emit('voice:listening-changed', { listening: false });
+    expect(fill.style.width).toBe('0%');
+    expect(meter.classList.contains('meter--blowing')).toBe(false);
+  });
+
+  it('is absent whenever there is no microphone, whatever is listening', () => {
+    // The chip beside it says which refusal it was.
+    const { root, bus } = mount();
+    const meter = root.querySelector('.meter') as HTMLElement;
+
+    bus.emit('voice:room-open', { open: true });
+    bus.emit('voice:listening-changed', { listening: true });
     bus.emit('voice:room-open', { open: false, reason: 'denied' });
 
     expect(meter.classList.contains('meter--visible')).toBe(false);

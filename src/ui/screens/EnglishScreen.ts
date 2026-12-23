@@ -92,6 +92,52 @@ export class EnglishScreen implements Screen {
       if (!(childsTurn && canHear)) mic.classList.remove('mic--heard');
     };
 
+    // **Built before the handler that reads it, and that is not style.**
+    // `EventBus.remember` replays a remembered event to a handler the moment it
+    // registers — which is during this very function, because `App` opens the
+    // mode and only then mounts the screen. A handler that reached forward to
+    // anything declared below it hit the temporal dead zone, threw where the
+    // bus swallows it, and left the rest of that handler unrun: the chip kept
+    // its placeholder text and two tests said so. Anything a handler touches is
+    // therefore declared above it.
+    // A meter of the room, shown only while the game is listening.
+    //
+    // It exists because three different failures look identical without it:
+    // the microphone never opened, it opened and hears nothing, or it hears
+    // perfectly and the effects are not wired to it. A bar that moves when the
+    // child speaks settles which one is happening in a second.
+    //
+    // **It used to run from the moment the mode opened**, on the reasoning
+    // that a bar which comes and goes is read as a bar that is broken. Asked
+    // to change twice — «هذا المؤشر يظهر فقط عندما يتحدث اللاعب» — and the
+    // reason given is better than the old one: through the camera, before
+    // anything has been placed, it is a bar floating over the room with
+    // nothing to say, and while the genie is introducing itself it tells the
+    // child to speak during the one stretch where speaking is not wanted.
+    // So it now answers «هل يسمعني؟» at the only moment the child is asking.
+    const meter = el('div', { className: 'meter' }, [
+      el('span', { className: 'meter__icon', text: '🎤' }),
+      el('span', { className: 'meter__track' }, [el('span', { className: 'meter__fill' })]),
+    ]);
+    const fill = meter.querySelector('.meter__fill') as HTMLElement;
+    /** Whether the device gave up a microphone at all, as opposed to lending it. */
+    let roomOpen = false;
+    /** Whether the game is listening for the child right now. */
+    let childIsSpeaking = false;
+    /**
+     * Both facts have to hold, and three handlers can change either of them,
+     * so the decision is made here rather than three times. The bar is also
+     * emptied on the way out: a meter that reappears still holding the last
+     * shout reports a room nobody is in.
+     */
+    const showMeter = (): void => {
+      const show = roomOpen && childIsSpeaking;
+      meter.classList.toggle('meter--visible', show);
+      if (!show) {
+        fill.style.width = '0%';
+        meter.classList.remove('meter--blowing');
+      }
+    };
     this.resources.add(
       context.bus.on('voice:listening-changed', ({ listening, reopens }) => {
         // What the chip *says*, not whether it is there. A sleeping chip is
@@ -99,6 +145,8 @@ export class EnglishScreen implements Screen {
         // takes the way back with it, and nothing tells the child that tapping
         // where it used to be would help.
         mic.classList.toggle('mic--asleep', !listening);
+        childIsSpeaking = listening;
+        showMeter();
         // **The sleeping state says how to wake it.** It said the same thing
         // awake or asleep, on the reasoning that telling a child to press
         // something is an instruction about the game's plumbing rather than
@@ -197,21 +245,6 @@ export class EnglishScreen implements Screen {
       }),
     );
 
-    // A live meter of the room, running from the moment the mode opens.
-    //
-    //
-    // It exists because three different failures look identical without it:
-    // the microphone never opened, it opened and hears nothing, or it hears
-    // perfectly and the effects are not wired to it. A bar that moves when the
-    // child speaks settles which one is happening in a second, and it also
-    // teaches the child what the shout is *for* before they ever shout.
-    const meter = el('div', { className: 'meter' }, [
-      el('span', { className: 'meter__icon', text: '🎤' }),
-      el('span', { className: 'meter__track' }, [el('span', { className: 'meter__fill' })]),
-    ]);
-    const fill = meter.querySelector('.meter__fill') as HTMLElement;
-    /** Whether the device gave up a microphone at all, as opposed to lending it. */
-    let roomOpen = false;
     this.resources.add(
       context.bus.on('voice:room-open', ({ open, reason }) => {
         roomOpen = open;
@@ -219,7 +252,7 @@ export class EnglishScreen implements Screen {
         // granted a moment after the mode opens, and waiting for a phase would
         // leave the bar missing through the whole greeting — which is when a
         // parent is watching to see whether anything is listening at all.
-        meter.classList.toggle('meter--visible', open);
+        showMeter();
         // Said once and plainly, rather than left as a silent absence: a
         // parent who knows the microphone was refused can grant it, and one
         // who does not concludes the game is broken.
@@ -337,14 +370,13 @@ export class EnglishScreen implements Screen {
         // With the buttons, never without them: a caption for controls that
         // are not on screen is an instruction to press nothing.
         play.classList.toggle('effects__hint--visible', playable);
-        // **The meter does not go with them.** It used to appear only while the
-        // effects were usable, on the reasoning that a lent microphone has
-        // nothing to show. But a meter that comes and goes is read as a meter
-        // that is broken, and it is the one thing on screen that answers «هل
-        // يسمعني؟» — which is asked most loudly exactly when it was hidden.
-        // So it stays for as long as there is a microphone to report on, and
-        // its absence now means one thing only: there is no microphone.
-        meter.classList.toggle('meter--visible', roomOpen);
+        // **The meter does not follow the phase either way.** It followed the
+        // effects once, then followed nothing but the microphone; it now
+        // follows the listening, which no phase reports. The call is kept
+        // because a phase change can arrive between the microphone opening and
+        // the first listen, and the bar should be right after every one of
+        // them, not only after two of the three.
+        showMeter();
         // Held back during the celebration itself, so the first thing offered
         // after an answer is the reward rather than a way past it.
         next.classList.toggle('choice--visible', phase === 'word' || phase === 'ready');
