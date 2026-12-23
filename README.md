@@ -1,4 +1,4 @@
-# نظام تعليمي تفاعلي بالواقع المعزّز للأطفال
+# نظام تعليمي تفاعلي صوتي بالواقع المعزّز للأطفال
 
 **An interactive augmented-reality learning system for children, in Arabic.**
 
