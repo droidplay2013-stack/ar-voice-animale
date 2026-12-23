@@ -47,7 +47,7 @@ import {
 } from '@/config/animals';
 import { gameConfig } from '@/config/gameConfig';
 import { GUIDE_LINES } from '@/config/guideLines';
-import { IntroShow } from '@/fx/IntroShow';
+import { GUIDE_LOCAL_HEIGHT, IntroShow } from '@/fx/IntroShow';
 import { SpeechVoice } from '@/audio/SpeechVoice';
 import { DrawingSession } from '@/guide/DrawingSession';
 import { MusicAnalyser } from '@/audio/MusicAnalyser';
@@ -113,7 +113,29 @@ export type GameContent = 'animal' | 'studio' | 'party' | 'english' | 'arabic';
  */
 const BOARD_MONITOR_PERIOD = 125;
 
-const AR_INTRO_RISE = 0.62;
+/**
+ * How high the genie's face floats above the surface that was tapped, in metres.
+ *
+ * Asked for in these words: «فوفو يظهر عاليا جدا. اجعله على بعد متر عن الأرض».
+ * He was at 1.14 — a rise of 0.62 here plus his own 0.52 inside the show —
+ * and neither number was written anywhere near the other, so the total was
+ * nobody's decision. On a table rather than a floor, and at the size the scene
+ * fits itself to when the surface is further than the designed distance, that
+ * put him above the head of the child holding the phone.
+ *
+ * The whole scene is still scaled by `sceneScale`, so this is the height at
+ * the designed size: pinching the scene larger lifts him with it, because he
+ * is part of the scene and not a label pinned to the screen.
+ */
+const AR_GUIDE_HEIGHT = 1;
+
+/**
+ * Where the opening show hangs, in metres above the anchor.
+ *
+ * Derived rather than chosen, so the one number anybody has an opinion about
+ * is the one above.
+ */
+const AR_INTRO_RISE = AR_GUIDE_HEIGHT - GUIDE_LOCAL_HEIGHT;
 /**
  * The studio floats lower than the opening show, in metres above the anchor.
  *
@@ -2770,6 +2792,12 @@ export class Game implements Disposable {
     const intro = this.intro;
     if (!intro) return;
     this.stageShow(intro.object3D, (halfWidth) => intro.layout(halfWidth));
+    // **In the show's own coordinates, which is why it is negative.** The show
+    // hangs `AR_INTRO_RISE` above the anchor and the animal stands on it, so
+    // from inside the show the floor is that far down. Without this the dust
+    // clamps the animal's silhouette flat onto the plane at the genie's feet
+    // and the hand-over happens behind a sheet rather than behind a dog.
+    intro.setSurfaceHeight(this.mode === 'ar' ? -AR_INTRO_RISE : 0);
   }
 
   /**

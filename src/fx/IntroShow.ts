@@ -58,6 +58,18 @@ interface Beat {
  * Timing is a list of beats on a single clock: restartable, no pending timers to
  * leak, and testable without rendering anything.
  */
+/**
+ * How high the genie floats inside the show, in show units.
+ *
+ * Exported because the only way to know how far above a real table he ends up
+ * is to add this to wherever the show itself is hung, and the code that hangs
+ * it had no way to ask. It was a bare 0.52 written twice in this file, and the
+ * rise it is added to was a bare 0.62 written once in `Game` — two numbers
+ * nobody could see at the same time, which is how the genie came to float a
+ * metre and a sixth above the floor: «فوفو يظهر عاليا جدا».
+ */
+export const GUIDE_LOCAL_HEIGHT = 0.52;
+
 export class IntroShow implements Disposable {
   readonly object3D = new Group();
 
@@ -80,7 +92,7 @@ export class IntroShow implements Disposable {
     // empty space between them: the separation is what makes it read as
     // presenting something rather than wearing it.
     this.guide = new GuideCharacter({
-      center: options.guideCenter ?? new Vector3(-0.3, 0.52, 0.08),
+      center: options.guideCenter ?? new Vector3(-0.3, GUIDE_LOCAL_HEIGHT, 0.08),
       sparkleCount: options.guideSparkles ?? 110,
     });
     this.dust = new LetterDust({
@@ -112,6 +124,20 @@ export class IntroShow implements Disposable {
   }
 
   /**
+   * Where the real surface is, in this show's own coordinates.
+   *
+   * **The dust was never told, and the default was wrong by the whole rise.**
+   * It clamps every grain to sit above a surface it believes is at its own
+   * y = 0 — which, for a show hung half a metre above the anchor, is half a
+   * metre in the air. An animal standing on the floor is entirely below that
+   * line, so its silhouette was not merely misplaced: every grain of it was
+   * pressed flat onto a plane at the genie's feet.
+   */
+  setSurfaceHeight(y: number): void {
+    this.dust.setSurfaceHeight(y);
+  }
+
+  /**
    * Live sizes, each a multiple of the configured one. Development tooling:
    * these are judgements about how the show looks, and the only way to make
    * them is to move a slider while watching it.
@@ -137,7 +163,7 @@ export class IntroShow implements Disposable {
     // window widens and opens a hole in the middle of the composition.
     const spread = clamp(halfWidth * 0.42, 0.26, 0.36);
 
-    this.guide.setCenter(new Vector3(-spread, 0.52, 0.08));
+    this.guide.setCenter(new Vector3(-spread, GUIDE_LOCAL_HEIGHT, 0.08));
     this.dust.setCenter(new Vector3(spread * 0.55, 0.46, 0));
   }
 

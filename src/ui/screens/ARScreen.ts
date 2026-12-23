@@ -6,6 +6,7 @@ import { el, type Screen } from '../Screen';
 import { createBoardMonitor } from '../boardMonitor';
 import { createRoomControls } from '../roomControls';
 import { createArCoach } from '../arCoach';
+import { createNoiseLegend } from '../noiseLegend';
 
 /**
  * The HUD the child sees through the camera.
@@ -269,7 +270,16 @@ export class ARScreen implements Screen {
       guideLine,
       board.element,
       coach.element,
-      el('footer', { className: 'hud__footer' }, [mic, status, guesses, clipBar]),
+      el('footer', { className: 'hud__footer' }, [
+        mic,
+        status,
+        guesses,
+        // Above the spoken commands, because the two are the same kind of
+        // thing — ways to tell the dog something — and the noises are the half
+        // nobody could find.
+        createNoiseLegend(context, this.resources),
+        clipBar,
+      ]),
     ]);
   }
 

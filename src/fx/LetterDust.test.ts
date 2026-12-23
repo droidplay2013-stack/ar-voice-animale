@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3, type Points } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, Vector3, type Points } from 'three';
 import { LetterDust } from './LetterDust';
 
 /**
@@ -139,6 +139,89 @@ describe('the shake that says no', () => {
     // A shudder that dies away reads as an answer; one that keeps its
     // amplitude to the last frame reads as something that broke.
     expect(late).toBeLessThan(early);
+    dust.dispose();
+  });
+});
+
+describe('the dust taking an animal’s shape', () => {
+  /** A one-triangle «animal», parented so its world transform is not identity. */
+  function animalAt(parent: Group, x: number, y: number, z: number): Mesh {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]), 3),
+    );
+    const mesh = new Mesh(geometry);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    parent.updateMatrixWorld(true);
+    return mesh;
+  }
+
+  it('lands the silhouette on the animal, not an anchor transform away', () => {
+    // **The fault, in the smallest arrangement that has it.** The anchor is
+    // somewhere in the room and scaled to fit it; the show hangs half a metre
+    // up inside it; the animal stands on the anchor itself. `sampleMesh` hands
+    // back world coordinates, and every other shape in this file is built in
+    // the field's own space. In a preview — one scene, everything at the
+    // origin — the two agree and nothing is wrong. Here they do not.
+    const room = new Group();
+    room.position.set(2, 0, -1.5);
+    room.scale.setScalar(1.3);
+
+    const show = new Group();
+    show.position.set(0, 0.48, 0);
+    room.add(show);
+
+    const dust = new LetterDust({ count: 600, center: new Vector3(0, 0.3, 0) });
+    dust.setSurfaceHeight(-0.48);
+    show.add(dust.object3D);
+    room.updateMatrixWorld(true);
+
+    const animal = animalAt(room, 0, 0, 0);
+    expect(dust.formShape(animal, 0.1)).toBe(true);
+
+    // Where a grain really is, in the room: the test asks the question the
+    // child's eyes ask, rather than trusting either space's numbers.
+    const targets = (dust.object3D as Points).geometry.getAttribute('aTo');
+    const grain = new Vector3(targets.getX(0), targets.getY(0), targets.getZ(0));
+    dust.object3D.localToWorld(grain);
+
+    const onTheAnimal = new Vector3(0, 0, 0).applyMatrix4(animal.matrixWorld);
+    expect(grain.distanceTo(onTheAnimal)).toBeLessThan(0.2);
+    dust.dispose();
+  });
+
+  it('does not press the animal flat onto the plane it was hung from', () => {
+    // The second half of the same report. The clamp keeps grains out of the
+    // table, and believes the table is at the field's own y = 0 — which for a
+    // show hung half a metre up is half a metre of thin air. An animal on the
+    // floor is wholly beneath it, so every grain of it was flattened onto one
+    // plane: a sheet at the genie's feet, in the shape of nothing.
+    const show = new Group();
+    show.position.set(0, 0.48, 0);
+
+    const dust = new LetterDust({ count: 600, center: new Vector3(0, 0.3, 0) });
+    dust.setSurfaceHeight(-0.48);
+    show.add(dust.object3D);
+    show.updateMatrixWorld(true);
+
+    // Standing on the floor, which is 0.48 below the show.
+    const animal = animalAt(show, 0, -0.48, 0);
+    expect(dust.formShape(animal, 0.1)).toBe(true);
+
+    const targets = (dust.object3D as Points).geometry.getAttribute('aTo');
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (let i = 0; i < targets.count; i++) {
+      lowest = Math.min(lowest, targets.getY(i));
+      highest = Math.max(highest, targets.getY(i));
+    }
+    // A shape, not a sheet: the triangle is 10cm tall and the grains spread
+    // over it. Flattened, every one of them would share a single y.
+    expect(highest - lowest).toBeGreaterThan(0.02);
+    // And it reaches down to where the animal actually stands.
+    expect(lowest).toBeLessThan(-0.4);
     dust.dispose();
   });
 });

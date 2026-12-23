@@ -2581,6 +2581,57 @@ body {
   }
 }
 
+/**
+ * The four noises the dog answers, and what each does.
+ *
+ * Hidden until the animal is really there, and then a quiet strip rather than
+ * a panel: it is a reminder, not a menu, and every opaque pixel over an AR
+ * camera feed is a piece of the room the child cannot see.
+ */
+.noises {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+
+.noises--visible {
+  display: flex;
+}
+
+.noises__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 14, 32, 0.52);
+  /* Legible over whatever the camera happens to be pointing at, without an
+     opaque plate: the room behind it still shows through. */
+  backdrop-filter: blur(5px);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.noises__noise {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The trick reads as the consequence, not as a second label of equal weight. */
+.noises__does {
+  color: var(--text-muted);
+}
+
+.noises__does::before {
+  content: '←';
+  margin-inline-end: 4px;
+  opacity: 0.6;
+}
+
 .hud__clips {
   display: flex;
   flex-wrap: wrap;

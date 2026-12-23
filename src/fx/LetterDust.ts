@@ -1,4 +1,4 @@
-import { Vector3, type Object3D } from 'three';
+import { Matrix4, Vector3, type Object3D } from 'three';
 import type { Disposable } from '@/core/Disposable';
 import { ParticleField } from './ParticleField';
 import { sampleMesh, sampleNebula,
@@ -179,6 +179,34 @@ export class LetterDust implements Disposable {
     return points;
   }
 
+  /**
+   * Rewrites world-space points as points in this field's own space.
+   *
+   * The field's transform is reset to the one the shaped states actually use
+   * before the matrix is read: `update` parks it at its parent's origin for
+   * every shape except `orbit`, which moves and tilts it. Reading the matrix
+   * mid-orbit would convert into a pose that is about to be undone, putting
+   * the silhouette somewhere nobody asked for.
+   */
+  private intoFieldSpace(points: Float32Array): Float32Array {
+    const object = this.field.object3D;
+    object.position.set(0, 0, 0);
+    object.rotation.set(0, 0, 0);
+    object.updateMatrixWorld(true);
+
+    const inverse = new Matrix4().copy(object.matrixWorld).invert();
+    const point = new Vector3();
+    for (let i = 0; i < points.length; i += 3) {
+      point
+        .set(points[i] as number, points[i + 1] as number, points[i + 2] as number)
+        .applyMatrix4(inverse);
+      points[i] = point.x;
+      points[i + 1] = point.y;
+      points[i + 2] = point.z;
+    }
+    return points;
+  }
+
   /** Grain size, as a multiple of the configured one. */
   setGrainScale(scale: number): void {
     this.field.setSizeScale(scale);
@@ -275,6 +303,23 @@ export class LetterDust implements Disposable {
   formShape(target: Object3D, duration = 1.7): boolean {
     const targets = sampleMesh(target, this.field.count);
     if (!targets) return false;
+
+    // **Sampled in world space; these grains live in this field's own.**
+    //
+    // `sampleMesh` multiplies every vertex by its mesh's world matrix, which
+    // is the only sane thing for it to do — it is handed an arbitrary model
+    // from somewhere else in the scene. Every other shape here is built around
+    // `this.center`, which is a position *inside this field*. In the preview
+    // the two spaces happen to coincide, because the show sits at the origin
+    // of a scene at the origin, so this went unnoticed for as long as the only
+    // place anyone checked was a desktop window.
+    //
+    // In AR they do not coincide at all: the show hangs on an anchor that is
+    // somewhere in the room and is scaled to fit it, and it hangs a further
+    // half-metre up. Used unconverted, the silhouette lands a whole anchor
+    // transform away from the animal it was sampled from — which is exactly
+    // what was reported: «اجعل الغبار يذهب لتشكيل الكلب».
+    this.intoFieldSpace(targets);
 
     this.lastShape = 'mesh';
     this.field.fadeTo(this.brightness, 0.4);
