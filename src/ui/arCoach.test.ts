@@ -29,11 +29,11 @@ describe('the AR instruction', () => {
     // so a child aiming a phone at a blank wall — exactly when they most need
     // telling to move it — saw nothing at all.
     expect(element.classList.contains('coach--visible')).toBe(true);
-    expect(words(element)).toBe('حرّك جوّالك ببطء فوق الطاولة');
+    expect(words(element)).toBe('حرّك الكاميرا ببطء فوق طاولة أو أيّ سطح مستوٍ');
   });
 
   it('names the surface the mode actually uses', () => {
-    expect(words(open('floor').element)).toBe('حرّك جوّالك ببطء نحو الأرض');
+    expect(words(open('floor').element)).toBe('حرّك الكاميرا ببطء نحو الأرض');
   });
 
   it('changes what it says, and stops the dots, once a surface is found', () => {
@@ -41,7 +41,7 @@ describe('the AR instruction', () => {
 
     bus.emit('ar:surface-found', {});
 
-    expect(words(element)).toBe('انقر على الطاولة لتبدأ');
+    expect(words(element)).toBe('انقر على السطح لتبدأ');
     // The state is carried in a class as well as in the words, because the
     // dots stopping is the part a child who cannot read can see.
     expect(element.classList.contains('coach--ready')).toBe(true);
@@ -54,7 +54,7 @@ describe('the AR instruction', () => {
     bus.emit('ar:surface-found', {});
     bus.emit('ar:surface-lost', {});
 
-    expect(words(element)).toBe('حرّك جوّالك ببطء فوق الطاولة');
+    expect(words(element)).toBe('حرّك الكاميرا ببطء فوق طاولة أو أيّ سطح مستوٍ');
     expect(element.classList.contains('coach--searching')).toBe(true);
   });
 
@@ -89,7 +89,7 @@ describe('the AR instruction', () => {
     // Not merely still hidden: nothing changed behind the fade either, so no
     // new wording can flash during the third of a second before it is removed.
     expect(element.classList.contains('coach--ready')).toBe(false);
-    expect(words(element)).toBe('حرّك جوّالك ببطء فوق الطاولة');
+    expect(words(element)).toBe('حرّك الكاميرا ببطء فوق طاولة أو أيّ سطح مستوٍ');
 
     // And the other way round: lost after placement must not restart it.
     bus.emit('ar:surface-lost', {});
@@ -119,6 +119,6 @@ describe('the AR instruction', () => {
     coach.dispose();
     bus.emit('ar:surface-found', {});
 
-    expect(words(element)).toBe('حرّك جوّالك ببطء فوق الطاولة');
+    expect(words(element)).toBe('حرّك الكاميرا ببطء فوق طاولة أو أيّ سطح مستوٍ');
   });
 });

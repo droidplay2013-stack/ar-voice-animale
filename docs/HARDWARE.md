@@ -726,3 +726,85 @@ Three things were learnt that are worth keeping:
   waveform was a square wave at the Nyquist rate for all four noises, because
   the shape only ever reached the code through the spectrum. It reaches it
   through the waveform now, so the fixture had to as well.
+
+## One size, three hands on it
+
+«أريد للتحكم بالأحجام أن يعمل بشكل live في كل المراحل» — and it did not, in any
+mode but one. The size was written on the drawing studio's own group, so
+«حجم المشهد كله» moved the drawing and nothing else: not the dog, not either
+letter quiz, not the party.
+
+It lives on the **stage** now, which is where it was always answerable. Every
+mode's show is already re-parented onto the AR anchor when the surface is
+tapped — `stageShow` does that for all of them — so one call on the stage
+reaches whatever is standing on it, including any mode written later, with no
+mode having to know the size exists.
+
+Three things set it, and they set the same number:
+
+- the sizing panel's slider, which now *reads* the live value and follows a
+  pinch rather than keeping a private copy;
+- a two-finger pinch, the gesture every child already knows;
+- an automatic first guess when a surface is tapped.
+
+Two faults came out of making them one number, and both were worth the trouble:
+
+**The pose wipes the scale.** `followAnchor` replaces the anchor's whole matrix
+every frame from the device's pose, because that movement is the device
+refining where the table really is. A scale written to `.scale` survived exactly
+one frame — the slider moved, the scene jumped, and it was back. The scale is
+held as a number and composed into the matrix on every pose, and re-composed
+when it changes between poses, since a pinch happens between poses.
+
+**`applyTuning` runs on far more than a slider** — on every model that finishes
+loading, among other things. Re-applying the panel's `scene` from there meant a
+pinch followed by a model arriving snapped the scene back to whatever the panel
+last published, with no slider having moved. The size has exactly one owner and
+the three senders reach it directly.
+
+### Fitting the scene to the place
+
+Two failures bracket this, and both get reported:
+
+- A size **proportional to distance** keeps the scene the same size on screen
+  wherever it is put, and a thing that is the same size on screen from every
+  distance is a sticker on the glass.
+- A size **fixed in metres** makes a half-metre scene a speck on a floor three
+  metres away, and makes the same scene run off both edges on a desk thirty
+  centimetres from the lens.
+
+So the size follows the distance **two thirds of the way** —
+`(distance / 0.9) ** 0.66`. Far enough that a floor across the room gets a scene
+that can be seen; short enough that walking towards it still makes it grow,
+which is the whole of what tells the eye it is a thing in the room. A power and
+not a blend, because distance is a ratio: half the distance has to undo twice
+the distance exactly, and only a power does that.
+
+It is a **first guess**, asked once per placement and never again after anybody
+has pinched or moved the slider. A game that re-fitted on the next tap would be
+overruling a person who is looking at the result.
+
+### Two fingers, and the tap they are made of
+
+The scene is placed by a tap, and placement is driven by the XR session's
+`select` — which fires once per transient input source. Two fingers lifting off
+a pinch fire it twice, so the scene the child was resizing jumped to wherever
+the phone happened to be pointing. The gesture is asked about before a tap is
+honoured, and it counts for a quarter of a second after the last finger lifts,
+because `select` arrives *after* the pointer is up.
+
+Smoothness had one real enemy, and it was not the arithmetic: `localStorage`
+is synchronous, and writing on every pointer move put a disk write inside the
+one gesture that has to feel smooth. The scene follows the fingers with nothing
+in the way and the setting catches up a quarter of a second later, flushed early
+if the mode closes first.
+
+### A table or any flat surface
+
+«نكتب حرك الكاميرا على طاولة أو أي سطح مستوى». The hit test stands the scene on
+whatever it lands on — a desk, a carpet, a windowsill — and only the party is
+fussy, because a two-metre dance floor over a dining table is a tablecloth.
+Naming the table alone told a child at a bed or on a rug that the game was not
+for them: a false instruction, given at the one moment they have nothing else to
+go on. And the thing being moved is the camera; on a laptop running the
+simulator there is no «جوّال» at all.

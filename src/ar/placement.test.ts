@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isFloorHit, isPlaceable } from './placement';
+import {
+  DESIGNED_DISTANCE,
+  isFloorHit,
+  isPlaceable,
+  sceneScaleForDistance,
+} from './placement';
 
 const limits = { min: 0.25, max: 5 };
 
@@ -44,5 +49,69 @@ describe('isFloorHit', () => {
   it('refuses a height that is not a number', () => {
     expect(isFloorHit(Number.NaN)).toBe(false);
     expect(isFloorHit(Number.POSITIVE_INFINITY)).toBe(false);
+  });
+});
+
+/**
+ * **Fitting the scene to the place it was put.**
+ *
+ * «يتم ضبط المشهد حسب الحجم المناسب للمكان». Two failures bracket this, and the
+ * answer has to avoid both: a size proportional to distance is a sticker on the
+ * glass, and a size fixed in metres is a speck on a floor three metres off.
+ */
+describe('how big the scene should stand where it was put', () => {
+  it('changes nothing on the desk it was designed for', () => {
+    // A fit that resized the scene on the table every size in the game was
+    // chosen against would be a regression dressed up as a feature.
+    expect(sceneScaleForDistance(DESIGNED_DISTANCE)).toBeCloseTo(1, 5);
+  });
+
+  it('grows what is put far away and shrinks what is put close', () => {
+    const far = sceneScaleForDistance(2.7);
+    const near = sceneScaleForDistance(0.3);
+
+    expect(far).toBeGreaterThan(1.5);
+    expect(near).toBeLessThan(0.7);
+  });
+
+  it('follows the distance only part of the way, so it is a thing and not a sticker', () => {
+    // Three times as far away, and under three times as big: walking towards it
+    // still makes it grow on the screen, which is the whole of what tells the
+    // eye that it is an object in the room rather than a decal on the glass.
+    const far = sceneScaleForDistance(DESIGNED_DISTANCE * 3);
+
+    expect(far).toBeGreaterThan(1);
+    expect(far).toBeLessThan(3);
+  });
+
+  it('answers half the distance with exactly the inverse of twice it', () => {
+    // Distance is a ratio, so the response has to be one. A linear blend
+    // between "fixed size" and "fixed on screen" leaves the two ends lopsided —
+    // the near half and the far double stop being each other's undoing.
+    const twice = sceneScaleForDistance(DESIGNED_DISTANCE * 2);
+    const half = sceneScaleForDistance(DESIGNED_DISTANCE / 2);
+
+    expect(twice * half).toBeCloseTo(1, 5);
+  });
+
+  it('is held inside the range a surface can be in', () => {
+    const limits = { min: 0.25, max: 3 };
+
+    // A hit the device reports at thirty metres is a mistake, not a room. Held
+    // before the arithmetic, so it cannot produce a scene the size of a house.
+    expect(sceneScaleForDistance(30, limits)).toBeCloseTo(
+      sceneScaleForDistance(limits.max, limits),
+      5,
+    );
+    expect(sceneScaleForDistance(0.01, limits)).toBeCloseTo(
+      sceneScaleForDistance(limits.min, limits),
+      5,
+    );
+  });
+
+  it('answers one rather than nonsense for a distance that is not one', () => {
+    expect(sceneScaleForDistance(Number.NaN)).toBe(1);
+    expect(sceneScaleForDistance(0)).toBe(1);
+    expect(sceneScaleForDistance(-2)).toBe(1);
   });
 });

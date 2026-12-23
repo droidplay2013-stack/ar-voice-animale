@@ -29,13 +29,28 @@ import { el } from './Screen';
 /** What the scene is being put on, which is the only wording that differs. */
 export type CoachSurface = 'table' | 'floor';
 
+/**
+ * **A table or any flat surface, and «الكاميرا» rather than «جوّالك».**
+ *
+ * Two corrections in one line, both of them about telling the truth. The game
+ * stands its scene on whatever the hit test lands on — a desk, a carpet, the
+ * floor, a windowsill — and only the party is fussy, because a two-metre dance
+ * floor over a dining table is a tablecloth. Naming the table alone told a child
+ * at a bed or on a rug that the game was not for them, which is a false
+ * instruction and the most expensive kind: it is given at the one moment they
+ * have nothing else to go on.
+ *
+ * And the thing being moved is the camera. On a laptop running the simulator
+ * there is no «جوّال» at all, and the instruction read as nonsense to the one
+ * audience most likely to be reading it.
+ */
 const WORDS: Record<CoachSurface, { searching: string; ready: string }> = {
   table: {
-    searching: 'حرّك جوّالك ببطء فوق الطاولة',
-    ready: 'انقر على الطاولة لتبدأ',
+    searching: 'حرّك الكاميرا ببطء فوق طاولة أو أيّ سطح مستوٍ',
+    ready: 'انقر على السطح لتبدأ',
   },
   floor: {
-    searching: 'حرّك جوّالك ببطء نحو الأرض',
+    searching: 'حرّك الكاميرا ببطء نحو الأرض',
     ready: 'انقر على الأرض لتبدأ',
   },
 };

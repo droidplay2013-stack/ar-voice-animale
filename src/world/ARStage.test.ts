@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Light, Mesh, Object3D, ShaderMaterial, Vector3 } from 'three';
+import { Box3, Light, Matrix4, Mesh, Object3D, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { ARStage } from './ARStage';
 
 /** Three.js builds scene graphs without a GPU, so this needs no WebGL context. */
@@ -83,6 +83,54 @@ describe('ARStage', () => {
     });
     const backdrop = room.filter((node) => node.renderOrder < pane!.renderOrder);
     expect(backdrop.length).toBeGreaterThan(3);
+    stage.dispose();
+  });
+
+  it('keeps the size it was given when the device sends the next pose', () => {
+    // **The trap.** `followAnchor` replaces the anchor's whole matrix every
+    // frame from the device's pose, because the pose genuinely moves — that
+    // movement is the device refining where the table really is. A scale
+    // written to `.scale` is part of that matrix, so it survived exactly one
+    // frame: the slider moved, the scene jumped, and it was back.
+    const stage = new ARStage(1.6);
+    stage.setSceneScale(2);
+
+    const pose = new Matrix4().makeTranslation(0.2, 0, -1.1);
+    stage.followAnchor(pose);
+
+    const scale = new Vector3();
+    stage.position.matrix.decompose(new Vector3(), new Quaternion(), scale);
+    expect(scale.x).toBeCloseTo(2, 5);
+    // And the pose itself is still honoured: the scene is where the device says
+    // the table is, at the size the adult asked for.
+    const where = new Vector3();
+    stage.position.matrix.decompose(where, new Quaternion(), new Vector3());
+    expect(where.z).toBeCloseTo(-1.1, 5);
+    stage.dispose();
+  });
+
+  it('re-sizes without waiting for another pose', () => {
+    // A pinch happens between poses. If the scale were only composed when the
+    // device sent a frame, the scene would lag the fingers by however long the
+    // tracker takes to speak — and on a still phone being anchored, that can be
+    // a long time.
+    const stage = new ARStage(1.6);
+    stage.followAnchor(new Matrix4().makeTranslation(0, 0, -1));
+
+    stage.setSceneScale(0.5);
+
+    const scale = new Vector3();
+    stage.position.matrix.decompose(new Vector3(), new Quaternion(), scale);
+    expect(scale.x).toBeCloseTo(0.5, 5);
+    stage.dispose();
+  });
+
+  it('refuses a size there is nothing to see at', () => {
+    const stage = new ARStage(1.6);
+
+    stage.setSceneScale(500);
+
+    expect(stage.currentSceneScale).toBeLessThanOrEqual(4);
     stage.dispose();
   });
 

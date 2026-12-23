@@ -246,6 +246,16 @@ export interface GameEvents {
    */
   'ar:dim': { value: number };
   /**
+   * How big the whole scene should stand, as a multiple of its designed size.
+   *
+   * **Three senders, one number.** The sizing panel's slider, a two-finger
+   * pinch on the screen, and the automatic fit when a surface is tapped. They
+   * are deliberately not three settings: an adult who nudges the slider and a
+   * child who pinches are talking about the same scene, and whichever acted
+   * last is what is on the table.
+   */
+  'ar:scene-scale': { value: number };
+  /**
    * What the board is sending, for the monitor on screen.
    *
    * Throttled, not per reading: the board speaks 50 times a second and a panel

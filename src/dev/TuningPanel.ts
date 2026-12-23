@@ -1,6 +1,7 @@
 import type { GameEventBus } from '@/app/GameContext';
 import { DisposableStore, type Disposable } from '@/core/Disposable';
 import { GameStateId } from '@/app/GameState';
+import { readSceneScale } from '@/world/sceneScale';
 
 /**
  * Sliders for the sizes that can only be judged by looking at them.
@@ -117,6 +118,16 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
     save(tuning);
   };
 
+  /**
+   * The rows whose slider is the live scene size, so a pinch moves them.
+   *
+   * «حجم المشهد كله» and a two-finger pinch are the same number — the stage's
+   * scale — reached two ways. A slider that kept a private copy would show a
+   * value the scene was not at the moment anybody pinched, and the next touch
+   * of it would yank the scene back to that stale number.
+   */
+  const sceneRows: Array<{ slider: HTMLInputElement; value: HTMLElement }> = [];
+
   for (const control of CONTROLS) {
     const row = document.createElement('label');
     row.className = 'tuning__row';
@@ -137,9 +148,21 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
     slider.step = '0.05';
     slider.value = String(tuning[control.key]);
 
+    if (control.key === 'scene') {
+      // Opened at the size the scene is actually standing at, not at whatever
+      // this panel last stored: the pinch and the automatic fit both move it
+      // without this panel being open.
+      slider.value = String(readSceneScale());
+      value.textContent = Number(slider.value).toFixed(2);
+      sceneRows.push({ slider, value });
+    }
+
     const onInput = (): void => {
       tuning[control.key] = Number(slider.value);
       value.textContent = tuning[control.key].toFixed(2);
+      // The scene's size has one owner, and this slider is one of three things
+      // that ask it to change. See `Game.setSceneScale`.
+      if (control.key === 'scene') bus.emit('ar:scene-scale', { value: Number(slider.value) });
       publish();
     };
     slider.addEventListener('input', onInput);
@@ -149,12 +172,23 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
     body.appendChild(row);
   }
 
+  // Follows the scene rather than telling it: a pinch is the same number.
+  resources.add(
+    bus.on('ar:scene-scale', ({ value: scale }) => {
+      for (const row of sceneRows) {
+        row.slider.value = String(scale);
+        row.value.textContent = scale.toFixed(2);
+      }
+    }),
+  );
+
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'tuning__reset';
   reset.textContent = 'إرجاع';
   const onReset = (): void => {
     Object.assign(tuning, DEFAULTS);
+    bus.emit('ar:scene-scale', { value: DEFAULTS.scene });
     for (const [index, control] of CONTROLS.entries()) {
       const row = body.children[index] as HTMLElement | undefined;
       const slider = row?.querySelector('input');

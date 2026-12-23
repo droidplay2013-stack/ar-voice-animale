@@ -9,7 +9,18 @@ import { windowScheduler, type FrameInfo } from '@/core/Ticker';
 import { ARStartFailure, type ARManager, type ARStartResult } from '@/ar/ARManager';
 import { HitTestManager, type SurfaceHit } from '@/ar/HitTestManager';
 import { LightSense } from '@/ar/LightSense';
-import { isFloorHit, isPlaceable } from '@/ar/placement';
+import { isFloorHit, isPlaceable, sceneScaleForDistance } from '@/ar/placement';
+import { clampSceneScale, readSceneScale, writeSceneScale } from '@/world/sceneScale';
+import { installPinchZoom, type PinchZoom } from '@/ui/pinchZoom';
+
+/**
+ * How long after the last size change the size is written down, in ms.
+ *
+ * Long enough that a whole pinch is one write, short enough that nobody closes
+ * the tab in the gap. A quarter of a second: a gesture is tens of reports and
+ * this turns all of them into one.
+ */
+const SCENE_SCALE_WRITE_DELAY_MS = 250;
 import { Reticle } from '@/world/Reticle';
 import { AssetManager } from '@/assets/AssetManager';
 import { prepareModel } from '@/assets/ModelPreparer';
@@ -266,6 +277,27 @@ export class Game implements Disposable {
    * about it, or the room comes back to full brightness on the next round.
    */
   private cameraDim = readCameraDim();
+  /**
+   * How big the whole scene stands. See `world/sceneScale`.
+   *
+   * Held here as well as on the stage, because stages are built and thrown away
+   * with each session and the size an adult set on a desk has to survive
+   * leaving the mode and coming back to it.
+   */
+  private sceneScale = readSceneScale();
+  /**
+   * Whether anybody has set the size by hand this session.
+   *
+   * The automatic fit is a *first guess*, not a correction: once the adult has
+   * moved the slider or the child has pinched, re-fitting on the next tap would
+   * be the game overruling a person who is looking at the result. So the fit
+   * runs only while nobody has had an opinion.
+   */
+  private sceneScaleTouched = false;
+  /** The two-finger gesture, held so `select` can ask whether one is running. */
+  private pinch: PinchZoom | undefined;
+  /** The pending write of the size. See `setSceneScale`. */
+  private sceneScaleWrite: ReturnType<typeof setTimeout> | undefined;
   /** Reused, so the gate allocates nothing on the frame path. */
   private readonly gated = emptySound();
   /** When the monitor was last repainted, on the performance clock. */
@@ -534,8 +566,29 @@ export class Game implements Disposable {
         this.reticle = undefined;
       });
 
-      // Tapping the screen moves the scene to wherever the phone is pointing.
-      const onSelect = (): void => this.moveToSurface();
+      // **Two fingers resize the scene, the way two fingers resize a photo.**
+      // Installed on the stage container because that is where a tap that is
+      // not on a control lands: `.screen--overlay` is `pointer-events: none`
+      // precisely so taps fall through to the canvas, so the canvas is the one
+      // element that sees every finger on the screen.
+      const pinch = installPinchZoom(this.stageContainer, {
+        current: () => this.sceneScale,
+        onScale: (value) => this.setSceneScale(value),
+      });
+      this.pinch = pinch;
+      this.resources.addFn(() => {
+        pinch.dispose();
+        this.pinch = undefined;
+      });
+
+      // Tapping the screen moves the scene to wherever the phone is pointing —
+      // unless the tap was one finger of a pinch, which fires `select` on every
+      // finger that lifts. Without this the scene the child is resizing jumps
+      // to wherever the phone was pointing, twice.
+      const onSelect = (): void => {
+        if (this.pinch?.isPinching) return;
+        this.moveToSurface();
+      };
       result.session.addEventListener('select', onSelect);
       this.resources.addFn(() => result.session.removeEventListener('select', onSelect));
       if (this.stage instanceof ARStage) {
@@ -617,6 +670,11 @@ export class Game implements Disposable {
     try {
       this.renderer = this.resources.add(new WorldRenderer(this.stageContainer, this.context));
       this.stage = this.resources.add(createStage());
+      // The stage is new and the size is not. Same reason as the dimmer: an
+      // adult who sized the scene to their desk last round should not find it
+      // back at the designed size with the slider still showing what it is no
+      // longer applying.
+      this.stage.setSceneScale(this.sceneScale);
       // three.js's own loop drives both modes. It is installed by the renderer
       // before any session exists, which is what lets three swap the clock from
       // the page's to the session's when AR starts — see RendererFrameScheduler.
@@ -652,6 +710,9 @@ export class Game implements Disposable {
       this.context.bus.on('ui:scrub-requested', ({ seconds }) => this.animator?.scrub(seconds)),
     );
     this.resources.add(this.context.bus.on('ui:intro-requested', () => this.playIntro()));
+    this.resources.add(
+      this.context.bus.on('ar:scene-scale', ({ value }) => this.setSceneScale(value)),
+    );
     this.resources.add(
       this.context.bus.on('ar:dim', ({ value }) => {
         this.cameraDim = Math.min(1, Math.max(0, value));
@@ -724,6 +785,13 @@ export class Game implements Disposable {
 
   private teardown(): void {
     this.sessionGeneration++;
+    // Flushed rather than dropped: a size set a moment before leaving the mode
+    // is exactly the size that has to be there on coming back.
+    if (this.sceneScaleWrite !== undefined) {
+      clearTimeout(this.sceneScaleWrite);
+      this.sceneScaleWrite = undefined;
+      writeSceneScale(this.sceneScale);
+    }
     // The letters this mode was drawing are of no use to the next one.
     clearGlyphStencils();
     this.music.pause();
@@ -1075,12 +1143,45 @@ export class Game implements Disposable {
    * never mounted changes nothing, and the numbers it produces can be copied
    * straight back into `config/animals.ts` and the effect classes.
    */
+  /**
+   * Sets how big the whole scene stands, and remembers it.
+   *
+   * The one place the three senders meet — the sizing slider, the pinch and
+   * the automatic fit. Written to whichever stage is up, which is what makes it
+   * live in every mode: nothing is rebuilt and no mode is told.
+   */
+  private setSceneScale(value: number, byHand = true): void {
+    this.sceneScale = clampSceneScale(value);
+    if (byHand) this.sceneScaleTouched = true;
+    this.stage?.setSceneScale(this.sceneScale);
+
+    // **Applied now, stored in a moment.** A pinch reports every pointer move,
+    // which on a phone is sixty to a hundred and twenty times a second, and
+    // `localStorage.setItem` is synchronous — writing on each one would put a
+    // disk write inside the gesture and make the one thing that has to feel
+    // smooth the one thing that stutters. The scene follows the fingers with
+    // nothing in the way; the setting catches up once they stop.
+    if (this.sceneScaleWrite !== undefined) clearTimeout(this.sceneScaleWrite);
+    this.sceneScaleWrite = setTimeout(() => {
+      this.sceneScaleWrite = undefined;
+      writeSceneScale(this.sceneScale);
+    }, SCENE_SCALE_WRITE_DELAY_MS);
+  }
+
   private applyTuning(): void {
     this.animalScaler?.scale.setScalar(this.tuning.animal);
     this.intro?.setTuning(this.tuning);
-    // The scene keeps a real size rather than one derived from viewing
-    // distance, so this slider is how that size is matched to a real desk.
-    this.studio?.object3D.scale.setScalar(this.tuning.scene);
+    // **The scene's own size is deliberately not here.** It used to be, written
+    // on the drawing studio's group — which is why «حجم المشهد كله» moved the
+    // drawing and nothing else: not the dog, not either letter quiz, not the
+    // party. It lives on the stage now, where it reaches every mode.
+    //
+    // And it is not re-applied from here, because this method runs on far more
+    // than a slider: on every model that finishes loading, for one. A pinch
+    // followed by a model arriving would have snapped the scene back to
+    // whatever the panel last published, with no slider having moved. The size
+    // has exactly one owner — `setSceneScale` — and three senders that reach
+    // it directly through `ar:scene-scale`.
     this.studio?.setTuning(this.tuning);
     // The quiz has no tuning surface of its own — it never needed one, every
     // size in it is fixed. This one dial reaches it because the letter the
@@ -2961,6 +3062,22 @@ export class Game implements Disposable {
 
     this.placed = true;
     this.reticle?.hide();
+    // **Fitted to the spot before it lands on it**, so the scene arrives at the
+    // right size rather than appearing and then resizing in front of the child.
+    // A guess only, and only while nobody has had an opinion: see
+    // `sceneScaleForDistance` and `sceneScaleTouched`.
+    if (!this.sceneScaleTouched) {
+      const { ar } = this.context.config;
+      const fitted = sceneScaleForDistance(hit.distance, {
+        min: ar.minPlacementDistance,
+        max: ar.maxPlacementDistance,
+      });
+      this.logger.info('scene fitted to the surface', {
+        distance: hit.distance.toFixed(2),
+        scale: fitted.toFixed(2),
+      });
+      this.setSceneScale(fitted, false);
+    }
     this.revealStudio();
     stage.followAnchor(this.anchorPose.fromArray(hit.matrix));
 

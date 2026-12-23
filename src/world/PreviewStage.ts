@@ -11,6 +11,7 @@ import {
   type Object3D,
 } from 'three';
 import { createContactShadow } from './contactShadow';
+import { clampSceneScale } from './sceneScale';
 import { disposeSubtree } from './disposeSubtree';
 import type { Stage } from './Stage';
 
@@ -51,6 +52,23 @@ export class PreviewStage implements Stage {
     this.baseHeight = this.placeholder.position.y;
     this.placeholder.visible = options.expectsAnimal ?? true;
     this.scene.add(this.placeholder);
+  }
+
+  /**
+   * How big the whole scene stands, as a multiple of its designed size.
+   *
+   * **Written on the scene itself, and that is deliberate.** `Game` attaches
+   * each mode's show straight to `scene` here — only the AR path re-parents
+   * them onto an anchor — so a content group would have to be threaded through
+   * five call sites to catch them all, and would still miss the sixth one added
+   * next. A `Scene` is an `Object3D` like any other and scales like one.
+   *
+   * The lights are in it too, which costs nothing: a directional light is aimed
+   * by the vector from its position to its target, and scaling both ends of
+   * that vector leaves its direction exactly where it was.
+   */
+  setSceneScale(value: number): void {
+    this.scene.scale.setScalar(clampSceneScale(value));
   }
 
   /**

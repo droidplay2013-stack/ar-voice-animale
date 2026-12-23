@@ -77,3 +77,26 @@ describe('PreviewStage', () => {
     expect(stage.scene.children).toHaveLength(0);
   });
 });
+
+describe('the preview\u2019s own size', () => {
+  it('carries the size the adult set, like the AR stage does', () => {
+    // The same dial, the same number, a different place to put it: here every
+    // mode's show is attached straight to the scene — only the AR path
+    // re-parents them on to an anchor — so the scene is what carries the size.
+    const stage = new PreviewStage();
+
+    stage.setSceneScale(1.7);
+
+    expect(stage.scene.scale.x).toBeCloseTo(1.7, 5);
+    stage.dispose();
+  });
+
+  it('refuses a size there is nothing to see at', () => {
+    const stage = new PreviewStage();
+
+    stage.setSceneScale(0);
+
+    expect(stage.scene.scale.x).toBeGreaterThan(0.1);
+    stage.dispose();
+  });
+});

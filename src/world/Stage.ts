@@ -19,4 +19,17 @@ export interface Stage extends Disposable {
   showAnimal(model: Object3D): void;
   /** Advance any animation owned by the stage. `delta` is in seconds. */
   update(delta: number): void;
+  /**
+   * How big the whole scene stands, as a multiple of its designed size.
+   *
+   * **On the interface, so no mode has to know about it.** The size used to be
+   * applied inside the drawing studio's own group, which is why the dial did
+   * nothing in the dog's mode, nothing in either letter quiz and nothing in the
+   * party. Asked of the stage instead, it reaches whatever is standing on the
+   * stage — including any mode written later, which gets it for nothing.
+   *
+   * Each stage answers it in its own terms: `ARStage` composes it into the
+   * anchor that follows the tapped surface, `PreviewStage` on to its scene.
+   */
+  setSceneScale(value: number): void;
 }

@@ -9,12 +9,14 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   Scene,
-  type Matrix4,
+  Matrix4,
+  Vector3,
   type Object3D,
 } from 'three';
 import { castShadowFrom, createContactShadow } from './contactShadow';
 import { CameraDim } from '@/fx/CameraDim';
 import { disposeSubtree } from './disposeSubtree';
+import { clampSceneScale, DEFAULT_SCENE_SCALE } from './sceneScale';
 import type { Stage } from './Stage';
 
 export interface ARStageOptions {
@@ -65,6 +67,19 @@ export class ARStage implements Stage {
    * own shadow stops being in the room instantly.
    */
   private readonly shadowPivot = new Group();
+  /**
+   * How big the whole scene stands. See `sceneScale`.
+   *
+   * Held as a number rather than left on the anchor's `scale`, because
+   * `followAnchor` replaces the anchor's whole matrix every frame from the
+   * device's pose. A scale written to `.scale` survived exactly until the next
+   * frame — the slider moved, the scene jumped, and it was back.
+   */
+  private sceneScale = DEFAULT_SCENE_SCALE;
+  /** Reused, so following the anchor allocates nothing. */
+  private readonly scaleVector = new Vector3();
+  /** The last pose the device gave, kept so a new scale can be re-composed. */
+  private readonly pose = new Matrix4();
 
   constructor(distanceMeters: number, options: ARStageOptions = {}) {
     this.scene.add(...createLights());
@@ -111,6 +126,23 @@ export class ARStage implements Stage {
     this.dimmer.dim = value;
   }
 
+  /**
+   * How big the whole scene stands, as a multiple of its designed size.
+   *
+   * At the stage, so it reaches every mode: the dog, both letter quizzes, the
+   * drawing studio and the party all stand on this anchor, and none of them has
+   * to know the scale exists. A mode added later gets it for nothing.
+   */
+  setSceneScale(value: number): void {
+    this.sceneScale = clampSceneScale(value);
+    if (this.anchor.matrixAutoUpdate) this.anchor.scale.setScalar(this.sceneScale);
+    else this.applyAnchorMatrix();
+  }
+
+  get currentSceneScale(): number {
+    return this.sceneScale;
+  }
+
   /** Where the scene stands, in reference-space metres. */
   get position(): Group {
     return this.anchor;
@@ -125,7 +157,19 @@ export class ARStage implements Stage {
    */
   followAnchor(pose: Matrix4): void {
     this.anchor.matrixAutoUpdate = false;
-    this.anchor.matrix.copy(pose);
+    this.pose.copy(pose);
+    this.applyAnchorMatrix();
+  }
+
+  /**
+   * The device's pose with the scene's own scale composed onto it.
+   *
+   * Kept apart from `followAnchor` because the scale can change between poses —
+   * a pinch mid-session, say — and the last pose then has to be re-applied with
+   * the new scale rather than waiting for the device to send another one.
+   */
+  private applyAnchorMatrix(): void {
+    this.anchor.matrix.copy(this.pose).scale(this.scaleVector.setScalar(this.sceneScale));
     this.anchor.matrixWorldNeedsUpdate = true;
   }
 
