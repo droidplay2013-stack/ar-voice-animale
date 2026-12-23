@@ -344,8 +344,31 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
     }),
   );
 
+  /** What this panel calls itself on `ui:tool-opened`. */
+  const TUNING = 'tuning';
+
+  const shut = (): void => {
+    if (!panel.classList.contains('tuning--open')) return;
+    panel.classList.remove('tuning--open');
+    paint(false);
+    root.classList.remove('tuning-open');
+  };
+
+  // **Only one sheet of controls over the game at a time.** This panel and the
+  // microphone and lamp dials hang from the same corner of the same bar, and
+  // between them they are wider than a phone: «زر المايك والاضاءة يتداخل مع
+  // مربع الاحجام». Moving them apart is half of it — this is the other half,
+  // because two open panels on a four-inch screen crowd each other wherever
+  // they are put.
+  resources.add(
+    bus.on('ui:tool-opened', ({ tool }) => {
+      if (tool !== TUNING) shut();
+    }),
+  );
+
   const onToggle = (): void => {
     const open = panel.classList.toggle('tuning--open');
+    if (open) bus.emit('ui:tool-opened', { tool: TUNING });
     paint(open);
     // Marked on the layer that holds both the panel and the screen, so the
     // setting-up card can stand down while the panel is over its half of the

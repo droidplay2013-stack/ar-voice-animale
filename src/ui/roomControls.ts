@@ -41,6 +41,9 @@ export interface RoomControlsOptions {
  * **Still folded away.** This is a page a child is holding, and a strip of
  * sliders across it is four things to poke that are not the game.
  */
+/** What these dials call themselves on `ui:tool-opened`. */
+const DIALS = 'dials';
+
 export function createRoomControls(
   context: GameContext,
   options: RoomControlsOptions = {},
@@ -79,6 +82,9 @@ export function createRoomControls(
       tray.removeAttribute('hidden');
       button.setAttribute('aria-expanded', 'true');
       button.classList.add('dials__open--on');
+      // Said out loud, so the sizing panel — which hangs from this same corner
+      // and is as wide as the screen has left — gets out of the way.
+      context.bus.emit('ui:tool-opened', { tool: DIALS });
     });
     return [el('div', { className: 'dials__dial' }, [button, tray]), tray] as const;
   };
@@ -187,8 +193,17 @@ export function createRoomControls(
 
   paintMute();
 
+  // And the other way round: the sizing panel opening folds these away.
+  const standDown = context.bus.on('ui:tool-opened', ({ tool }) => {
+    if (tool === DIALS) return;
+    for (const close of closers) close();
+  });
+
   return {
     element: el('div', { className: 'dials' }, dials),
-    dispose: () => stopWatching?.dispose(),
+    dispose: () => {
+      standDown.dispose();
+      stopWatching?.dispose();
+    },
   };
 }

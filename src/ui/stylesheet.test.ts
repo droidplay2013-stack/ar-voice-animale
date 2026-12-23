@@ -437,6 +437,20 @@ describe('the panels that fold away', () => {
     expect(panel).toMatch(/top:[^;]*var\(--hud-bar-height\)/);
   });
 
+  it('hangs the sizing panel from the corner the dials are not in', () => {
+    // The bar is `space-between`: the way out at the start, the microphone and
+    // the lamp at the end. A panel at the end comes down the same edge as
+    // whichever dial is opened, one over the other.
+    const css = readFileSync(join(process.cwd(), 'src/ui/styles/main.css'), 'utf8');
+    const panel = rule_of(css, '.tuning');
+    const tray = rule_of(css, '.dials__tray');
+
+    expect(panel).toMatch(/inset-inline-start:/);
+    expect(panel).not.toMatch(/inset-inline-end:/);
+    // The tray hangs under its own button, which is at the bar's end.
+    expect(tray).toMatch(/inset-inline-end:/);
+  });
+
   it('keeps the browser from zooming the page while a mode is open', () => {
     // Chrome on Android ignores `user-scalable=no` by design, so the only way
     // to keep a pinch over the game from zooming the whole page is to say the

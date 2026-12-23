@@ -256,6 +256,15 @@ export interface GameEvents {
    */
   'ar:scene-scale': { value: number };
   /**
+   * An adult tool was opened, and names itself.
+   *
+   * There are two of them — the dials and the sizing panel — and they hang
+   * from the same corner of the same bar over a screen a child is holding.
+   * Each closes when it hears another open, so there is never more than one
+   * sheet of controls over the game.
+   */
+  'ui:tool-opened': { tool: string };
+  /**
    * What the board is sending, for the monitor on screen.
    *
    * Throttled, not per reading: the board speaks 50 times a second and a panel

@@ -3143,7 +3143,13 @@ body {
      instead. Laid out from the bar's own two numbers, so neither can drift
      onto the other: whatever the bar becomes, this clears it. */
   top: calc(var(--hud-bar-top) + var(--hud-bar-height) + 10px);
-  inset-inline-end: 18px;
+  /* **The opposite corner from the dials.** The bar is `space-between`: the
+     way out at the start, the microphone and the lamp at the end. This panel
+     was at the end too, so it and whichever dial an adult opened came down the
+     same edge, one over the other — «زر المايك والاضاءة يتداخل مع مربع
+     الاحجام». Under the way-out button instead, which is a button in the bar
+     and not a sheet that unfolds below it, so nothing is ever under anything. */
+  inset-inline-start: 18px;
   z-index: var(--layer-tool);
   display: flex;
   flex-direction: column;
