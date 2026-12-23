@@ -112,13 +112,20 @@ export const ENGINE_LABELS: Readonly<
     // it without a route to Google got «لا يصل الإنترنت» on a connection that
     // was fine. The honest distinction is not device-against-server — both are
     // somebody's server — it is *whose*: the browser's own, or ours.
-    where: 'محرّك المتصفح',
+    where: 'تعرُّف المتصفّح',
     name: 'Web Speech API',
-    detail: 'مجّاني، لكنّه يحتاج إنترنت ويُصدر نغمة عند كل مرّة يستمع فيها.',
+    detail:
+      'تعرُّف مجّاني مبنيّ في كروم. يرسل الصوت إلى غوغل، فيحتاج إنترنت، ويُصدر نغمة كلّما بدأ الاستماع، وقد يقطع الطفل عند أوّل سكتة.',
   },
   server: {
-    where: 'خادم اللعبة',
+    // **It said «خادم اللعبة», which names the wrong thing.** The game has no
+    // server of its own; it has a proxy to somebody else's, and a parent
+    // reading «our server» cannot tell what their child's voice reaches or why
+    // it costs anything. Named for what it is, and the detail says the one
+    // thing that decides between the two: Arabic.
+    where: 'خدمة ElevenLabs',
     name: 'ElevenLabs Scribe',
-    detail: 'بلا نغمة، ويترك الطفل يُكمل جملته. يحتاج اتّصالاً ونحو ثانية.',
+    detail:
+      'يفهم العربية بدقّة أعلى. بلا نغمة، ويصبر حتى يُكمل الطفل جملته — لكنّه يحتاج إنترنت ونحو ثانية، وله تكلفة.',
   },
 });

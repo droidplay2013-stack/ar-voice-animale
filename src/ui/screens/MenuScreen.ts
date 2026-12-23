@@ -9,6 +9,7 @@ import { createGuideFace } from '../guideFace';
 import { MENU_MOTES } from '../menuMotes';
 import { createModeIcon } from '../menuIcons';
 import { el, type Screen } from '../Screen';
+import { createSourceIcon } from '@/ui/sourceIcon';
 import {
   ENGINE_LABELS,
   readHearingEngine,
@@ -502,6 +503,7 @@ export class MenuScreen implements Screen {
           },
         },
         [
+          createSourceIcon(source),
           el('span', { className: 'asr__where', text: SOURCE_LABELS[source].where }),
           el('span', { className: 'asr__name', text: SOURCE_LABELS[source].name }),
         ],

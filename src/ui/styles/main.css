@@ -2010,6 +2010,26 @@ body {
   font-weight: 700;
 }
 
+/**
+ * The drawing beside each sound source.
+ *
+ * Sized in rem rather than px so it grows with the row's own text, and given
+ * `currentColor` in the SVG so the chosen row's drawing brightens with its
+ * label instead of staying a grey sticker on a lit button.
+ */
+.asr__icon {
+  display: block;
+  margin: 0 auto 0.22rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  color: currentColor;
+  opacity: 0.9;
+}
+.asr__icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .asr__where {
   font-size: 0.86rem;
   font-weight: 600;
