@@ -152,6 +152,11 @@ export class LetterQuizSession implements Disposable {
   private readonly picture: GlyphHologram;
   private readonly cheers: MoodBurst;
 
+  /** The width `layout` was last given, so a dial can re-lay without one. */
+  private lastHalfWidth = 0.46;
+  /** The panel's height and spread, 1 being the composition as designed. */
+  private heightScale = 1;
+  private spreadScale = 1;
   private readonly guideCentre = new Vector3();
   private readonly dustCentre = new Vector3();
 
@@ -305,6 +310,51 @@ export class LetterQuizSession implements Disposable {
     this.gem.setGlow(amount);
   }
 
+  /**
+   * Every size the panel offers, applied live.
+   *
+   * **The quiz had one dial out of twelve, and it was not for want of parts.**
+   * It owns the same guide, the same dust and the same gem the drawing studio
+   * does, and the studio's `setTuning` reaches all three — so nine of the
+   * panel's rows moved something in «ارسم لي» and nothing at all in either
+   * letter quiz. Which is where the sizes most need judging: the quiz is the
+   * mode a child spends the longest in. Reported as «في قائمة الأحجام أغلبها لا
+   * يعمل».
+   *
+   * The same shape as `DrawingSession.setTuning`, deliberately: one panel, one
+   * contract, and a row that works in one mode is a row that works in the other.
+   * The three it leaves alone — the party's two and the dog — belong to objects
+   * this mode does not have.
+   */
+  setTuning(tuning: {
+    guide?: number;
+    particles?: number;
+    letters?: number;
+    nebula?: number;
+    guideHeight?: number;
+    spread?: number;
+    gemGlass?: number;
+    gemGlow?: number;
+  }): void {
+    if (tuning.guide !== undefined) this.guide.setScale(tuning.guide);
+    if (tuning.particles !== undefined) this.dust.setGrainScale(tuning.particles);
+    if (tuning.letters !== undefined) this.dust.setLetterScale(tuning.letters);
+    if (tuning.nebula !== undefined) this.dust.setNebulaScale(tuning.nebula);
+    if (tuning.gemGlass !== undefined) this.gem.setTransparency(tuning.gemGlass);
+    if (tuning.gemGlow !== undefined) this.gem.setGlow(tuning.gemGlow);
+
+    // Height and spread move things rather than resize them, so the layout is
+    // redone. Re-laid at the width it was last given — holding that is what
+    // lets a dial be turned between questions without the pair jumping to a
+    // default half-width nobody chose.
+    const moved =
+      (tuning.guideHeight !== undefined && tuning.guideHeight !== this.heightScale) ||
+      (tuning.spread !== undefined && tuning.spread !== this.spreadScale);
+    if (tuning.guideHeight !== undefined) this.heightScale = tuning.guideHeight;
+    if (tuning.spread !== undefined) this.spreadScale = tuning.spread;
+    if (moved) this.layout(this.lastHalfWidth);
+  }
+
   setRoomLight(intensity: number): void {
     // Everything the child can see, not only the genie. The stone is the
     // brightest thing on the screen and was the one object ignoring the room
@@ -401,9 +451,11 @@ export class LetterQuizSession implements Disposable {
   }
 
   layout(halfWidth: number): void {
-    const spread = Math.min(Math.max(halfWidth * 0.48, 0.19), 0.26);
-    this.guide.setCenter(this.guideCentre.set(-spread, HOVER_HEIGHT, 0.02));
-    this.dust.setCenter(this.dustCentre.set(spread * 0.55, HOVER_HEIGHT, 0));
+    this.lastHalfWidth = halfWidth;
+    const spread = Math.min(Math.max(halfWidth * 0.48, 0.19), 0.26) * this.spreadScale;
+    const height = HOVER_HEIGHT * this.heightScale;
+    this.guide.setCenter(this.guideCentre.set(-spread, height, 0.02));
+    this.dust.setCenter(this.dustCentre.set(spread * 0.55, height, 0));
     this.gem.object3D.position.copy(this.dustCentre);
     this.gemShadow.placeUnder(this.dustCentre);
     this.picture.object3D.position.copy(this.dustCentre);

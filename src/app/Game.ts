@@ -1289,11 +1289,13 @@ export class Game implements Disposable {
     // has exactly one owner — `setSceneScale` — and three senders that reach
     // it directly through `ar:scene-scale`.
     this.studio?.setTuning(this.tuning);
-    // The quiz has no tuning surface of its own — it never needed one, every
-    // size in it is fixed. This one dial reaches it because the letter the
-    // glow is on is the thing the quiz is *about*, and a dial that cannot be
-    // judged where the effect is mostly seen is not a dial.
-    this.english?.setGemGlow(this.tuning.gemGlow);
+    // **The quiz takes the same nine the studio does.** It used to take one —
+    // the glow — on the reasoning that every size in it was fixed. It was not:
+    // it owns the same guide, dust and gem, so nine of the panel's rows moved
+    // something in «ارسم لي» and nothing in either letter quiz, which is the
+    // mode a child is in the longest and the one where the sizes most need
+    // judging. «في قائمة الأحجام أغلبها لا يعمل.»
+    this.english?.setTuning(this.tuning);
     // The party has its own two dials, and no share of the studio's: a dance
     // floor on a carpet and a genie on a desk are not one composition.
     this.party?.setScale(this.tuning.stage, this.tuning.partyGuide);
