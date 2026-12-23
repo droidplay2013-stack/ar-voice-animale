@@ -355,14 +355,27 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   };
 
   // **Only one sheet of controls over the game at a time.** This panel and the
-  // microphone and lamp dials hang from the same corner of the same bar, and
-  // between them they are wider than a phone: «زر المايك والاضاءة يتداخل مع
-  // مربع الاحجام». Moving them apart is half of it — this is the other half,
-  // because two open panels on a four-inch screen crowd each other wherever
-  // they are put.
+  // microphone and lamp dials hang from the bar's two opposite corners, and
+  // between them they are wider than a phone: on a 360px screen a dial's tray
+  // runs 260px from one gutter and this panel 192px from the other, so they
+  // overlap by about a hundred however they are arranged.
+  //
+  // **Closing was not enough, and that is why it was reported twice.** Folded,
+  // this panel is still its header strip — and the strip sits exactly where an
+  // open tray goes, so «قائمة الأحجام وتعديلها لا تزال تتداخل مع مؤشر المايك
+  // والإضاءة» was an adult reaching for a header under a tray. While another
+  // tool holds the space this one leaves it entirely, and comes back when the
+  // space is given up.
   resources.add(
     bus.on('ui:tool-opened', ({ tool }) => {
-      if (tool !== TUNING) shut();
+      if (tool === TUNING) return;
+      shut();
+      panel.classList.add('tuning--yielded');
+    }),
+  );
+  resources.add(
+    bus.on('ui:tool-closed', ({ tool }) => {
+      if (tool !== TUNING) panel.classList.remove('tuning--yielded');
     }),
   );
 

@@ -12,6 +12,7 @@ import { LightSense } from '@/ar/LightSense';
 import { isFloorHit, isPlaceable, sceneScaleForDistance } from '@/ar/placement';
 import { clampSceneScale, readSceneScale, writeSceneScale } from '@/world/sceneScale';
 import { installPinchZoom, type PinchZoom } from '@/ui/pinchZoom';
+import { isInterfaceTarget } from '@/ui/interactive';
 
 /**
  * How long after the last size change the size is written down, in ms.
@@ -638,8 +639,42 @@ export class Game implements Disposable {
       // unless the tap was one finger of a pinch, which fires `select` on every
       // finger that lifts. Without this the scene the child is resizing jumps
       // to wherever the phone was pointing, twice.
+      // **And unless the tap was on a control.** WebXR raises `select` for a
+      // press anywhere on the screen, the DOM overlay included — so every press
+      // of «اضغط لتتكلم», of a clip button, of a dial, also moved the scene to
+      // wherever the phone was pointing and put the dog back where it started.
+      // Reported as «عند الضغط على أي زر يأخذ كأنه تتش للشاشة فيحرك المشهد»,
+      // and it is also why placement looked erratic in every mode: until
+      // somebody pinches, each placement re-runs the size fit, so a HUD press
+      // while the phone pointed at a far floor resized the whole room.
+      //
+      // Two guards, because they fail in different places. `beforexrselect` is
+      // the mechanism the DOM Overlay module provides for exactly this and is
+      // the one to rely on; the remembered pointer covers a browser that does
+      // not raise it, at the cost of one property.
+      const overlay = this.ar.overlayRoot;
+      let pressedAControl = false;
+      const onPointerDown = (event: Event): void => {
+        pressedAControl = isInterfaceTarget(event.target);
+      };
+      const onBeforeSelect = (event: Event): void => {
+        if (isInterfaceTarget(event.target)) event.preventDefault();
+      };
+      if (overlay) {
+        overlay.addEventListener('pointerdown', onPointerDown, true);
+        overlay.addEventListener('beforexrselect', onBeforeSelect);
+        this.resources.addFn(() => {
+          overlay.removeEventListener('pointerdown', onPointerDown, true);
+          overlay.removeEventListener('beforexrselect', onBeforeSelect);
+        });
+      }
+
       const onSelect = (): void => {
         if (this.pinch?.isPinching) return;
+        if (pressedAControl) {
+          pressedAControl = false;
+          return;
+        }
         this.moveToSurface();
       };
       result.session.addEventListener('select', onSelect);

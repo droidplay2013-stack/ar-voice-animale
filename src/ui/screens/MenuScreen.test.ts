@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GameContext } from '@/app/GameContext';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
-import { ENGINE_LABELS, readHearingEngine } from '@/voice/hearingPreference';
+import { DEFAULT_ENGINE, ENGINE_LABELS, readHearingEngine } from '@/voice/hearingPreference';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import { LogLevel, Logger, MemorySink } from '@/core/Logger';
 import { MicLevel } from '@/audio/MicLevel';
@@ -60,11 +60,17 @@ describe('choosing how the game hears, from the start page', () => {
     screen.dispose();
   });
 
-  it('shows the server engine as the one in use, before anything is chosen', () => {
+  it('shows the default engine as the one in use, before anything is chosen', () => {
+    // **Which one is the default is not this file's business.** It was written
+    // as «the server engine», which was true and then was not: the default is
+    // now the browser's own, for cost. What this screen owes is that the switch
+    // shows whichever one is actually running — so it reads the default rather
+    // than naming it.
     const { root, screen } = mount();
+    const other = DEFAULT_ENGINE === 'server' ? 'device' : 'server';
 
-    expect(card(root, 'server').classList.contains('asr__choice--on')).toBe(true);
-    expect(card(root, 'device').classList.contains('asr__choice--on')).toBe(false);
+    expect(card(root, DEFAULT_ENGINE).classList.contains('asr__choice--on')).toBe(true);
+    expect(card(root, other).classList.contains('asr__choice--on')).toBe(false);
     screen.dispose();
   });
 
@@ -136,7 +142,7 @@ describe('the start page keeps the adult controls out of the way', () => {
 
     const on = cards(root).filter((c) => c.classList.contains('asr__choice--on'));
     expect(on).toHaveLength(1);
-    expect(on[0]!.getAttribute('data-engine')).toBe('server');
+    expect(on[0]!.getAttribute('data-engine')).toBe(DEFAULT_ENGINE);
     screen.dispose();
   });
 
@@ -144,11 +150,13 @@ describe('the start page keeps the adult controls out of the way', () => {
     const { root, screen } = mount();
     const detail = (): string => (root.querySelector('.asr__detail') as HTMLElement).textContent!;
 
-    expect(detail()).toBe(ENGINE_LABELS.server.detail);
-    card(root, 'device').click();
+    const other = DEFAULT_ENGINE === 'server' ? 'device' : 'server';
+
+    expect(detail()).toBe(ENGINE_LABELS[DEFAULT_ENGINE].detail);
+    card(root, other).click();
     // Re-read, not assumed: the line has to follow the switch or it becomes a
     // sentence about an engine that is no longer running.
-    expect(detail()).toBe(ENGINE_LABELS.device.detail);
+    expect(detail()).toBe(ENGINE_LABELS[other].detail);
     screen.dispose();
   });
 

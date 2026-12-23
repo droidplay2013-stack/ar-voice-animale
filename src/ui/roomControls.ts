@@ -78,7 +78,12 @@ export function createRoomControls(
     button.addEventListener('click', () => {
       const shown = !tray.hasAttribute('hidden');
       for (const other of closers) other();
-      if (shown) return;
+      if (shown) {
+        // Folded by its own button. The sizing panel's header has been out of
+        // sight while this was open, not merely closed, so it has to be told.
+        context.bus.emit('ui:tool-closed', { tool: DIALS });
+        return;
+      }
       tray.removeAttribute('hidden');
       button.setAttribute('aria-expanded', 'true');
       button.classList.add('dials__open--on');

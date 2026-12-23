@@ -85,4 +85,29 @@ describe('the two adult tools over a round', () => {
     // own state is untouched either way: what matters is the first press.
     expect(tray(root).hasAttribute('hidden')).toBe(true);
   });
+
+  it('takes the space back when the dial folds away again', () => {
+    // **Closing was not enough, and that is why it was reported twice.** Folded,
+    // the panel is still its header strip, and the strip sits exactly where a
+    // tray comes down — so an adult reaching for «الأحجام» found a tray under
+    // their finger. It leaves the space entirely while a tray holds it, which
+    // only works if something gives the space back.
+    const { root } = build();
+
+    opener(root).click();
+    expect(panel(root).classList.contains('tuning--yielded')).toBe(true);
+
+    opener(root).click();
+    expect(tray(root).hasAttribute('hidden')).toBe(true);
+    expect(panel(root).classList.contains('tuning--yielded')).toBe(false);
+  });
+
+  it('does not vanish when it is the one being opened', () => {
+    const { root } = build();
+
+    header(root).click();
+
+    expect(panel(root).classList.contains('tuning--open')).toBe(true);
+    expect(panel(root).classList.contains('tuning--yielded')).toBe(false);
+  });
 });

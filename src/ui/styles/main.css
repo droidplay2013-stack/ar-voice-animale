@@ -3232,6 +3232,13 @@ body {
 }
 
 /* Never scrolls away: it is the only way out of the panel. */
+/* Gone, not merely folded, while a microphone or lamp tray holds the space.
+   Folded it is still a header strip, and the strip is exactly where a tray
+   comes down — which is what «لا تزال تتداخل» was about the second time. */
+.tuning--yielded {
+  display: none;
+}
+
 .tuning__toggle {
   flex: 0 0 auto;
   width: 100%;

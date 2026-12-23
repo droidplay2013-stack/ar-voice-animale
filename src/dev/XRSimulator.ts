@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { isInterfaceTarget } from '@/ui/interactive';
 import type { Disposable } from '@/core/Disposable';
 import { DisposableStore } from '@/core/Disposable';
 
@@ -512,9 +513,6 @@ function clamp(value: number, min: number, max: number): number {
  * element when that element is a real control — which means this is exactly the
  * set of presses the camera must keep its hands off.
  */
-function isInterfaceTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('button, input, select, textarea, a, .tuning') !== null;
-}
 
 /** A column-major 4x4 with no rotation, which is what a flat surface reports. */
 function translation(x: number, y: number, z: number): Float32Array {

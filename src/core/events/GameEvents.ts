@@ -265,6 +265,18 @@ export interface GameEvents {
    */
   'ui:tool-opened': { tool: string };
   /**
+   * An adult tool has folded away and the space it used is free again.
+   *
+   * The counterpart of `ui:tool-opened`, and needed because closing one tool
+   * has to *restore* another rather than merely leave it closed. The two adult
+   * tools cannot share a 360px screen — a dial's tray is up to 260px wide and
+   * the sizing panel up to 192px, so between the gutters they overlap by about
+   * a hundred — and «قائمة الأحجام تتداخل مع مؤشر المايك والإضاءة» came back a
+   * second time because folding the panel still leaves its header strip in the
+   * tray's path.
+   */
+  'ui:tool-closed': { tool: string };
+  /**
    * What the board is sending, for the monitor on screen.
    *
    * Throttled, not per reading: the board speaks 50 times a second and a panel

@@ -76,6 +76,10 @@ describe('choosing how the game hears', () => {
   it('hears through the proxy when the server says it holds a key', async () => {
     withBrowser({ records: true, mic: true });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ready: true }))));
+    // Said out loud now that the default is the browser's own engine. This test
+    // is about what happens once somebody has chosen the server, and leaning on
+    // a default to say so left it testing the default instead.
+    writeHearingEngine('server');
 
     expect(await chooseRecognition(silent())).toBe(true);
     const ears = createRecognizer(silent(), { locale: 'ar-EG' });

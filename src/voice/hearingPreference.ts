@@ -18,9 +18,17 @@
  * remembered, because it is a property of this phone in this house and not of
  * this session.
  *
- * `server` is the default. It is the better experience wherever it works, and
- * where it does not — no key, no network, a spent quota — the game falls back
- * on its own and the adult never has to know this setting exists.
+ * **`device` is the default, and it is not the better experience.** The server's
+ * ears are silent and let a child finish a sentence; the browser's chime before
+ * every attempt and cut the sentence at the first pause, and neither can be
+ * fixed from a web page. The default was `server` for exactly that reason.
+ *
+ * It was changed on request — «اجعلها الافتراضية» — and the reason it is a
+ * reasonable default anyway is cost: every sentence the server hears is
+ * charged, and a link handed to anyone who asks should not bill its owner by
+ * the sentence. Where the browser's ears cannot work at all the game now moves
+ * to the server's by itself, so the floor under this default is the better
+ * engine rather than silence. See `createRecognizer`.
  */
 export type HearingEngine = 'device' | 'server';
 
@@ -30,7 +38,7 @@ export type HearingEngine = 'device' | 'server';
 const KEY = 'ar-voice-animals:asr';
 
 /** The default, and what an unreadable or nonsense stored value falls back to. */
-export const DEFAULT_ENGINE: HearingEngine = 'server';
+export const DEFAULT_ENGINE: HearingEngine = 'device';
 
 /**
  * Where the choice is kept.
@@ -97,12 +105,19 @@ export const ENGINE_LABELS: Readonly<
   Record<HearingEngine, { where: string; name: string; detail: string }>
 > = Object.freeze({
   device: {
-    where: 'على الجهاز',
+    // **It said «على الجهاز», and nothing about that was true.** Chrome does
+    // not recognise speech on the device: it records the audio, sends it to
+    // Google and reads the words back. So the label promised a thing that
+    // works offline, the detail said so outright, and the first person to try
+    // it without a route to Google got «لا يصل الإنترنت» on a connection that
+    // was fine. The honest distinction is not device-against-server — both are
+    // somebody's server — it is *whose*: the browser's own, or ours.
+    where: 'محرّك المتصفح',
     name: 'Web Speech API',
-    detail: 'يعمل بلا إنترنت وبلا تكلفة، لكنّه يُصدر نغمة عند كل مرّة يستمع فيها.',
+    detail: 'مجّاني، لكنّه يحتاج إنترنت ويُصدر نغمة عند كل مرّة يستمع فيها.',
   },
   server: {
-    where: 'على الخادم',
+    where: 'خادم اللعبة',
     name: 'ElevenLabs Scribe',
     detail: 'بلا نغمة، ويترك الطفل يُكمل جملته. يحتاج اتّصالاً ونحو ثانية.',
   },
