@@ -10,28 +10,49 @@ const ANSWER = GAME.slice(GAME.indexOf('private answerNoises'), GAME.indexOf('pr
 
 describe('the three noises a child makes at a dog', () => {
   it('binds each one to the trick it actually fits', () => {
-    // **«اربطهم حسب تناسبهم مع الحركة».** A child calls a dog by whistling,
-    // claps at something to make it jump, and snaps to get a trick out of it.
-    expect(ANSWER).toMatch(/startedWhistling[\s\S]*?CommandAction\.Come/);
-    expect(ANSWER).toMatch(/sound\.clap[\s\S]*?CommandAction\.Jump/);
+    // **«اجعل الصفير يجعله ينبح . التصفيق مرة يجعله يجلس . التصفيق مرتين
+    // يجعله يتدحرج».** A whistle asks for an answer and gets one at once; a
+    // clap puts it down; two claps roll it over.
+    expect(ANSWER).toMatch(/startedWhistling[\s\S]*?CommandAction\.Bark/);
+    expect(ANSWER).toMatch(/sound\.clap[\s\S]*?this\.countClap\(\)/);
+    // The snap keeps the roll it was given — it can be told from a clap in one
+    // noise, so it needs no waiting, and the child was already told it rolls.
     expect(ANSWER).toMatch(/sound\.snap[\s\S]*?CommandAction\.RollOver/);
+
+    const counting = GAME.slice(GAME.indexOf('private countClap'));
+    const body = counting.slice(0, counting.indexOf('\n  }'));
+    expect(body).toMatch(/single:[\s\S]*?CommandAction\.Sit/);
+    expect(body).toMatch(/double:[\s\S]*?CommandAction\.RollOver/);
   });
 
-  it('makes the whistle bring it over barking, not just over', () => {
-    // «اجعل التصفير يجعله يأتي وينبح». The bark is not a second step at the
-    // whistle: it belongs to the journey, so a dog called by voice barks too.
-    const come = ANSWER.slice(ANSWER.indexOf('if (startedWhistling)'));
-    expect(come.slice(0, come.indexOf('return;'))).toContain('CommandAction.Come');
+  it('answers the whistle now rather than after a walk', () => {
+    // It used to call the dog over, and arriving barks — but a bark that comes
+    // after a walk is not an answer to a whistle. «تعال» is still a word, and
+    // still walks it over, with its arrival bark intact.
+    const answer = ANSWER.slice(ANSWER.indexOf('if (startedWhistling)'));
+    expect(answer.slice(0, answer.indexOf('return;'))).toContain('CommandAction.Bark');
 
     const travel = GAME.slice(GAME.indexOf('private travelToChild'), GAME.indexOf('private startFetch'));
     expect(travel, 'arriving no longer barks').toContain('this.barkOnArrival = true');
+  });
+
+  it('cancels a waiting clap when the mode ends', () => {
+    // A clap held back to see whether it was a pair outlives the session that
+    // heard it unless the teardown says otherwise, and then the next dog sits
+    // down for no reason anybody can see.
+    const teardown = GAME.slice(GAME.indexOf('private teardown'));
+    expect(teardown.slice(0, teardown.indexOf('\n  }'))).toContain('this.claps?.cancel()');
   });
 
   it('can carry out all three, by voice as well', () => {
     // A noise goes through the same door as a spoken order, so each of the
     // three must be a thing the dog can be asked for at all — otherwise the
     // caption names a trick that never happens.
-    for (const action of [CommandAction.Come, CommandAction.Jump, CommandAction.RollOver]) {
+    for (const action of [
+      CommandAction.Bark,
+      CommandAction.Sit,
+      CommandAction.RollOver,
+    ]) {
       const known = CLIP_FOR_COMMAND[action] !== undefined || MOTION_FOR_COMMAND[action] !== undefined;
       expect(known, `${action} is bound to a noise but the dog cannot do it`).toBe(true);
       const spoken = COMMAND_DEFINITIONS.find((entry) => entry.action === action);

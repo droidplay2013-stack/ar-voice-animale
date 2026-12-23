@@ -34,6 +34,8 @@ import { INTRO_LINES } from '@/config/introLines';
 import { hearLetter } from '@/quiz/hearLetter';
 import { GaitGesture } from '@/animals/GaitGesture';
 import { JawGesture } from '@/animals/JawGesture';
+import { WindBuffet } from '@/animals/WindBuffet';
+import { countClaps, type ClapCounter } from '@/audio/clapPairs';
 import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
 import { AudioManager, type Playback } from '@/audio/AudioManager';
 import {
@@ -381,6 +383,10 @@ export class Game implements Disposable {
   /** Edge latches for the two transient noises. See `answerNoises`. */
   private wasClapping = false;
   private wasSnapping = false;
+  /** Holds a single clap until a second one could no longer arrive. */
+  private claps: ClapCounter | undefined;
+  /** The dog braced against a child's breath. */
+  private windBuffet: WindBuffet | undefined;
   private intro: IntroShow | undefined;
   private introGiveUp: ReturnType<typeof setTimeout> | undefined;
   /** The letter the genie is asking about, and the row it is offering. */
@@ -821,6 +827,11 @@ export class Game implements Disposable {
     this.animator = undefined;
     this.jaw = undefined;
     this.gait = undefined;
+    this.windBuffet = undefined;
+    // A clap still waiting to find out whether it was a pair must not give an
+    // order to the dog of the next session.
+    this.claps?.cancel();
+    this.claps = undefined;
     this.standingUpFor = undefined;
     this.intro = undefined;
     this.studio = undefined;
@@ -919,6 +930,9 @@ export class Game implements Disposable {
       if (definition.gait) {
         this.gait = new GaitGesture(model.scene, definition.gait, this.context.logger);
       }
+      // Needs no definition: it leans the root, which every model has, rather
+      // than a named bone that only some rigs carry.
+      this.windBuffet = new WindBuffet(model.scene);
 
       bus.emit('assets:ready', {
         animalId,
@@ -1558,6 +1572,10 @@ export class Game implements Disposable {
     // Blowing is allowed at any time — it hides the letter rather than
     // revealing it, so there is nothing to protect during the question.
     this.context.bus.emit('audio:blow', { strength: sound.blow });
+    // And the dog braces against it, as the genie does. Straight in rather
+    // than through a listener, because this is where the number already is
+    // and a second subscriber would only arrive a frame later.
+    this.windBuffet?.setWind(sound.blow);
 
     if (!playable) return;
     // Through the bus rather than straight into the session, so the microphone
@@ -1600,28 +1618,59 @@ export class Game implements Disposable {
       return;
     }
 
-    // A whistle calls a dog. Every child tries it, and the dog should arrive
-    // and say so — «اجعل التصفير يجعله يأتي وينبح».
+    // A whistle makes it answer — «اجعل الصفير يجعله ينبح». It used to call
+    // the dog over, which barks on arrival, but a bark that comes after a walk
+    // is not an answer to the whistle: a child who whistles wants a noise back
+    // now. «تعال» is still a word, and still walks it over.
     if (startedWhistling) {
-      // Barking on arrival is `travelToChild`'s doing, not a second step here:
-      // every journey to the child ends in a bark, however it was asked for.
-      this.orderByNoise(CommandAction.Come);
+      this.orderByNoise(CommandAction.Bark);
       return;
     }
-    // A clap is what you do at something to make it jump.
+    // One clap sits it, two roll it over. Which of the two a clap turns out to
+    // be cannot be known while it is still the only one, so a single clap is
+    // held for as long as a second could still arrive and acted on after.
     if (sound.clap && !this.wasClapping) {
       this.wasClapping = true;
-      this.orderByNoise(CommandAction.Jump);
+      this.countClap();
       return;
     }
     this.wasClapping = sound.clap;
-    // And a snap is what gets a trick out of a dog.
+    // A snap rolls it over too. The child was told it would, and a snap can be
+    // told from a clap in one noise, with nothing to wait for.
     if (sound.snap && !this.wasSnapping) {
       this.wasSnapping = true;
       this.orderByNoise(CommandAction.RollOver);
       return;
     }
     this.wasSnapping = sound.snap;
+  }
+
+  /**
+   * One clap or two, decided by `countClaps` and acted on here.
+   *
+   * The waiting is in `clapPairs`, where it can be tested with a clock that
+   * does not take half a second a case. What belongs here is what the two
+   * answers mean to a dog, and the two things that can have changed while the
+   * single clap was waiting: the mode may have ended, and a trick may have
+   * started. Both are checked at the moment the order would be given rather
+   * than when the clap arrived.
+   */
+  private countClap(): void {
+    if (!this.claps) {
+      const generation = this.sessionGeneration;
+      this.claps = countClaps({
+        single: () => {
+          if (generation !== this.sessionGeneration) return;
+          if (this.busyWithATrick()) return;
+          this.orderByNoise(CommandAction.Sit);
+        },
+        double: () => {
+          if (generation !== this.sessionGeneration) return;
+          this.orderByNoise(CommandAction.RollOver);
+        },
+      });
+    }
+    this.claps.clap();
   }
 
   /** True while the dog is in the middle of doing something it was told. */
@@ -2908,6 +2957,7 @@ export class Game implements Disposable {
     this.driveJawFromBarks();
     this.jaw?.update(frame.delta);
     this.gait?.update();
+    this.windBuffet?.update(frame.delta);
     // 2. draw
     this.renderer.render(this.stage.scene);
     // 3. measure — the raw interval, not the clamped one the simulation uses,
