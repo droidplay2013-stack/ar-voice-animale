@@ -84,6 +84,42 @@ export const DESIGNED_DISTANCE = 0.9;
 const FOLLOW = 0.66;
 
 /**
+ * The most and least the guess is allowed to change the scene.
+ *
+ * **Measured, after all three of the reports below turned out to be one fault.**
+ * In the simulated room the desk is a narrow target: aim four degrees above it
+ * and the ray sails past onto the floor 3.4 metres away. Unclamped, the fit
+ * then returns 2.39 — and every symptom follows from that one number.
+ *
+ *   «فوفو عالي جدا»  — he is placed a metre up, and a metre times 2.39 is
+ *                      2.4 metres: above the head of the child holding the
+ *                      phone.
+ *   «الكلب مكانه خاطئ وبعيد» — a scene two and a half times its designed size,
+ *                      and on the floor rather than the desk that was aimed at.
+ *   «يأتي بشكل خاطئ» — the gap the dog stops at is in scene units, so «تعال»
+ *                      leaves it 1.07 metres off instead of 0.45.
+ *
+ * Nothing downstream was wrong. The fit is a guess about *size*, and a guess
+ * that can multiply the room by two and a half is not a fit — it is a second
+ * opinion about the scale, overruling a designed size on the strength of a
+ * raycast that missed.
+ *
+ * So it stays a nudge: enough to keep a desk a hand's width nearer or further
+ * from looking wrong, and not enough to turn a toy dog into a pony. Past the
+ * ends the child's own pinch takes over, which is theirs to move and is
+ * remembered.
+ *
+ * **Reciprocal on purpose: 0.8 is exactly 1 / 1.25.** The response is a power
+ * of a ratio precisely so that half the distance undoes twice the distance, and
+ * a clamp with lopsided ends would break that symmetry at the ends — the near
+ * half and the far double would stop being each other's undoing the moment
+ * either of them reached a limit. Keeping the band reciprocal keeps the whole
+ * function, clamp included, an honest ratio.
+ */
+const MOST_FIT = 1.25;
+const LEAST_FIT = 1 / MOST_FIT;
+
+/**
  * A first guess at how big the scene should stand, from how far away it is.
  *
  * «يتم ضبط المشهد حسب الحجم المناسب للمكان» — a guess, and only that: whoever
@@ -106,5 +142,10 @@ export function sceneScaleForDistance(
   // `ratio ** FOLLOW` rather than a lerp: distance is a ratio, so the response
   // has to be one too. Half the distance must undo twice the distance exactly,
   // and only a power does that — a linear blend leaves the two ends lopsided.
-  return ratio ** FOLLOW;
+  //
+  // Clamping the *answer* rather than narrowing the placeable range, because
+  // the range is about where a surface may be tapped at all — five metres is a
+  // real floor across a real room, and refusing it would be refusing the tap.
+  // It is only the size that must not run away with it.
+  return Math.min(MOST_FIT, Math.max(LEAST_FIT, ratio ** FOLLOW));
 }

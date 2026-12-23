@@ -148,10 +148,21 @@ const AR_INTRO_RISE = AR_GUIDE_HEIGHT - GUIDE_LOCAL_HEIGHT;
 const AR_STUDIO_RISE = 0;
 
 /**
- * How close the animal comes before it stops, in metres.
+ * How close the animal comes before it stops, in **scene units**.
  *
  * A dog that arrives *at* the child walks through the camera and fills the
  * screen with the inside of its head.
+ *
+ * **It said «metres», and it is not metres.** `childSpot` reports the child in
+ * the animal's own parent's units, so every journey in this file is measured
+ * inside a scene that `sceneScale` then resizes — the gap, the fetch distance
+ * and the speeds alike. That is self-consistent and right: a dog twice the size
+ * should stop twice as far back and cover ground twice as fast, or it is a
+ * giant mincing about. What was wrong was a fit that could make the scene two
+ * and a half times its size on a tap that missed a desk, which turned this
+ * 45 cm into 107 cm and read as «يأتي بشكل خاطئ». Fixed where it was wrong, in
+ * the fit, and the unit is named here so the next person does not go hunting
+ * for the metres.
  */
 const COMFORTABLE_GAP = 0.45;
 
@@ -3141,12 +3152,20 @@ export class Game implements Disposable {
   /**
    * Drops the scene onto a surface.
    *
-   * The scene keeps its **real size** — about half a metre across, built to sit
-   * on a desk — however near or far it is placed. Sizing it by viewing distance
-   * keeps it filling the screen, which is the opposite of what makes it look
-   * real: a genie that is the same size on screen from every distance is a
-   * sticker, not an object on a table. `dev:tuning-changed` is where the size
-   * gets calibrated, once, for all placements.
+   * The scene keeps **nearly** its real size — about half a metre across, built
+   * to sit on a desk — however near or far it is placed. Sizing it by viewing
+   * distance keeps it filling the screen, which is the opposite of what makes it
+   * look real: a genie that is the same size on screen from every distance is a
+   * sticker, not an object on a table.
+   *
+   * **This note said «real size» flatly, and the code underneath it had not
+   * agreed for some time.** `sceneScaleForDistance` was added for «يتم ضبط
+   * المشهد حسب الحجم المناسب للمكان» and could multiply the scene by two and a
+   * half on a tap that missed the desk, which is how a genie a metre up came to
+   * float at two and a half. The fit is now clamped to a nudge — see
+   * `LEAST_FIT` and `MOST_FIT` — so the two are telling the same story again.
+   * `dev:tuning-changed` is where the size gets calibrated, once, for all
+   * placements.
    */
   private async placeOn(hit: SurfaceHit): Promise<void> {
     const stage = this.stage;

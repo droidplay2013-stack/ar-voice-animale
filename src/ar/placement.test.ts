@@ -67,11 +67,18 @@ describe('how big the scene should stand where it was put', () => {
   });
 
   it('grows what is put far away and shrinks what is put close', () => {
+    // **It used to assert 1.5 and 0.7, and those were the fault.** The fit is a
+    // guess about size, and one that could multiply the room by two and a half
+    // on a raycast that missed a desk is not a guess, it is an override — see
+    // `MOST_FIT`. The direction is what this is about and the direction is
+    // unchanged; the magnitudes now stop where a nudge stops.
     const far = sceneScaleForDistance(2.7);
     const near = sceneScaleForDistance(0.3);
 
-    expect(far).toBeGreaterThan(1.5);
-    expect(near).toBeLessThan(0.7);
+    expect(far).toBeGreaterThan(1);
+    expect(far).toBeLessThanOrEqual(1.25);
+    expect(near).toBeLessThan(1);
+    expect(near).toBeGreaterThanOrEqual(0.8);
   });
 
   it('follows the distance only part of the way, so it is a thing and not a sticker', () => {
@@ -94,6 +101,18 @@ describe('how big the scene should stand where it was put', () => {
     expect(twice * half).toBeCloseTo(1, 5);
   });
 
+  it('keeps that symmetry at the ends, because the clamp is reciprocal', () => {
+    // Both of these are past the band, so both come back as its ends — and the
+    // ends must still undo each other, or the clamp has quietly turned an
+    // honest ratio into two unrelated limits. `LEAST_FIT` is written as
+    // `1 / MOST_FIT` for exactly this, and this is what would notice if anybody
+    // typed a round number over it.
+    const veryFar = sceneScaleForDistance(40, { min: 0.05, max: 40 });
+    const veryNear = sceneScaleForDistance(0.05, { min: 0.05, max: 40 });
+
+    expect(veryFar * veryNear).toBeCloseTo(1, 10);
+  });
+
   it('is held inside the range a surface can be in', () => {
     const limits = { min: 0.25, max: 3 };
 
@@ -113,5 +132,49 @@ describe('how big the scene should stand where it was put', () => {
     expect(sceneScaleForDistance(Number.NaN)).toBe(1);
     expect(sceneScaleForDistance(0)).toBe(1);
     expect(sceneScaleForDistance(-2)).toBe(1);
+  });
+});
+
+describe('the fit stays a nudge, not a second opinion', () => {
+  /** The simulated room's own geometry: eye at 1.15 m, desk at 0.75 m, 0.75 m out. */
+  const DESK_TAP = 0.98;
+  const FLOOR_TAP = 3.36;
+  const LIMITS = { min: 0.25, max: 5 } as const;
+
+  it('leaves the desk it was designed for almost exactly alone', () => {
+    const fitted = sceneScaleForDistance(DESK_TAP, LIMITS);
+    expect(fitted).toBeGreaterThan(0.95);
+    expect(fitted).toBeLessThan(1.15);
+  });
+
+  it('does not magnify the scene when the tap misses the desk', () => {
+    // **The whole fault, in one number.** In the simulated room the desk is a
+    // narrow target: four degrees high and the ray lands on the floor 3.4 m
+    // away. Unclamped this returned 2.39, and three separate reports followed
+    // from it — a genie at 2.4 m instead of 1, a dog two and a half times its
+    // size, and «تعال» stopping it 1.07 m off instead of 0.45.
+    const fitted = sceneScaleForDistance(FLOOR_TAP, LIMITS);
+    expect(fitted).toBeLessThanOrEqual(1.25);
+    // And the genie, who is placed a metre up and scaled with everything else,
+    // stays within reach of a child holding the phone.
+    expect(1 * fitted).toBeLessThan(1.3);
+  });
+
+  it('cannot shrink the scene to a speck either', () => {
+    // A surface at the near end of the placeable range: a phone almost touching
+    // a desk. The scene must stay something a child can see.
+    expect(sceneScaleForDistance(LIMITS.min, LIMITS)).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('still answers further with larger and nearer with smaller, inside the band', () => {
+    // The clamp must not flatten the whole response: between the ends the
+    // guess still does its job, or the ends are all there is.
+    const near = sceneScaleForDistance(0.7, LIMITS);
+    const designed = sceneScaleForDistance(DESIGNED_DISTANCE, LIMITS);
+    const far = sceneScaleForDistance(1.3, LIMITS);
+
+    expect(near).toBeLessThan(designed);
+    expect(far).toBeGreaterThan(designed);
+    expect(designed).toBeCloseTo(1, 5);
   });
 });
