@@ -53,6 +53,18 @@ export class ARManager implements Disposable {
   /** Set while we are the ones ending the session, so the reason is honest. */
   private endRequested = false;
 
+  /**
+   * The element the browser composites over the camera feed.
+   *
+   * Exposed because in a session it is the *only* element that sees a finger.
+   * The canvas is not displayed at all — the browser shows the camera, the
+   * rendered frame and this element — so anything that wants touches has to
+   * ask for them here.
+   */
+  get overlayRoot(): HTMLElement | undefined {
+    return this.options.overlayRoot;
+  }
+
   constructor(
     private readonly context: GameContext,
     private readonly options: ARManagerOptions = {},

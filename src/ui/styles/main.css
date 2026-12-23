@@ -2088,6 +2088,24 @@ body {
   background: transparent;
 }
 
+/* **The browser must not take the two-finger gesture while a mode is open.**
+   Chrome on Android ignores `user-scalable=no` on purpose — a page may not
+   forbid a person from zooming it — so a pinch over the game was read as a
+   page zoom. Two things went wrong at once: the scene did not resize, and the
+   whole page stayed zoomed after «رجوع», which is what «تنهار الصفحة ويجب عمل
+   refresh» was.
+
+   Declared on the element that is actually under the fingers in a session, and
+   only while an in-world screen is mounted in it, so the start page — which is
+   long and has to scroll — keeps every gesture the browser gives it. Both
+   spellings: `:fullscreen` is what the dom-overlay root matches during a
+   session, `:has` covers the preview on a laptop, where nothing is fullscreen. */
+.ui-layer:fullscreen,
+.ui-layer:-webkit-full-screen,
+.ui-layer:has(.screen--overlay) {
+  touch-action: none;
+}
+
 .screen--overlay {
   justify-content: flex-start;
   gap: 0;

@@ -567,11 +567,18 @@ export class Game implements Disposable {
       });
 
       // **Two fingers resize the scene, the way two fingers resize a photo.**
-      // Installed on the stage container because that is where a tap that is
-      // not on a control lands: `.screen--overlay` is `pointer-events: none`
-      // precisely so taps fall through to the canvas, so the canvas is the one
-      // element that sees every finger on the screen.
-      const pinch = installPinchZoom(this.stageContainer, {
+      //
+      // On the overlay root, not the canvas. The old comment here reasoned that
+      // `.screen--overlay` is `pointer-events: none` so taps fall through to
+      // the canvas — but they fall through to the overlay root *behind* the
+      // screen, which is that element's own parent, and never reach the canvas
+      // at all. In a real session they could not: with `dom-overlay` the
+      // browser composites the camera, the rendered frame and this one element,
+      // and the canvas is not in the page's hit testing. So the pinch was
+      // listening on an element that never sees a finger, and two fingers on
+      // the screen did nothing — or worse, were taken by the browser as a page
+      // zoom, which is still there when the child comes back to the menu.
+      const pinch = installPinchZoom(this.ar.overlayRoot ?? this.stageContainer, {
         current: () => this.sceneScale,
         // **Announced, not applied.** Calling `setSceneScale` from here reached
         // the stage and nothing else — so the scene resized under the child's

@@ -437,6 +437,27 @@ describe('the panels that fold away', () => {
     expect(panel).toMatch(/top:[^;]*var\(--hud-bar-height\)/);
   });
 
+  it('keeps the browser from zooming the page while a mode is open', () => {
+    // Chrome on Android ignores `user-scalable=no` by design, so the only way
+    // to keep a pinch over the game from zooming the whole page is to say the
+    // element takes no browser gesture. Without it the gesture did nothing to
+    // the scene and left the page zoomed, which is what «تنهار الصفحة ويجب عمل
+    // refresh» was after «رجوع».
+    const css = readFileSync(join(process.cwd(), 'src/ui/styles/main.css'), 'utf8');
+    const block = /([^}]*)\{\s*touch-action:\s*none;?\s*\}/g;
+    const selectors = [...css.matchAll(block)].map((m) => m[1] ?? '');
+    const guard = selectors.find((one) => one.includes('.ui-layer'));
+    expect(guard).toBeDefined();
+
+    // In a session the overlay root is a fullscreen element; on a laptop
+    // nothing is fullscreen, so the in-world screen has to be recognised too.
+    expect(guard).toMatch(/:fullscreen/);
+    expect(guard).toMatch(/:has\(\.screen--overlay\)/);
+
+    // And *only* then: the start page is long and has to scroll.
+    expect(guard).not.toMatch(/\.ui-layer\s*(,|\{|$)/);
+  });
+
   it('really folds the dials away', () => {
     // Same trap, same cost: the tray is a grid, and an adult's two sliders
     // sitting open across a child's screen is the one thing it must not do.
