@@ -1,7 +1,7 @@
 import type { GameEventBus } from '@/app/GameContext';
 import { DisposableStore, type Disposable } from '@/core/Disposable';
 import { GameStateId } from '@/app/GameState';
-import { readSceneScale } from '@/world/sceneScale';
+import { MAX_SCENE_SCALE, MIN_SCENE_SCALE, readSceneScale } from '@/world/sceneScale';
 
 /**
  * Sliders for the sizes that can only be judged by looking at them.
@@ -82,7 +82,10 @@ const DEFAULTS: Tuning = {
  * too far to the left stops looking like it is standing on the table.
  */
 const CONTROLS: readonly Control[] = [
-  { key: 'scene', label: 'حجم المشهد كله', min: 0.3, max: 3 },
+  // The ends match `sceneScale`'s own, because this slider and the pinch are
+  // one control: a pinch that reached 4 while the slider stopped at 3 would
+  // leave the handle parked at its end showing a number the scene was not at.
+  { key: 'scene', label: 'حجم المشهد كله', min: MIN_SCENE_SCALE, max: MAX_SCENE_SCALE },
   { key: 'guide', label: 'حجم المساعد', min: 0.3, max: 3 },
   { key: 'guideHeight', label: 'ارتفاع المساعد', min: 0.2, max: 3 },
   { key: 'spread', label: 'المسافة بينهما', min: 0.3, max: 2.5 },

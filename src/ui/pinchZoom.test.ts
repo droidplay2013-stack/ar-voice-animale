@@ -102,6 +102,36 @@ describe('pinching the scene bigger and smaller', () => {
     r.dispose();
   });
 
+  it('answers a small pinch with a small change', () => {
+    // «مو مجرد بنش صغير يكبر او يصغر بشكل مبالغ فيه». The range worth having is
+    // a factor of twenty end to end and a phone is four hundred pixels wide, so
+    // tracking the fingers exactly — right for a photograph, where the thing
+    // being pinched *is* the screen — spent the whole range on one comfortable
+    // grip and left no way to ask for a little more.
+    const r = rig();
+    r.down(1, 180);
+    r.down(2, 220);
+
+    // A centimetre of spread, near enough: forty pixels to sixty.
+    r.move(2, 240);
+
+    expect(r.scale()).toBeGreaterThan(1);
+    expect(r.scale()).toBeLessThan(1.25);
+    r.dispose();
+  });
+
+  it('still reaches the far end of the range, over a gesture or two', () => {
+    // The other half of the same judgement: fine is not the same as useless. A
+    // control nobody can reach the end of is as bad as one that overshoots.
+    const r = rig();
+    r.down(1, 200);
+    r.down(2, 210);
+    for (let i = 1; i <= 30; i++) r.move(2, 210 + i * 12);
+
+    expect(r.scale()).toBeGreaterThan(2);
+    r.dispose();
+  });
+
   it('will not scroll the scene out of sight', () => {
     const r = rig();
     r.down(1, 100);

@@ -573,7 +573,14 @@ export class Game implements Disposable {
       // element that sees every finger on the screen.
       const pinch = installPinchZoom(this.stageContainer, {
         current: () => this.sceneScale,
-        onScale: (value) => this.setSceneScale(value),
+        // **Announced, not applied.** Calling `setSceneScale` from here reached
+        // the stage and nothing else — so the scene resized under the child's
+        // fingers while «حجم المشهد كله» went on showing whatever it last
+        // published, and the next touch of that slider yanked the scene back to
+        // the stale number. Sent on the bus, the pinch and the slider are one
+        // control: the slider follows the fingers, and `Game`'s own listener
+        // does the applying for all three senders alike.
+        onScale: (value) => this.context.bus.emit('ar:scene-scale', { value }),
       });
       this.pinch = pinch;
       this.resources.addFn(() => {

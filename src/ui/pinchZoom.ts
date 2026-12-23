@@ -36,12 +36,22 @@ const DEAD_BAND = 0.005;
 /**
  * How much of the finger movement the scene takes, per gesture.
  *
- * One, which is to say all of it: the scene tracks the fingers exactly, because
- * that is what makes it feel like the photograph it is imitating. Anything less
- * is a gesture that slips, and a gesture that slips reads as a device that is
- * not listening.
+ * **It was one, and one is too much here.** Tracking the fingers exactly is
+ * right for a photograph, where the thing being pinched *is* the screen: the
+ * picture must stay under the fingertips or the gesture feels broken. A scene
+ * on a table is not that. What is being set is a size in the room, the range
+ * worth having is a factor of twenty end to end, and a phone is four hundred
+ * pixels wide — so exact tracking spent the whole range on one comfortable
+ * pinch, «بنش صغير يكبر او يصغر بشكل مبالغ فيه», and there was no way to ask
+ * for a small change at all.
+ *
+ * A half: the scale moves by the square root of the finger spread. A pinch from
+ * a tight grip to a wide one, four times the spread, is twice the size rather
+ * than four times it — so the same range now takes a couple of gestures and
+ * every part of it can be stopped at. Fine control is the point; nobody resizes
+ * a scene in a hurry.
  */
-const FOLLOW = 1;
+const FOLLOW = 0.5;
 
 /**
  * How much one notch of a mouse wheel changes the size.
@@ -50,8 +60,13 @@ const FOLLOW = 1;
  * code path with a mouse — see `XRSimulator`. A trackpad pinch arrives here as
  * a ctrl-wheel, which browsers have reported for twenty years, so a developer
  * on a laptop gets the real gesture and not an approximation of it.
+ *
+ * About eight per cent per notch, on the browsers that report 100 to 120 per
+ * notch. Deliberately small, for the same reason as `FOLLOW`: a wheel is turned
+ * in dozens of notches without thinking about it, so the per-notch step is the
+ * resolution of the control and not its speed.
  */
-const WHEEL_STEP = 0.0016;
+const WHEEL_STEP = 0.0008;
 
 export interface PinchZoomOptions {
   /** The scale now, asked for at the start of each gesture. */
