@@ -76,7 +76,7 @@ class StubRecognizer implements SpeechRecognizer {
   }
 }
 
-function build(): {
+function build(swapOn?: readonly string[]): {
   ears: FallingBackRecognizer;
   first: StubRecognizer;
   second: StubRecognizer;
@@ -86,7 +86,9 @@ function build(): {
 } {
   const first = new StubRecognizer();
   const second = new StubRecognizer();
-  const ears = new FallingBackRecognizer(silent(), first, () => second);
+  const ears = swapOn
+    ? new FallingBackRecognizer(silent(), first, () => second, swapOn)
+    : new FallingBackRecognizer(silent(), first, () => second);
   const heard: string[] = [];
   const errors: SpeechErrorCode[] = [];
   const rounds: string[] = [];
@@ -97,6 +99,38 @@ function build(): {
 }
 
 describe('hearing that falls back rather than going deaf', () => {
+  it('swaps on the code it was told to, not on a hard-coded one', () => {
+    // **The reverse direction.** This wrapper was built to carry the server's
+    // ears falling back to the browser's, where the trigger is a refused key.
+    // It now carries the other direction too — the browser's ears falling back
+    // to the server's, where the trigger is `network`, meaning Chrome could not
+    // reach the service that does the actual recognising. One mechanism, two
+    // triggers, named by whoever builds it rather than fixed in here.
+    const { ears, first, second } = build([SpeechErrorCode.Network]);
+    ears.start();
+
+    first.fail(SpeechErrorCode.Network, 'Google is unreachable from here');
+
+    expect(ears.usingFallback).toBe(true);
+    expect(second.started).toBe(1);
+    ears.dispose();
+  });
+
+  it('reports the codes it was not told to swap on', () => {
+    // The wrapper must not become a place where failures disappear. A browser
+    // configured to swap on `network` still has to pass a refused microphone
+    // straight through to whoever shows it, untouched.
+    const { ears, first, errors, second } = build([SpeechErrorCode.Network]);
+    ears.start();
+
+    first.fail(SpeechErrorCode.PermissionDenied, 'no');
+
+    expect(errors).toEqual([SpeechErrorCode.PermissionDenied]);
+    expect(ears.usingFallback).toBe(false);
+    expect(second.started).toBe(0);
+    ears.dispose();
+  });
+
   it('passes everything through while the first way works', () => {
     const { ears, first, heard, rounds } = build();
     ears.start();

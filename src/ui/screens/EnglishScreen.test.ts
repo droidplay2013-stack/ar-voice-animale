@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { voiceTroubleLine } from '@/ui/voiceTrouble';
 import type { GameContext } from '@/app/GameContext';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
@@ -361,7 +362,10 @@ describe('the quiz HUD names a failure asking cannot fix', () => {
 
     bus.emit('voice:error', { code: 'network', message: 'network' });
 
-    expect(micText(root)).toContain('الإنترنت');
+    // The wording belongs to `voiceTroubleLine` and is tested there — it said
+    // the internet was down until somebody read that on a working connection.
+    // What this screen owes is that the line is shown at all.
+    expect(micText(root)).toBe(voiceTroubleLine('network'));
     expect(mic(root).classList.contains('mic--broken')).toBe(true);
     // Shown even if nothing has reported a listening session yet: the failure
     // can land before the first one ever opens.

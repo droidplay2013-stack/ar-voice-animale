@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { voiceTroubleLine } from '@/ui/voiceTrouble';
 import type { GameContext } from '@/app/GameContext';
 import { EventBus } from '@/core/EventBus';
 import type { GameEvents } from '@/core/events/GameEvents';
@@ -166,12 +167,14 @@ describe('the studio HUD', () => {
   it('says why when there is no route to the recogniser', () => {
     const { root, bus } = mount();
 
-    // Chrome does not recognise speech on the device. A phone on a dev server
-    // over the local network, with no route out, hears perfectly and
+    // Chrome does not recognise speech on the device: it ships the audio to
+    // Google. A phone that cannot reach that service hears perfectly and
     // transcribes nothing — and the genie simply never answers.
     bus.emit('voice:error', { code: 'network', message: 'network' });
 
-    expect(micText(root)).toContain('الإنترنت');
+    // The wording is `voiceTroubleLine`'s and is tested there; this screen owes
+    // only that the line reaches the chip.
+    expect(micText(root)).toBe(voiceTroubleLine('network'));
     expect(mic(root).classList.contains('mic--broken')).toBe(true);
   });
 

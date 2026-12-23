@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { FallingBackRecognizer } from './FallingBackRecognizer';
 import { WebSpeechRecognizer } from './WebSpeechRecognizer';
-import { chooseRecognition, createRecognizer, forgetRecognitionChoice } from './createRecognizer';
+import {
+  chooseRecognition,
+  createRecognizer,
+  forgetRecognitionChoice,
+  serverCanHear,
+} from './createRecognizer';
 import { writeHearingEngine } from './hearingPreference';
 
 /**
@@ -95,6 +100,48 @@ describe('choosing how the game hears', () => {
     ears.dispose();
   });
 
+  it('gives the browser somewhere to fall back to when Google is unreachable', async () => {
+    // **The fault this exists for.** Chrome does not recognise speech on the
+    // device: it ships the audio to Google. Where that service cannot be
+    // reached — a network or a country that blocks it, an Android with its
+    // speech service off — Chrome reports `network` and then transcribes
+    // nothing, for ever, on a connection that is otherwise perfectly fine.
+    // Reported from the deployed game: «عند وضع المايك على web speech تظهر له
+    // رسالة خطأ لا يصل الإنترنت مع أنه شابك إنترنت».
+    //
+    // The adult's choice still stands — the browser's ears are the ones that
+    // open. What changes is that the game now has another way to hear when
+    // they produce nothing, instead of printing a sentence and giving up.
+    withBrowser({ records: true, mic: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ready: true }))));
+    writeHearingEngine('device');
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    // The probe is not awaited, so the answer lands after this turn of the
+    // event loop rather than before `chooseRecognition` returns — which is the
+    // whole point of it being fired the way it is.
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(serverCanHear()).toBe(true);
+
+    const ears = createRecognizer(silent());
+    expect(ears).toBeInstanceOf(FallingBackRecognizer);
+    ears.dispose();
+  });
+
+  it('leaves the browser bare when there is nowhere to fall back to', async () => {
+    // The property that made the whole choice safe to ship: a deployment with
+    // no key behaves exactly as the game did before any of this existed. A
+    // wrapper here would be a wrapper around a swap that can only fail.
+    withBrowser({ records: true, mic: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })));
+    writeHearingEngine('device');
+
+    expect(await chooseRecognition(silent())).toBe(false);
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(serverCanHear()).toBe(false);
+    expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
+  });
+
   it('keeps the browser recogniser when no proxy is mounted at all', async () => {
     withBrowser({ records: true, mic: true });
     vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })));
@@ -141,17 +188,22 @@ describe('choosing how the game hears', () => {
     expect(createRecognizer(silent())).toBeInstanceOf(WebSpeechRecognizer);
   });
 
-  it('spares the phone the readiness request it cannot act on', async () => {
-    // Not an optimisation: it is a network round trip before the first mode
-    // can open, on whatever connection the phone happens to have.
+  it('never makes the first mode wait for the readiness request', async () => {
+    // **The property this has always been about.** It used to be kept by not
+    // asking at all, on the reasoning that the answer could not change
+    // anything. It can now: it is what decides whether there is a second way
+    // to hear when the browser's way turns out not to work on this phone. So
+    // the question is asked and simply not waited for — and *that* is what is
+    // asserted, by handing it a request that never answers.
     withBrowser({ records: true, mic: true });
-    const asked = vi.fn(async () => new Response(JSON.stringify({ ready: true })));
+    const asked = vi.fn(() => new Promise<Response>(() => undefined));
     vi.stubGlobal('fetch', asked);
     writeHearingEngine('device');
 
-    await chooseRecognition(silent());
-
-    expect(asked).not.toHaveBeenCalled();
+    expect(await chooseRecognition(silent())).toBe(false);
+    expect(asked).toHaveBeenCalled();
+    // And with the answer still in flight, nothing pretends to know it.
+    expect(serverCanHear()).toBe(false);
   });
 
   it('does not record without a microphone to record from', async () => {

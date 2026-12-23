@@ -12,10 +12,21 @@ import { voiceTroubleLine } from './voiceTrouble';
  */
 describe('voiceTroubleLine', () => {
   it('names the one failure that looks exactly like working', () => {
-    // Chrome sends the audio to Google. A phone on a dev server over the local
-    // network with no route out hears perfectly and transcribes nothing, and
-    // nothing anywhere said so.
-    expect(voiceTroubleLine(SpeechErrorCode.Network)).toContain('الإنترنت');
+    // Chrome sends the audio to Google. A phone that cannot reach that service
+    // hears perfectly and transcribes nothing, and nothing anywhere said so.
+    expect(voiceTroubleLine(SpeechErrorCode.Network)).toBeTruthy();
+  });
+
+  it('does not blame the connection for a service it could not reach', () => {
+    // **The line used to say the internet was down.** Somebody testing the
+    // deployed game read it on a working connection and went looking at their
+    // router: «يقول لا يصل الإنترنت مع أنه شابك إنترنت». Chrome's `network`
+    // means it could not reach *Google's recognition service* — which is a
+    // different thing, and happens on a connection that is otherwise fine.
+    const line = voiceTroubleLine(SpeechErrorCode.Network) ?? '';
+    expect(line).not.toMatch(/الإنترنت|الانترنت/);
+    // And it names the one thing the reader can actually do about it.
+    expect(line).toContain('الخادم');
   });
 
   it('names a refused microphone', () => {

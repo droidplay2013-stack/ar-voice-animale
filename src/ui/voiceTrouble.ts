@@ -34,7 +34,18 @@ import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
 export function voiceTroubleLine(code: string, message?: string): string | undefined {
   switch (code) {
     case SpeechErrorCode.Network:
-      return 'لا يصل الإنترنت… السمع يحتاج اتصالاً';
+      // **It does not mean the phone is offline, and saying so sent somebody
+      // looking at their router.** Reported from the deployed game: «يقول لا
+      // يصل الإنترنت مع أنه شابك إنترنت». Chrome does not recognise speech on
+      // the device — it ships the audio to Google and reads the words back —
+      // so this code means Chrome could not reach *that service*, which
+      // happens on a perfectly good connection: a network or a country that
+      // blocks it, or an Android with its speech service switched off.
+      //
+      // The game now hears the other way by itself when the server holds a
+      // key, so whoever still sees this line has no second way to hear. It
+      // therefore names the one thing they can actually do.
+      return 'تعذّر الوصول إلى خدمة التعرّف… اختر «الخادم» في حالة الجهاز';
     case SpeechErrorCode.PermissionDenied:
       return 'الميكروفون غير مسموح';
     case SpeechErrorCode.NotSupported:

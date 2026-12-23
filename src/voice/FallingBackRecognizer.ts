@@ -42,10 +42,30 @@ export class FallingBackRecognizer implements SpeechRecognizer {
   private wanted = false;
   private quiet = false;
 
-  constructor(logger: Logger, first: SpeechRecognizer, makeFallback: () => SpeechRecognizer) {
+  /**
+   * Which failures are worth swapping over, rather than reporting.
+   *
+   * It used to be one hard-coded code, because the swap only ever ran one way:
+   * a dead key on the server's ears, falling back to the browser's. The reverse
+   * direction has a different trigger and the same shape. Chrome does not hear
+   * on the device — it sends the audio to Google and reads the words back — so
+   * a phone that cannot reach Google's speech service reports `network` and
+   * then transcribes nothing, for ever, on a connection that is otherwise fine.
+   * Reported by somebody testing the deployed game: «عند وضع المايك على web
+   * speech تظهر له رسالة خطأ لا يصل الإنترنت مع أنه شابك إنترنت».
+   */
+  private readonly swapOn: ReadonlySet<string>;
+
+  constructor(
+    logger: Logger,
+    first: SpeechRecognizer,
+    makeFallback: () => SpeechRecognizer,
+    swapOn: readonly string[] = [SpeechErrorCode.NotSupported],
+  ) {
     this.logger = logger;
     this.active = first;
     this.makeFallback = makeFallback;
+    this.swapOn = new Set(swapOn);
     this.listenTo(first);
   }
 
@@ -136,7 +156,7 @@ export class FallingBackRecognizer implements SpeechRecognizer {
   }
 
   private handleError(error: SpeechError): void {
-    if (error.code !== SpeechErrorCode.NotSupported || this.swapped) {
+    if (!this.swapOn.has(error.code) || this.swapped) {
       this.errorHandlers.forEach((handler) => handler(error));
       return;
     }
@@ -146,7 +166,13 @@ export class FallingBackRecognizer implements SpeechRecognizer {
     // hearing the other way, tone and all, and the answer they are about to
     // give is heard.
     this.swapped = true;
-    this.logger.warn('hearing fell back to the browser', { why: error.message });
+    // Not «to the browser» any more: this runs in both directions now, and a
+    // log line that names the wrong destination is worse than one that names
+    // none — it sends the next person reading it the wrong way entirely.
+    this.logger.warn('hearing fell back to the other way', {
+      why: error.message,
+      code: error.code,
+    });
     for (const bridge of this.bridges) bridge.dispose();
     this.bridges = [];
     this.active.dispose();

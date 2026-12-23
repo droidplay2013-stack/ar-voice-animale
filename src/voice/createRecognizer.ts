@@ -2,7 +2,7 @@ import type { Logger } from '@/core/Logger';
 import { FallingBackRecognizer } from './FallingBackRecognizer';
 import { ScribeRecognizer } from './ScribeRecognizer';
 import { WebSpeechRecognizer, type WebSpeechOptions } from './WebSpeechRecognizer';
-import type { SpeechRecognizer } from './SpeechRecognizer';
+import { SpeechErrorCode, type SpeechRecognizer } from './SpeechRecognizer';
 import { readHearingEngine } from './hearingPreference';
 
 /**
@@ -35,6 +35,15 @@ import { readHearingEngine } from './hearingPreference';
  */
 let decided: boolean | undefined;
 
+/**
+ * Whether the server could hear, asked even when nobody intends to use it.
+ *
+ * `undefined` until the question has been answered — which is not the same as
+ * `false`, and the difference matters: a probe still in flight must not be read
+ * as a deployment with no key.
+ */
+let serverHasKey: boolean | undefined;
+
 export async function chooseRecognition(logger: Logger, endpoint?: string): Promise<boolean> {
   // **The adult's choice comes first, and short-circuits the probe.**
   //
@@ -45,6 +54,23 @@ export async function chooseRecognition(logger: Logger, endpoint?: string): Prom
   if (readHearingEngine() === 'device') {
     decided = false;
     logger.info('hearing through the browser, by choice', { chimes: true });
+    // **Asked anyway, in the background, and not waited for.** The adult's
+    // choice still decides which ears open — this does not second-guess it and
+    // nothing here blocks the first mode. It exists so that *if* the browser's
+    // ears turn out not to work on this phone at all, the game knows whether
+    // there is anywhere else to hear from. Chrome's recognition is not on the
+    // device: it ships the audio to Google. Where Google's speech service
+    // cannot be reached the browser reports `network` and then transcribes
+    // nothing for ever, and without this answer the only honest thing the game
+    // could do was print a sentence and give up.
+    void ScribeRecognizer.isConfigured(endpoint)
+      .then((ready) => {
+        serverHasKey = ready;
+        if (ready) logger.info('a server fallback is available if the browser cannot hear');
+      })
+      .catch(() => {
+        serverHasKey = false;
+      });
     return decided;
   }
   decided = await ScribeRecognizer.isConfigured(endpoint);
@@ -57,6 +83,12 @@ export async function chooseRecognition(logger: Logger, endpoint?: string): Prom
 /** Forgets the decision, so the next `chooseRecognition` really asks. */
 export function forgetRecognitionChoice(): void {
   decided = undefined;
+  serverHasKey = undefined;
+}
+
+/** True once the server has said it holds a key, whoever is listening today. */
+export function serverCanHear(): boolean {
+  return serverHasKey === true;
 }
 
 /** True once the server has said it can transcribe. */
@@ -73,7 +105,26 @@ export function scribeIsReady(): boolean {
  * signature means the game asks for *hearing* and does not care which.
  */
 export function createRecognizer(logger: Logger, options: WebSpeechOptions = {}): SpeechRecognizer {
-  if (!scribeIsReady()) return new WebSpeechRecognizer(logger, options);
+  if (!scribeIsReady()) {
+    const browser = new WebSpeechRecognizer(logger, options);
+    // **Bare when there is nowhere to fall back to**, which keeps a deployment
+    // with no key behaving exactly as it does today — the property that made
+    // this whole choice safe to ship.
+    if (!serverCanHear()) return browser;
+
+    // And wrapped when there is. The browser's ears need no key and no quota,
+    // so the one thing that can stop them dead is being unable to reach the
+    // service that does the actual recognising. That is not the child's doing,
+    // it is not the adult's setting being wrong, and asking again will never
+    // fix it — so the game hears the other way instead of printing a sentence
+    // about the internet at somebody whose internet is fine.
+    return new FallingBackRecognizer(
+      logger,
+      browser,
+      () => new ScribeRecognizer(logger, options.locale ? { locale: options.locale } : {}),
+      [SpeechErrorCode.Network],
+    );
+  }
 
   // Wrapped, not bare. The startup check catches a key that is already dead;
   // this catches one that dies while a child is in the middle of playing —
