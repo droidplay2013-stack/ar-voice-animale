@@ -171,6 +171,13 @@ describe('the stylesheet', () => {
       };
 
       expect(rule('.menu__subtitle')).not.toMatch(/letter-spacing:\s*-/);
+
+    // **The name is longer than a phone's line.** «Interactive Voice-Based AR
+    // Learning System» is 43 characters, tracked at 0.28em, inside 316px of
+    // usable width on a 360px screen. It must wrap; the only question is
+    // whether it wraps into two even lines or into one full line and a lonely
+    // word. Without balancing, the browser chooses the second.
+    expect(rule('.menu__title')).toMatch(/text-wrap:\s*balance/);
       const nameLeading = /line-height:\s*([\d.]+)/.exec(rule('.menu__subtitle'));
       expect(Number(nameLeading?.[1] ?? 0)).toBeGreaterThanOrEqual(1.4);
       const sentenceLeading = /line-height:\s*([\d.]+)/.exec(rule('.menu__tagline'));

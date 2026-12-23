@@ -567,6 +567,13 @@ body {
      makes every character wider than the `ch` unit assumes. Given room to sit
      on one line instead. */
   max-width: none;
+  /* The official name is 43 characters. Tracked at 0.28em on a 360px phone,
+     which leaves 316px between the screen's 22px gutters, it needs about
+     395px — so it wraps whatever we do. `balance` decides *where*: two even
+     centred lines instead of one full line and a single orphaned word.
+     Wide screens still get it on one line, because balancing only acts once
+     a line would break anyway. */
+  text-wrap: balance;
   font-size: clamp(0.6rem, 2.3vw, 0.72rem);
   font-weight: 700;
   line-height: 1.4;

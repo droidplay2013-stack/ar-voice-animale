@@ -180,7 +180,7 @@ export class MenuScreen implements Screen {
         // Interactive» — which is a list of the project's keywords rather than
         // a name anyone would say aloud. Same words, same claim, read as
         // English: it is learning, by voice, in augmented reality.
-        el('h1', { className: 'menu__title', text: 'Interactive Voice Learning in AR' }),
+        el('h1', { className: 'menu__title', text: 'Interactive Voice-Based AR Learning System' }),
         el('p', { className: 'menu__subtitle', text: 'نظام تعليمي تفاعلي صوتي بالواقع المعزّز' }),
         // Decorative, and said to be: it separates the name from the sentence
         // and carries no information a reader of the page would miss.
