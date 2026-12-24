@@ -520,7 +520,7 @@ describe('cheering and clapping at the shape', () => {
  *
  * Five buttons and a caption naming them do not teach a four-year-old what
  * «انفخ» means — what teaches the gesture is seeing the drawing answer one. So
- * the genie performs all three on the shape it has just finished, and then
+ * the genie hops it and turns it, the shape it has just finished, and then
  * gets out of the way.
  */
 describe('the genie demonstrates on its own drawing', () => {
@@ -537,7 +537,7 @@ describe('the genie demonstrates on its own drawing', () => {
     session.dispose();
   });
 
-  it('hops, turns and blows the finished shape, then stops', async () => {
+  it('hops and turns the finished shape, then stops', async () => {
     const { session } = createSession(new ScriptedGuideBrain());
     session.start();
     await settle();
@@ -552,15 +552,31 @@ describe('the genie demonstrates on its own drawing', () => {
     advance(session, 0.6);
     expect(session.shapeSpin).toBeGreaterThan(0);
 
-    // Then the breath, which is a dial as the child's own is — so there is a
-    // wind on the genie partway through rather than a one-off animation.
-    advance(session, 0.9);
-    expect(session.guideWind).toBeGreaterThan(0);
-
     // And it ends, leaving the toys to the child rather than playing with them
     // for as long as the shape is up.
     advance(session, A_WHOLE_DRAWING_SECONDS);
     expect(session.isShowingOff).toBe(false);
+    session.dispose();
+  });
+
+  it('never blows on it: the wind is the child\'s alone', async () => {
+    // «حركة النفخ لا تطبقها الا عند النفخ»
+    const { session } = createSession(new ScriptedGuideBrain());
+    session.start();
+    await settle();
+    session.choose(star);
+    await settle();
+    let most = 0;
+    for (let i = 0; i < A_WHOLE_DRAWING_SECONDS * 60; i++) {
+      session.update(1 / 60);
+      most = Math.max(most, session.guideWind, session.shapeLean);
+    }
+    expect(most).toBe(0);
+
+    session.setBreath(0.8);
+    advance(session, 0.5);
+    expect(session.guideWind).toBeGreaterThan(0);
+    expect(session.shapeLean).toBeGreaterThan(0);
     session.dispose();
   });
 

@@ -95,18 +95,20 @@ const ADMIRE_SECONDS = 3.6;
  * **Five buttons appeared and a caption named them, and neither shows what
  * they do.** A four-year-old reads «انفخ» as a word, not as an invitation; what
  * teaches the gesture is seeing the shape answer one. So the genie does it
- * first — a hop, a turn, and a breath across the drawing it has just finished
- * — and then stops and leaves the toys to the child.
+ * first — a hop and a turn of the drawing it has just finished — and then stops
+ * and leaves the toys to the child.
+ *
+ * **It never blows.** A drawing that leans over with nobody blowing looked like
+ * the game hearing a breath that was not there: «حركة النفخ لا تطبقها الا عند
+ * النفخ». The wind belongs to the child alone.
  *
  * Cancelled by the child's own first clap, click, whistle or breath, which is
  * the whole point of it: the demonstration is an offer, and the moment it is
  * taken up it is in the way.
  */
-const SHOW_OFF_SECONDS = 2.1;
+const SHOW_OFF_SECONDS = 1.6;
 const SHOW_OFF_HOP = 0.15;
 const SHOW_OFF_SPIN = 0.7;
-const SHOW_OFF_BLOW_FROM = 1.15;
-const SHOW_OFF_BLOW_TO = 1.95;
 
 /**
  * The genie's drawing studio: ask, listen, draw, ask again.
@@ -431,9 +433,8 @@ export class DrawingSession implements Disposable {
   /**
    * One pass of the genie's demonstration. See `SHOW_OFF_SECONDS`.
    *
-   * The hop and the turn are moments and the breath is a dial, which is how
-   * the child's own three arrive too — so what is shown is the gesture itself
-   * and not an animation that happens to look like it.
+   * Through the same hop and turn the child's own gestures cause, so what is
+   * shown is the gesture itself and not an animation that looks like it.
    */
   private demonstrate(delta: number): void {
     if (this.showOff < 0) return;
@@ -443,16 +444,6 @@ export class DrawingSession implements Disposable {
 
     if (crossed(SHOW_OFF_HOP)) this.hop(0.8);
     if (crossed(SHOW_OFF_SPIN)) this.spin();
-
-    const through = (this.showOff - SHOW_OFF_BLOW_FROM) / (SHOW_OFF_BLOW_TO - SHOW_OFF_BLOW_FROM);
-    if (through >= 0 && through <= 1) {
-      // Up and down again rather than on and off: a breath that stops dead
-      // looks like the game was switched off, and the settling is half of what
-      // makes the gesture legible.
-      this.gust(Math.sin(Math.PI * through) * 0.85);
-    } else if (crossed(SHOW_OFF_BLOW_TO)) {
-      this.gust(0);
-    }
 
     if (this.showOff >= SHOW_OFF_SECONDS) this.showOff = -1;
   }
