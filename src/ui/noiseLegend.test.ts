@@ -22,28 +22,32 @@ function mount(): { legend: HTMLElement; bus: EventBus<GameEvents>; resources: D
 const shown = (legend: HTMLElement): boolean => legend.classList.contains('noises--visible');
 
 describe('the noises the dog answers, on screen', () => {
-  it('names every one of the four, and what each one does', () => {
+  it('names every noise, and what each one does', () => {
     const { legend, resources } = mount();
     const text = legend.textContent ?? '';
 
-    for (const noise of ['صفير', 'تصفيقة', 'تصفيقتان', 'نفخة']) {
+    for (const noise of ['صفير', 'تصفيقة', 'فرقعة', 'نفخة']) {
       expect(text, `«${noise}» is missing`).toContain(noise);
     }
     // And the consequence, which is the half that makes it worth reading.
-    for (const does of ['ينبح', 'يجلس', 'يتدحرج', 'الريح']) {
+    for (const does of ['يأتي', 'ينام', 'يتدحرج']) {
       expect(text, `«${does}» is missing`).toContain(does);
     }
     resources.dispose();
   });
 
-  it('distinguishes one clap from two, which is the whole difficulty', () => {
-    // A single clap and the first clap of a pair are the same sound; the game
-    // waits 450ms to find out which it was. A legend that said only «تصفيق»
-    // would hide the one thing the child has to do differently.
+  it('says the two strikes do the same thing, on one row', () => {
+    // A clap and a snap now both lay the dog down, and the half-second wait
+    // that used to tell one clap from two is gone. Two rows with the same
+    // consequence would read as two different tricks and send a child looking
+    // for the difference between them.
     const { legend, resources } = mount();
     const rows = [...legend.querySelectorAll('.noises__row')].map((row) => row.textContent ?? '');
 
-    expect(rows.filter((row) => row.includes('تصفيق'))).toHaveLength(2);
+    const sleepers = rows.filter((row) => row.includes('ينام'));
+    expect(sleepers).toHaveLength(1);
+    expect(sleepers[0]).toContain('تصفيقة');
+    expect(sleepers[0]).toContain('فرقعة');
     resources.dispose();
   });
 

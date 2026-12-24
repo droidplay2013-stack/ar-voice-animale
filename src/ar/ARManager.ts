@@ -52,6 +52,17 @@ export class ARManager implements Disposable {
   private session: XRSession | null = null;
   /** Set while we are the ones ending the session, so the reason is honest. */
   private endRequested = false;
+  /**
+   * Set while the caller has *already* dealt with the consequence itself.
+   *
+   * There is exactly one such caller: the path that fails to bind the session
+   * to the renderer. It tears the world down, closes the session and returns a
+   * failure, and the game shows a flat 3D preview instead. An announcement
+   * arriving a task later would then be a second, contradictory instruction —
+   * it tears down the preview that was just built and goes to the menu, so a
+   * child who should have seen a genie sees a title screen and no reason.
+   */
+  private endSilently = false;
 
   /**
    * The element the browser composites over the camera feed.
@@ -130,11 +141,12 @@ export class ARManager implements Disposable {
   }
 
   /** Ends the session we opened. The `ar:session-ended` event follows, not precedes. */
-  async end(): Promise<void> {
+  async end(options?: { readonly announce?: boolean }): Promise<void> {
     const session = this.session;
     if (!session) return;
 
     this.endRequested = true;
+    this.endSilently = options?.announce === false;
     try {
       await session.end();
     } catch (error) {
@@ -145,7 +157,17 @@ export class ARManager implements Disposable {
     }
   }
 
+  /**
+   * Deferred `ar:session-ended` announcements still waiting to fire.
+   *
+   * Held so `dispose` can cancel them: a manager torn down in the same breath
+   * as the session would otherwise emit into a bus whose listeners are gone.
+   */
+  private readonly endAnnouncements = new Set<ReturnType<typeof setTimeout>>();
+
   dispose(): void {
+    for (const announcement of this.endAnnouncements) clearTimeout(announcement);
+    this.endAnnouncements.clear();
     void this.end();
     this.sessionResources.dispose();
   }
@@ -182,9 +204,37 @@ export class ARManager implements Disposable {
     if (!this.session) return;
     this.session = null;
     this.endRequested = false;
+    const silently = this.endSilently;
+    this.endSilently = false;
     this.sessionResources.dispose();
     this.logger.info(`session ended (${reason})`);
-    this.context.bus.emit('ar:session-ended', { reason });
+    if (silently) return;
+
+    // **Announced on the next task, not inside the session's own `end` event.**
+    //
+    // This is the fix for a crash that only ever happened on a real phone, and
+    // a hard one: «عذرًا! حدث خطأ ما أثناء عرض صفحة الويب هذه» — the browser's
+    // own page, which means the tab's renderer process died, not that the game
+    // threw anything.
+    //
+    // What dies is the GPU. Listeners on a DOM event run in the order they were
+    // registered, and this one is registered in `observe`, when the session is
+    // created — *before* `WorldRenderer.attachSession` hands the session to
+    // three.js, which registers its own. So ours runs first. The game's handler
+    // for this event tears the world down and disposes the `WebGLRenderer`, and
+    // three's `WebXRManager` then runs its own session cleanup — detaching the
+    // XR layer, restoring the render target — against a context that has just
+    // been thrown away. That is a renderer crash, not a caught error, and no
+    // test in jsdom can see it because there is no GPU there to lose.
+    //
+    // One task is all it takes: every other `end` listener, three's included,
+    // has finished by then. A task is also invisible to a child — the camera
+    // has already closed, and what follows is the menu fading in.
+    const announce = setTimeout(() => {
+      this.endAnnouncements.delete(announce);
+      this.context.bus.emit('ar:session-ended', { reason });
+    }, 0);
+    this.endAnnouncements.add(announce);
   }
 }
 

@@ -95,6 +95,9 @@ const TRANSITIONS: Readonly<Record<GameStateId, readonly GameStateId[]>> = Objec
     GameStateId.Party,
     GameStateId.English,
     GameStateId.Arabic,
+    // The session opened but could not be bound to the renderer: the game falls
+    // back to the flat preview without a detour through the menu.
+    GameStateId.Preview,
     GameStateId.Menu,
     GameStateId.Paused,
     GameStateId.Error,

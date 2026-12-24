@@ -182,6 +182,12 @@ export class AnimalAnimator implements Disposable {
     return this.steps.length > 1;
   }
 
+  /** True once a one-shot clip has finished and only its last pose is held. */
+  get holding(): boolean {
+    const action = this.steps.length > 0 ? this.timelineAction : this.current;
+    return action?.paused === true;
+  }
+
   /** Starts `clip`. Unknown clips are reported, never a crash. */
   play(clip: AnimalClip, options: PlayOptions = {}): boolean {
     const loop = options.loop ?? true;

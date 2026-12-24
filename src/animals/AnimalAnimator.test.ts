@@ -149,6 +149,24 @@ describe('AnimalAnimator', () => {
     animator.dispose();
   });
 
+  it('tells a trick in progress from a pose being held', () => {
+    // `playing` names the clip in both cases, and a dog that counted a held
+    // pose as «busy» lay down once and never answered a noise again.
+    const animator = new AnimalAnimator(
+      new Object3D(),
+      [createTimeline('Action')],
+      { [AnimalClip.LieDown]: { clip: 'Action', from: 6, to: 8 } },
+      silentLogger(),
+    );
+    animator.play(AnimalClip.LieDown, { loop: false });
+    animator.update(1);
+    expect(animator.holding).toBe(false);
+    animator.update(1.5);
+    expect(animator.holding).toBe(true);
+    expect(animator.playing).toBe(AnimalClip.LieDown);
+    animator.dispose();
+  });
+
   describe('leaving a held pose', () => {
     /** Sit holds 2-4s and has an animated stand-up running 4 -> 5s. */
     const clipMap = {

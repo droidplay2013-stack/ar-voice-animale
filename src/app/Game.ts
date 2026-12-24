@@ -36,7 +36,6 @@ import { hearLetter } from '@/quiz/hearLetter';
 import { GaitGesture } from '@/animals/GaitGesture';
 import { JawGesture } from '@/animals/JawGesture';
 import { WindBuffet } from '@/animals/WindBuffet';
-import { countClaps, type ClapCounter } from '@/audio/clapPairs';
 import { AnimalClip, AnimalSound, isLoopingClip } from '@/animals/Animal';
 import { AudioManager, type Playback } from '@/audio/AudioManager';
 import {
@@ -71,7 +70,7 @@ import { clearGlyphStencils } from '@/fx/ShapeSampler';
 import { VoiceAnswering } from '@/quiz/VoiceAnswering';
 import type { HearableLetter } from '@/quiz/hearLetter';
 import { SpeechErrorCode } from '@/voice/SpeechRecognizer';
-import { chooseRecognition, createRecognizer, scribeIsReady } from '@/voice/createRecognizer';
+import { chooseRecognition, createRecognizer } from '@/voice/createRecognizer';
 import type { SpeechRecognizer } from '@/voice/SpeechRecognizer';
 import { hearDrawableAmong } from '@/guide/hearDrawable';
 import { isLeadIn } from '@/guide/leadIn';
@@ -86,6 +85,8 @@ import { emptySound, gate, readSensitivity } from '@/audio/sensitivity';
 import { readCameraDim } from '@/fx/cameraDimPreference';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
+import { Onset } from '@/audio/onset';
+import { noisesCanShareMicrophone } from '@/voice/sharesMicrophone';
 import { CommandAction } from '@/commands/Command';
 import { COMMAND_DEFINITIONS } from '@/config/commands';
 import { ANIMAL_LINES } from '@/config/animalLines';
@@ -204,6 +205,17 @@ const MAX_TALKING_SECONDS = 10;
 const WHISTLE_ON = 0.6;
 const WHISTLE_OFF = 0.35;
 
+/**
+ * The same two thresholds for a breath, which now orders a roll.
+ *
+ * `MicLevel` already smooths the blow with an attack and a decay, so the
+ * number arrives as a ramp rather than a switch, and a ramp crossed on a
+ * single threshold is several orders on the way up. Asked for directly:
+ * «النفخ يجعله يتدحرج».
+ */
+const BLOW_ON = 0.5;
+const BLOW_OFF = 0.25;
+
 const POSES_OFF_ITS_FEET: ReadonlySet<AnimalClip> = new Set([
   AnimalClip.Sit,
   AnimalClip.LieDown,
@@ -211,25 +223,6 @@ const POSES_OFF_ITS_FEET: ReadonlySet<AnimalClip> = new Set([
 
 /** Jumps per «اقفز». One looks like a glitch; two reads as deliberate. */
 const HOPS_PER_JUMP = 2;
-
-/**
- * How long the scene waits to be put on a chosen surface before it appears
- * anyway, in seconds.
- *
- * **Counted only while there is nothing to tap.** It used to run from the
- * moment the session opened, so a child who could see the ring, and was taking
- * their time choosing between the desk and the floor, had the scene put down
- * for them mid-decision — «عند فتح الكاميرا وظهور الدائرة لا تنشئ المشهد
- * تلقائياً. يجب أن يضغط المستخدم على الموضع المراد». Choosing the spot is the
- * one decision in this mode that is genuinely theirs.
- *
- * The net is still there for the case it was written for, which is a different
- * case: a plain wall, a dark room, a glass table — a hit test that finds
- * nothing at all, where waiting for a tap is waiting for a tap that cannot be
- * aimed. The moment a surface is offered the clock goes back to zero, so this
- * is twelve seconds of *nothing on offer*, not twelve seconds of deciding.
- */
-const PLACEMENT_PATIENCE_SECONDS = 12;
 
 /**
  * How long after the introduction's last line the ears open regardless, in
@@ -349,7 +342,7 @@ export class Game implements Disposable {
   /** When the monitor was last repainted, on the performance clock. */
   private boardShownAt = 0;
   /** Latched, so one long whistle is one roll rather than sixty. */
-  private wasWhistling = false;
+  private readonly whistleOnset = new Onset(WHISTLE_ON, WHISTLE_OFF);
   /** Said once per session, when the dog actually lands somewhere. */
   private animalIntroduced = false;
   /** Teaches the child one command at a time; absent once it has finished. */
@@ -380,8 +373,6 @@ export class Game implements Disposable {
   private animalAsked = false;
   /** How long it has claimed to be talking, so a lost callback cannot deafen it. */
   private talkingFor = 0;
-  /** Seconds the child has had the reticle and not used it. */
-  private unplacedFor = 0;
   private resources = new DisposableStore();
   /** Listeners that outlive a session, disposed with the Game itself. */
   private readonly permanent = new DisposableStore();
@@ -427,8 +418,8 @@ export class Game implements Disposable {
   /** Edge latches for the two transient noises. See `answerNoises`. */
   private wasClapping = false;
   private wasSnapping = false;
-  /** Holds a single clap until a second one could no longer arrive. */
-  private claps: ClapCounter | undefined;
+  /** And for the breath, which is a ramp rather than an instant. */
+  private readonly blowOnset = new Onset(BLOW_ON, BLOW_OFF);
   /** The dog braced against a child's breath. */
   private windBuffet: WindBuffet | undefined;
   private intro: IntroShow | undefined;
@@ -709,8 +700,14 @@ export class Game implements Disposable {
       return result;
     } catch (error) {
       this.logger.error('could not bind the AR session to the renderer', error);
+      // Silently: this path is about to return a failure, which `App` answers
+      // with the flat 3D preview. An announced end would arrive a task later
+      // and tear that preview down again.
+      //
+      // And before the teardown, not after: three.js may already be listening
+      // for this session's end, and needs its renderer alive to clean up.
+      await this.ar.end({ announce: false });
       this.teardown();
-      await this.ar.end();
       // The reason is carried into the message on purpose: this failure happens
       // on a phone, where nobody can open a console, and a bare "it did not
       // work" costs a whole round trip to diagnose.
@@ -906,10 +903,6 @@ export class Game implements Disposable {
     this.jaw = undefined;
     this.gait = undefined;
     this.windBuffet = undefined;
-    // A clap still waiting to find out whether it was a pair must not give an
-    // order to the dog of the next session.
-    this.claps?.cancel();
-    this.claps = undefined;
     this.standingUpFor = undefined;
     this.intro = undefined;
     this.studio = undefined;
@@ -940,7 +933,6 @@ export class Game implements Disposable {
     this.animalAsked = false;
     this.animalTalking = false;
     this.talkingFor = 0;
-    this.unplacedFor = 0;
   }
 
   /**
@@ -1636,6 +1628,11 @@ export class Game implements Disposable {
         level: sound.level,
         blow: Math.max(sound.blow, sound.whistle),
       });
+      // **The dog leans into the breath too.** `WindBuffet` is built on the
+      // dog's own model and was only ever fed on the letter path, which this
+      // branch returns before reaching — so the storm the child was promised
+      // reached the genie and never the animal it was aimed at.
+      this.windBuffet?.setWind(sound.blow);
       this.answerNoises(sound);
       return;
     }
@@ -1670,27 +1667,40 @@ export class Game implements Disposable {
   }
 
   /**
-   * The three noises a child makes at a dog, each bound to the trick it fits.
+   * The four noises a child makes at a dog, each bound to the trick it fits.
+   *
+   * The child asked for this exact set, in these words: «التصفير يجعله ياتي,
+   * الفرقعة او التصفيق يجعله ينام، النفخ يجعله يتدحرج». So:
+   *
+   * - a whistle calls it over,
+   * - a clap **or** a snap puts it to sleep,
+   * - a breath rolls it, while the same breath leans its body.
+   *
+   * **The half-second wait for a second clap is gone.** It existed only to
+   * tell one clap from two, and a clap and a snap now mean the same thing, so
+   * there is nothing left to find out: the first strike acts at once, which is
+   * also what a child expects of a dog.
    *
    * **Edge-latched, every one of them.** A whistle is held for a second or
-   * more, a clap carries across several frames, and sixty orders a second is
-   * not a dog, it is a seizure. Each fires once, at the start of the noise.
+   * more, a breath for longer still, a clap carries across several frames, and
+   * sixty orders a second is not a dog, it is a seizure. Each fires once, at
+   * the start of the noise.
    *
    * **And nothing interrupts a trick in progress.** A clap during a roll-over
-   * used to be a second order on top of the first; now the dog finishes what it
-   * is doing. This is also what keeps a dog from being whistled across the
-   * table and clapped into a jump in the same breath.
+   * used to be a second order on top of the first; now the dog finishes what
+   * it is doing. This is also what keeps a dog from being whistled across the
+   * table and clapped to sleep in the same breath.
    */
   private answerNoises(sound: {
     readonly clap: boolean;
     readonly snap: boolean;
     readonly whistle: number;
+    readonly blow: number;
   }): void {
-    const whistling = sound.whistle > WHISTLE_ON;
-    const startedWhistling = whistling && !this.wasWhistling;
-    this.wasWhistling = sound.whistle > WHISTLE_OFF;
+    const startedWhistling = this.whistleOnset.started(sound.whistle);
+    const startedBlowing = this.blowOnset.started(sound.blow);
 
-    if (this.busyWithATrick()) {
+    if (this.busyWithATrick() || this.cannotHearNoises()) {
       // Latches still advance while it is busy, or the noise that was ignored
       // fires the instant the trick ends.
       this.wasClapping = sound.clap;
@@ -1698,96 +1708,68 @@ export class Game implements Disposable {
       return;
     }
 
-    // A whistle makes it answer — «اجعل الصفير يجعله ينبح». It used to call
-    // the dog over, which barks on arrival, but a bark that comes after a walk
-    // is not an answer to the whistle: a child who whistles wants a noise back
-    // now. «تعال» is still a word, and still walks it over.
+    // A whistle calls it over — «التصفير يجعله ياتي». It barks on arrival, so
+    // the child still gets a noise back, just at the end of the walk.
     if (startedWhistling) {
-      this.orderByNoise(CommandAction.Bark);
+      this.orderByNoise(CommandAction.Come);
       return;
     }
-    // One clap sits it, two roll it over. Which of the two a clap turns out to
-    // be cannot be known while it is still the only one, so a single clap is
-    // held for as long as a second could still arrive and acted on after.
-    if (sound.clap && !this.wasClapping) {
-      this.wasClapping = true;
-      this.countClap();
+    // A clap or a snap lays it down — «الفرقعة او التصفيق يجعله ينام». Both
+    // latches are advanced whichever of the two fired, so a snap heard inside
+    // the same clap does not order a second sleep on top of the first.
+    if ((sound.clap && !this.wasClapping) || (sound.snap && !this.wasSnapping)) {
+      this.wasClapping = sound.clap;
+      this.wasSnapping = sound.snap;
+      // Already asleep: replaying the clip would snap it upright first.
+      if (this.animator?.playing !== AnimalClip.LieDown) {
+        this.orderByNoise(CommandAction.LieDown);
+      }
       return;
     }
     this.wasClapping = sound.clap;
-    // A snap rolls it over too. The child was told it would, and a snap can be
-    // told from a clap in one noise, with nothing to wait for.
-    if (sound.snap && !this.wasSnapping) {
-      this.wasSnapping = true;
-      this.orderByNoise(CommandAction.RollOver);
-      return;
-    }
     this.wasSnapping = sound.snap;
+    // And a breath rolls it — «النفخ يجعله يتدحرج». Last of the four, because
+    // a breath is the slowest to build: a clap inside the first frames of one
+    // is still a clap, and should be heard as one.
+    if (startedBlowing) {
+      this.orderByNoise(CommandAction.RollOver);
+    }
   }
 
   /**
-   * One clap or two, decided by `countClaps` and acted on here.
+   * While the phone itself is making the noise, or there is no dog yet.
    *
-   * The waiting is in `clapPairs`, where it can be tested with a clock that
-   * does not take half a second a case. What belongs here is what the two
-   * answers mean to a dog, and the two things that can have changed while the
-   * single clap was waiting: the mode may have ended, and a trick may have
-   * started. Both are checked at the moment the order would be given rather
-   * than when the clap arrived.
+   * The microphone runs with echo cancellation off, because that is what eats a
+   * clap — so it hears the speaker too, and a bark is as sharp as a clap. The
+   * dog would bark on arriving and put itself to sleep.
    */
-  private countClap(): void {
-    if (!this.claps) {
-      const generation = this.sessionGeneration;
-      this.claps = countClaps({
-        single: () => {
-          if (generation !== this.sessionGeneration) return;
-          if (this.busyWithATrick()) return;
-          this.orderByNoise(CommandAction.Sit);
-        },
-        double: () => {
-          if (generation !== this.sessionGeneration) return;
-          this.orderByNoise(CommandAction.RollOver);
-        },
-      });
-    }
-    this.claps.clap();
+  private cannotHearNoises(): boolean {
+    return this.animalTalking || this.barks.length > 0 || this.animal?.visible !== true;
   }
 
   /** True while the dog is in the middle of doing something it was told. */
   private busyWithATrick(): boolean {
     if (this.motion?.busy) return true;
     if (this.standingUpFor) return true;
+    // Getting up counts; so does a trick, but only until it lands. A one-shot
+    // clip stays `playing` for as long as its last pose is held, so asking for
+    // that alone left a sleeping dog deaf to every noise after the first.
+    if (this.animator?.transitioning) return true;
     const held = this.animator?.playing;
-    return held !== undefined && !isLoopingClip(held);
+    return held !== undefined && !isLoopingClip(held) && this.animator?.holding === false;
   }
 
   private openMicrophone(content: GameContent): void {
-    // Only the modes whose effects are *noises*. The animal is not one of
-    // them, and that was a mistake: Android gives the microphone to one user
-    // at a time, so opening it here stole the device from the dog's own
-    // recogniser and the whole point of the mode — «يا كلب اجلس» — stopped
-    // working. The other three can take turns because their phases say when
-    // each half is wanted; the dog has no such phase, and nothing it does
-    // matters more than being spoken to.
+    // Only the modes whose effects are *noises*. On a phone the dog is one of
+    // them only while the server does the hearing: Android refuses to let
+    // `SpeechRecognition` and `getUserMedia` hold the microphone together, and
+    // nothing the dog does matters more than being spoken to. A laptop shares
+    // it without complaint, whichever ears are in use.
     //
-    // The whistle therefore does not roll the dog over on a phone. Saying
-    // «تدحرج» does, and always did.
+    // Called twice per mode for this: once before `chooseRecognition`, when
+    // the answer is last mode's, and once after, when it is this mode's.
     if (content === 'animal') {
-      // **The dog can hear noises, but only when its ears are the server's.**
-      //
-      // The arbitration this used to fear is real and specific: Android
-      // refuses to let `SpeechRecognition` and `getUserMedia` hold the
-      // microphone together, so opening this under the browser's recogniser
-      // costs the mode its whole point — «يا كلب اجلس» stops working. But two
-      // `getUserMedia` streams in one page are ordinary, and that is all
-      // `ScribeRecognizer` is. When the server does the hearing there is no
-      // contention to arbitrate, so the whistle, the clap and the snap can
-      // have the device at the same time as the orders.
-      //
-      // Called twice per mode for this: once before `chooseRecognition`, when
-      // the answer is last mode's and this returns, and once after, when it is
-      // this mode's and it does not.
-      if (!scribeIsReady()) return;
+      if (!noisesCanShareMicrophone()) return;
     } else if (content !== 'english' && content !== 'arabic' && content !== 'studio') {
       return;
     }
@@ -1825,8 +1807,12 @@ export class Game implements Disposable {
       // permission and the audio context — only the stream goes — so the
       // watcher simply reads nothing until the next turn comes round.
       this.watchTheBoard(room);
-      room.release();
+      // The dog keeps it. Handing it back is for modes whose phases will ask
+      // for it again, and the dog has none: released here, it was never
+      // reopened, and no whistle, clap or breath ever reached the animal.
+      if (content !== 'animal') room.release();
     });
+    if (content === 'animal') return;
 
     this.resources.add(
       this.context.bus.on('guide:phase', ({ phase }) => {
@@ -2992,7 +2978,7 @@ export class Game implements Disposable {
     //    device, so there is nothing to frame — only tracking to report)
     if (this.mode === 'ar') {
       this.reportTracking();
-      this.updatePlacement(frame.delta);
+      this.updatePlacement();
       const xrFrame = this.renderer.currentFrame;
       if (xrFrame) this.light?.read(xrFrame);
       // The opening show turns to keep up with a child who is still finding
@@ -3059,7 +3045,7 @@ export class Game implements Disposable {
    * anchor is re-localised against real features every frame, so following its
    * pose is what makes the scene stay on the table rather than drift off it.
    */
-  private updatePlacement(delta: number): void {
+  private updatePlacement(): void {
     const stage = this.stage;
     const frame = this.renderer?.currentFrame;
     const referenceSpace = this.renderer?.currentReferenceSpace;
@@ -3073,46 +3059,51 @@ export class Game implements Disposable {
       return;
     }
 
-    // **The scene appears whatever happens.** Hiding everything until a tap is
-    // right, and it turned a cosmetic fault into a blocking one: before, the
-    // dog hung in the air until it was placed, so a session that never found a
-    // surface still had a dog in it. Hidden, the same session is a blank room
-    // with a child waiting, and nothing anywhere says why.
+    // **Nothing appears until the child taps.** There was a clock here: twelve
+    // seconds without a surface being chosen and the scene placed itself in
+    // front of whoever was holding the phone. It was written for a room that
+    // offers nothing — a plain wall, a dark room, a glass table — where a child
+    // would otherwise hold a camera for ever, and it was still wrong, because a
+    // clock cannot tell that room from a child who is looking at the ring and
+    // deciding. Narrowing it to «only count an empty room» was not enough
+    // either: «المشهد في الواقع المعزز يتفعل لوحده عندما لا اضغط. اريده فقط ان
+    // يتفعل عندما اضغط على مكان ما.»
     //
-    // A hit test can fail to find anything for a long time — a plain wall, a
-    // dark room, a glass table — and a child may simply never understand that
-    // they are meant to tap. After this long, the scene is put at the fallback
-    // distance in front of them and can still be moved by tapping later.
-    if (!this.placed) {
-      this.unplacedFor += delta;
-      if (this.unplacedFor > PLACEMENT_PATIENCE_SECONDS) {
-        this.logger.info('no surface was chosen; showing the scene anyway');
-        this.revealStudio();
-        this.placed = true;
-        // **Placed, and the screen has to be told.** This path gives up on
-        // finding a surface and shows the scene anyway; it used to do so
-        // without this, so every piece of the HUD waiting on it — the setting
-        // -up instruction above all — stayed on screen over a lesson that had
-        // already started, and a surface found later could bring it back.
-        this.context.bus.emit('ar:animal-placed', { animalId: this.content });
-        this.context.bus.emit('app:notice', {
-          message: 'انقر على الأرض لتحريك المشهد 👆',
-          tone: 'info',
-        });
-        return;
-      }
-    }
+    // So the clock is gone, and nobody is stranded by its going: a tap now
+    // always places something. On the surface under the finger if there is one,
+    // and otherwise straight ahead at the fallback distance — see below. The
+    // decision is entirely the child's, and it is a decision they cannot fail to
+    // make, which is the part the clock was standing in for.
 
     const { ar } = this.context.config;
     const limits = { min: ar.minPlacementDistance, max: ar.maxPlacementDistance };
 
     // A tap is answered before anything else, so it can move a scene that is
-    // already anchored. A tap at a wall, or at nothing, is simply forgotten.
+    // already anchored.
     if (this.placementRequested) {
       this.placementRequested = false;
       const requested = this.surfaces.read(frame, referenceSpace);
       if (requested && isPlaceable(requested.distance, limits) && this.acceptsSurface(requested)) {
         void this.placeOn(requested);
+        return;
+      }
+      // **A tap at a wall, or at nothing, used to be forgotten.** That was
+      // survivable only while a clock placed the scene anyway; without one it
+      // would be a child tapping a dark room and nothing ever happening. So the
+      // first tap of a session always lands: with no surface to put it on, the
+      // scene goes straight ahead at the designed distance, and a later tap on a
+      // real surface still moves it there.
+      if (!this.placed) {
+        this.logger.info('placed ahead: the tap found no surface');
+        this.revealStudio();
+        this.placed = true;
+        // The HUD waits on this. Without it the setting-up instruction stays on
+        // screen over a lesson that has already started.
+        this.context.bus.emit('ar:animal-placed', { animalId: this.content });
+        this.context.bus.emit('app:notice', {
+          message: 'لم أجد سطحاً — وضعته أمامك. انقر على طاولة لنقله 👆',
+          tone: 'info',
+        });
         return;
       }
     }
@@ -3140,11 +3131,6 @@ export class Game implements Disposable {
     // Nothing is placed until the child asks for it. Choosing the spot is the
     // one decision here that is genuinely theirs — it is their table.
     this.reticle?.showAt(this.anchorPose.fromArray(hit.matrix));
-    // **And the clock goes back to zero.** There is a ring on a surface in
-    // front of them; they can see where the scene would go and they are
-    // deciding. The impatience above exists for a room that offers nothing,
-    // not for a child taking their time.
-    this.unplacedFor = 0;
   }
 
   /**

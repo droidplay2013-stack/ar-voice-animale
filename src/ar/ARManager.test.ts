@@ -8,6 +8,18 @@ import type { GameContext, GameEventBus } from '@/app/GameContext';
 import type { GameEvents } from '@/core/events/GameEvents';
 import type { DeviceCapabilities } from '@/platform/Capabilities';
 
+/**
+ * Waits for the announcement of a session's end.
+ *
+ * `ARManager` deliberately announces an end one task after the browser's own
+ * `end` event, so that three.js's listener — registered after ours, and so run
+ * after ours — finishes its own session cleanup before the game disposes the
+ * `WebGLRenderer` out from under it. On a phone that race killed the whole tab;
+ * in jsdom it is invisible, which is exactly why the deferral needs a test that
+ * knows about it rather than one that happens to pass.
+ */
+const announced = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 const capableDevice: DeviceCapabilities = {
   webgl: true,
   webxr: true,
@@ -163,6 +175,7 @@ describe('ARManager', () => {
 
     await manager.start();
     await manager.end();
+    await announced();
     expect(ended).toHaveBeenLastCalledWith({ reason: 'user' });
     expect(manager.isActive).toBe(false);
 
@@ -172,6 +185,7 @@ describe('ARManager', () => {
     // The system took it away: the headset was removed, the app was backgrounded
     // for too long, ARCore gave up.
     second.dispatchEvent(new Event('end'));
+    await announced();
     expect(ended).toHaveBeenLastCalledWith({ reason: 'interrupted' });
   });
 
@@ -216,8 +230,38 @@ describe('ARManager', () => {
     await manager.end();
     await manager.end();
     session.dispatchEvent(new Event('end'));
+    await announced();
 
     expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces the end only after every other listener has heard it', async () => {
+    // three.js listens to the same `end`, later than we do, and cleans up with
+    // a renderer that the announcement causes to be disposed.
+    installXR(async () => session);
+    const { context, bus } = createContext();
+    const order: string[] = [];
+    bus.on('ar:session-ended', () => order.push('game'));
+    const manager = new ARManager(context);
+    await manager.start();
+    session.addEventListener('end', () => order.push('three'));
+
+    await manager.end();
+    await announced();
+    expect(order).toEqual(['three', 'game']);
+  });
+
+  it('says nothing when the caller has already dealt with it', async () => {
+    installXR(async () => session);
+    const { context, bus } = createContext();
+    const ended = vi.fn();
+    bus.on('ar:session-ended', ended);
+    const manager = new ARManager(context);
+    await manager.start();
+    await manager.end({ announce: false });
+    await announced();
+    expect(ended).not.toHaveBeenCalled();
+    expect(manager.isActive).toBe(false);
   });
 
   it('still reports the end when the browser refuses to close the session', async () => {
@@ -230,6 +274,7 @@ describe('ARManager', () => {
 
     await manager.start();
     await manager.end();
+    await announced();
 
     // Waiting for an event that will never arrive would strand the game in
     // the AR state with no way back to the menu.

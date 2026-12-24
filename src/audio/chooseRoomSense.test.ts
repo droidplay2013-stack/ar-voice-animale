@@ -131,7 +131,7 @@ describe('which ears take the phone', () => {
     const game = readFileSync(join(process.cwd(), 'src/app/Game.ts'), 'utf8');
 
     // The gate is unconditional, as it was before a board could answer it.
-    expect(game).toContain('if (!scribeIsReady()) return;');
+    expect(game).toContain('if (!noisesCanShareMicrophone()) return;');
     expect(game).not.toContain('usesThePhoneMicrophone');
   });
 });
