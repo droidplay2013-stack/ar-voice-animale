@@ -178,6 +178,22 @@ const STEADY_SHARE = 1 / 6;
 const WANDER_SHARE = 1.5;
 
 /**
+ * The brightness under which a wandering sound is wind and not talking.
+ *
+ * **Blowing straight at the microphone was called speech.** That wind is almost
+ * all below 150 Hz, so a window holds two to five crossings, and a count that
+ * small cannot help swinging by twice its own size: 2, 5, 1, 4. The ceiling
+ * above then read it as syllables, and the harder and closer somebody blew the
+ * surer the lamp was to stay dark: «عندما انفخ لا يعلم اخضر على النفخ».
+ *
+ * Its brightness (`edge` over `level`) settles it. Wind has no treble at all,
+ * at .03 to .17, while the swing in speech comes from its consonants, which are
+ * nothing but treble. A board flashed before `edge` existed never reports it
+ * and keeps the old rule.
+ */
+const WIND_BRIGHTNESS = 0.2;
+
+/**
  * How many readings the steadiness is measured over. Ten windows is 200 ms.
  *
  * **Six was not enough.** Breath is random, and a random sequence sits inside a
@@ -211,8 +227,10 @@ const BLOW_HOLD = 12;
  *
  * The quiet room is five and a voice is a hundred and fifty. Anything over six
  * used to do, which is breathing out beside the sensor and not blowing at it.
+ * Forty then missed a gentle blow the game itself answers; at twenty-five it is
+ * heard, and ninety-nine seconds of recorded speech light the lamp for one.
  */
-const BLOW_FROM = 40;
+const BLOW_FROM = 25;
 const BLOW_FULL = 150;
 const BLOW_LEAST = 0.25;
 
@@ -234,6 +252,8 @@ export class BoardEar {
   /** Windows of unbroken turbulence, for `BLOW_HOLD`. */
   private turbulent = 0;
   private readonly crossings: number[] = [];
+  /** `edge` over `level`, window by window beside `crossings`. */
+  private readonly brightness: number[] = [];
   private lastHeld: SustainReport | undefined;
 
   /** The numbers behind the most recent strike, for a bench to show. */
@@ -277,6 +297,8 @@ export class BoardEar {
     // --- the sustained pair ------------------------------------------------
     this.crossings.push(reading.zcr);
     if (this.crossings.length > STEADY_WINDOWS) this.crossings.shift();
+    this.brightness.push((reading.edge ?? level) / Math.max(1, level));
+    if (this.brightness.length > STEADY_WINDOWS) this.brightness.shift();
     this.sustained = heard ? this.sustained + 1 : 0;
 
     const held = this.sustained >= SUSTAIN_WINDOWS && this.crossings.length === STEADY_WINDOWS;
@@ -286,6 +308,8 @@ export class BoardEar {
       const mean = this.crossings.reduce((a, b) => a + b, 0) / this.crossings.length;
       const spread = Math.max(...this.crossings) - Math.min(...this.crossings);
       const wander = mean > 0 ? spread / mean : Number.POSITIVE_INFINITY;
+      const wind =
+        this.brightness.reduce((a, b) => a + b, 0) / this.brightness.length < WIND_BRIGHTNESS;
       const inBand = mean >= WHISTLE_MIN_CROSSINGS && mean <= WHISTLE_MAX_CROSSINGS;
 
       let said: SustainReport['said'];
@@ -295,7 +319,7 @@ export class BoardEar {
         // pitch below it is a held vowel — steady, and not one of the four.
         if (inBand) whistle = loudness;
         said = inBand ? 'whistle' : 'voice';
-      } else if (wander <= WANDER_SHARE) {
+      } else if (wander <= WANDER_SHARE || wind) {
         this.turbulent += 1;
         // Wandering by about its own size: turbulence, which is breath. No
         // lower bound on the count — see `WANDER_SHARE`; the blow a child makes
@@ -312,7 +336,7 @@ export class BoardEar {
         this.turbulent = 0;
         said = 'talking';
       }
-      // Wandering by more than twice its own mean is speech, and speech is
+      // Wandering by more than that, with treble in it, is speech, and speech is
       // none of the four, however loud and however long it is held.
       this.lastHeld = { crossings: mean, wander, said };
     }
@@ -334,6 +358,7 @@ export class BoardEar {
     this.sustained = 0;
     this.turbulent = 0;
     this.crossings.length = 0;
+    this.brightness.length = 0;
     this.lastHeld = undefined;
   }
 }

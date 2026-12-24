@@ -10,18 +10,17 @@ const ANSWER = GAME.slice(GAME.indexOf('private answerNoises'), GAME.indexOf('pr
 
 describe('the noises a child makes at a dog', () => {
   it('binds each one to the trick it actually fits', () => {
-    // **«التصفير يجعله ياتي , الفرقعة او التصفيق يجعله ينام، النفخ يجعله
-    // يتدحرج».** Asked for in those words, so that is what these assert: a
-    // whistle calls it over, either strike lays it down, a breath rolls it.
+    // «التصفير يجعله ياتي»، «تصفيق لينام والفرقعة للوقوف»، «النفخ يجعله
+    // يتدحرج»: asked for in those words, so that is what these assert.
     expect(ANSWER).toMatch(/startedWhistling[\s\S]*?CommandAction\.Come/);
-    expect(ANSWER).toMatch(/sound\.clap[\s\S]*?sound\.tongue[\s\S]*?CommandAction\.LieDown/);
+    expect(ANSWER).toMatch(/if \(clapped\) \{[^}]*CommandAction\.LieDown/);
+    expect(ANSWER).toMatch(/if \(snapped\) \{[^}]*CommandAction\.Stand\)/);
     expect(ANSWER).toMatch(/startedBlowing[\s\S]*?CommandAction\.RollOver/);
   });
 
   it('has no half-second wait left in it', () => {
-    // The wait existed only to tell one clap from two, and both strikes now
-    // mean the same thing. Left in place it would hold the first clap back
-    // for half a second to answer a question nobody is asking any more.
+    // Telling one clap from two is the ear's work, in `strikes.ts`. A second
+    // wait here would be added to that one.
     expect(GAME, 'the clap counter is still imported').not.toContain('clapPairs');
     expect(GAME, 'a clap is still being held').not.toContain('this.claps');
     expect(GAME, 'the counting is still there').not.toContain('countClap');
@@ -44,13 +43,14 @@ describe('the noises a child makes at a dog', () => {
     );
   });
 
-  it('can carry out all three, by voice as well', () => {
+  it('can carry out all four, by voice as well', () => {
     // A noise goes through the same door as a spoken order, so each of the
-    // three must be a thing the dog can be asked for at all — otherwise the
+    // four must be a thing the dog can be asked for at all — otherwise the
     // caption names a trick that never happens.
     for (const action of [
       CommandAction.Come,
       CommandAction.LieDown,
+      CommandAction.Stand,
       CommandAction.RollOver,
     ]) {
       const known = CLIP_FOR_COMMAND[action] !== undefined || MOTION_FOR_COMMAND[action] !== undefined;

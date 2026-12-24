@@ -1,6 +1,7 @@
 import type { GameContext } from '@/app/GameContext';
 import type { DisposableStore } from '@/core/Disposable';
 import { el } from './Screen';
+import { createSnapIcon } from './snapIcon';
 
 /**
  * The two things a child can do to a shape that is already on the table.
@@ -153,7 +154,7 @@ export function createEffectsBar(
       attrs: { type: 'button', 'aria-label': 'صفّق أو فرقع مرّتين بسرعة ليدور الحرف' },
     },
     [
-      el('span', { className: 'effect__icon', text: '👏👏' }),
+      el('span', { className: 'effect__icon' }, [createSnapIcon()]),
       el('span', { className: 'effect__label', text: 'فرقعة' }),
     ],
   );

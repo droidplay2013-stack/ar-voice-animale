@@ -3612,6 +3612,16 @@ body {
   background: rgba(40, 58, 96, 0.85);
 }
 
+.snap-icon {
+  display: inline-block;
+  line-height: 1;
+}
+
+.snap-icon svg {
+  display: inline-block;
+  vertical-align: -0.2em;
+}
+
 .effect__icon {
   font-size: 1.35rem;
   line-height: 1;

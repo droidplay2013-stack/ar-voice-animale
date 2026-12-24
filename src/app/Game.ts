@@ -1646,15 +1646,16 @@ export class Game implements Disposable {
   /**
    * The four noises a child makes at a dog, each bound to the trick it fits.
    *
-   * The child asked for this exact set, in these words: «التصفير يجعله ياتي,
-   * الفرقعة او التصفيق يجعله ينام، النفخ يجعله يتدحرج». So:
+   * Asked for in these words: «التصفير يجعله ياتي»، «تصفيق لينام والفرقعة
+   * للوقوف»، «النفخ يجعله يتدحرج». So:
    *
    * - a whistle calls it over,
-   * - a clap (or a finger snap) **or** two in a row put it to sleep,
+   * - one clap (or finger snap) puts it to sleep,
+   * - two in a row, by hand, fingers or tongue, get it back on its feet,
    * - a breath rolls it, while the same breath leans its body.
    *
-   * One strike and two are told apart by the ear itself, for the letters. Both
-   * mean the same here, and each arrives as one answer, so it is one sleep.
+   * One strike and two are told apart by the ear itself, so a pair arrives as
+   * one answer and never as a sleep first.
    *
    * **Edge-latched, every one of them.** A whistle is held for a second or
    * more, a breath for longer still, a clap carries across several frames, and
@@ -1690,20 +1691,23 @@ export class Game implements Disposable {
       this.orderByNoise(CommandAction.Come);
       return;
     }
-    // A single strike or a double one lays it down — «الفرقعة او التصفيق يجعله ينام». Both
-    // latches are advanced whichever of the two fired, so one heard inside
-    // the same clap does not order a second sleep on top of the first.
-    if ((sound.clap && !this.wasClapping) || (sound.tongue && !this.wasClicking)) {
-      this.wasClapping = sound.clap;
-      this.wasClicking = sound.tongue;
+    // One strike lays it down and two stand it up: «تصفيق لينام والفرقعة
+    // للوقوف». Both latches advance whichever of the two fired.
+    const clapped = sound.clap && !this.wasClapping;
+    const snapped = sound.tongue && !this.wasClicking;
+    this.wasClapping = sound.clap;
+    this.wasClicking = sound.tongue;
+    if (snapped) {
+      this.orderByNoise(CommandAction.Stand);
+      return;
+    }
+    if (clapped) {
       // Already asleep: replaying the clip would snap it upright first.
       if (this.animator?.playing !== AnimalClip.LieDown) {
         this.orderByNoise(CommandAction.LieDown);
       }
       return;
     }
-    this.wasClapping = sound.clap;
-    this.wasClicking = sound.tongue;
     // And a breath rolls it — «النفخ يجعله يتدحرج». Last of the four, because
     // a breath is the slowest to build: a clap inside the first frames of one
     // is still a clap, and should be heard as one.

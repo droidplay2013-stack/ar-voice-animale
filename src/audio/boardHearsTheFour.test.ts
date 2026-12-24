@@ -244,6 +244,18 @@ describe('what the simulated board hears, from a waveform', () => {
     expect(heard.clap + heard.tongue).toBe(0);
   });
 
+  it('hears the hardest blow of all, wind straight into the microphone', () => {
+    // «عندما انفخ لا يعلم اخضر على النفخ»: lower still than the one above, two to
+    // five crossings a window, and so wandering by twice its own mean, which
+    // used to be the mark of talking.
+    for (const seed of [5, 6, 7, 8]) {
+      const wind = breathing(25, 0.9, seed);
+      const heard = hear(40, () => wind());
+      expect(heard.blow, `seed ${seed}`).toBeGreaterThanOrEqual(15);
+      expect(heard.whistle).toBe(0);
+    }
+  });
+
   it('hears hissy breath as breath too, further from the mouth', () => {
     // The other end of the same effect: across a table the low air never
     // arrives and what is left is hiss. Both must be a blow, and the bar is

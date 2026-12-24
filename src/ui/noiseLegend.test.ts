@@ -26,28 +26,26 @@ describe('the noises the dog answers, on screen', () => {
     const { legend, resources } = mount();
     const text = legend.textContent ?? '';
 
-    for (const noise of ['صفير', 'تصفيقة', 'فرقعة مزدوجة', 'نفخة']) {
+    for (const noise of ['صفير', 'تصفيقة', 'فرقعتان', 'نفخة']) {
       expect(text, `«${noise}» is missing`).toContain(noise);
     }
     // And the consequence, which is the half that makes it worth reading.
-    for (const does of ['يأتي', 'ينام', 'يتدحرج']) {
+    for (const does of ['يأتي', 'ينام', 'يقف', 'يتدحرج']) {
       expect(text, `«${does}» is missing`).toContain(does);
     }
     resources.dispose();
   });
 
-  it('says the two strikes do the same thing, on one row', () => {
-    // A clap and the tongue now both lay the dog down, and the half-second wait
-    // that used to tell one clap from two is gone. Two rows with the same
-    // consequence would read as two different tricks and send a child looking
-    // for the difference between them.
+  it('gives one strike and two their own rows', () => {
+    // «تصفيق لينام والفرقعة للوقوف»
     const { legend, resources } = mount();
     const rows = [...legend.querySelectorAll('.noises__row')].map((row) => row.textContent ?? '');
 
-    const sleepers = rows.filter((row) => row.includes('ينام'));
-    expect(sleepers).toHaveLength(1);
-    expect(sleepers[0]).toContain('تصفيقة');
-    expect(sleepers[0]).toContain('فرقعة');
+    expect(rows.find((row) => row.includes('ينام'))).toContain('تصفيقة');
+    const standing = rows.find((row) => row.includes('يقف'));
+    expect(standing).toContain('فرقعتان');
+    expect(standing, 'a placeholder reached the screen').not.toContain('{');
+    expect(legend.querySelectorAll('.snap-icon svg')).toHaveLength(1);
     resources.dispose();
   });
 

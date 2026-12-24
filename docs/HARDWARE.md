@@ -258,6 +258,11 @@ no such stretches, so breath has to wander for **twelve windows in a row** befor
 it is believed (it was five, and recorded speech still lit the lamp in most files),
 and be well above the room: breathing out beside the sensor is not a blow.
 
+**Wind straight into the microphone** swings by more than that too: at two to
+five crossings a window the count cannot do otherwise. Its brightness (`edge`
+over `level`) is under 0.2, where the swing in speech comes from consonants and
+is all treble, so a wandering sound with no treble is wind (`WIND_BRIGHTNESS`).
+
 ### The lamp that looked too rarely
 
 Most of the claps the start page «missed» had been understood. A strike lived in

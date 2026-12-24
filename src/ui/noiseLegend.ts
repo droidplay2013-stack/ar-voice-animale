@@ -1,12 +1,13 @@
 import type { GameContext } from '@/app/GameContext';
 import type { DisposableStore } from '@/core/Disposable';
 import { el } from './Screen';
+import { createSnapIcon } from './snapIcon';
 
 /**
- * The three noises the dog answers, and what each one makes it do.
+ * The four noises the dog answers, and what each one makes it do.
  *
- * **The dog's tricks were undiscoverable.** A whistle calls it over, a clap or
- * a double strike puts it to sleep and a breath rolls it — and nothing on the screen
+ * **The dog's tricks were undiscoverable.** A whistle calls it over, a clap
+ * puts it to sleep, two quick strikes stand it up and a breath rolls it — and nothing on the screen
  * said so. The letter modes have an effects bar with
  * buttons on it, so a child there finds out by pressing; the dog's screen has
  * only the spoken commands, so the four noises existed for whoever had been
@@ -25,11 +26,21 @@ import { el } from './Screen';
  * child needs them in: they are looking for something to try, not reading a
  * reference table.
  */
+const SNAP = '{snap}';
 const NOISES: readonly (readonly [string, string])[] = [
   ['🎵 صفير', 'يأتي إليك'],
-  ['👏 تصفيقة، أو 👏👏 فرقعة مزدوجة', 'ينام'],
+  ['👏 تصفيقة', 'ينام'],
+  ['{snap} فرقعتان', 'يقف'],
   ['💨 نفخة', 'يتدحرج'],
 ];
+
+/** The noise's name, with the drawn snap where the text asks for it. */
+function named(noise: string): HTMLElement {
+  const [before = '', after] = noise.split(SNAP);
+  const label = el('span', { className: 'noises__noise', text: before });
+  if (after !== undefined) label.append(createSnapIcon(), after);
+  return label;
+}
 
 /**
  * Shown once the animal is actually there.
@@ -48,7 +59,7 @@ export function createNoiseLegend(
     { className: 'noises', attrs: { 'aria-label': 'أصوات يفهمها الكلب' } },
     NOISES.map(([noise, does]) =>
       el('li', { className: 'noises__row' }, [
-        el('span', { className: 'noises__noise', text: noise }),
+        named(noise),
         el('span', { className: 'noises__does', text: does }),
       ]),
     ),
