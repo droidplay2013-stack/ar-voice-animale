@@ -89,8 +89,6 @@ import { isLeadIn } from '@/guide/leadIn';
 import { studioNeedsTap } from '@/guide/studioTurn';
 import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
-import type { SampleSource } from '@/audio/ArduinoTransport';
-import { BoardWatcher } from '@/audio/BoardWatcher';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import type { RoomSense } from '@/audio/RoomSense';
 import { emptySound, gate, readSensitivity } from '@/audio/sensitivity';
@@ -122,14 +120,6 @@ export type GameContent = 'animal' | 'studio' | 'party' | 'english' | 'arabic';
  * High enough that a child is not craning at the floor, close enough that the
  * animal it is about to become is in the same glance.
  */
-/**
- * How often the board monitor repaints, in milliseconds.
- *
- * Eight times a second: fast enough that the lines are visibly arriving, slow
- * enough that each one can be read before it leaves.
- */
-const BOARD_MONITOR_PERIOD = 125;
-
 /**
  * The studio floats lower than the opening show, in metres above the anchor.
  *
@@ -257,6 +247,8 @@ export class Game implements Disposable {
   private readonly speech: SpeechVoice;
   private readonly music: MusicAnalyser;
   private party: PartySession | undefined;
+  private partyTalking = false;
+  private readonly partyVoice = new OwnVoice();
   private english: LetterQuizSession | undefined;
   /** Present only while a letter quiz is running and the device can hear. */
   private voice: VoiceAnswering | undefined;
@@ -281,15 +273,6 @@ export class Game implements Disposable {
    * game, and `localStorage` on the frame path is a synchronous disk-backed
    * call. Changed by the control in AR, which sets it directly.
    */
-  /**
-   * The simulated board, watching the same microphone and deciding nothing.
-   *
-   * It is here so the demonstration can be seen while the game is being
-   * played — «في داخل اللعبة ايضا اظهر مؤشر ان المحاكي يعمل» — without the
-   * game depending on it for anything. The four effects come from the FFT.
-   */
-  private watcher: BoardWatcher | undefined;
-
   private sensitivity = readSensitivity();
   /**
    * How far the camera picture is darkened, 0 to 1.
@@ -327,8 +310,6 @@ export class Game implements Disposable {
   private sceneScaleWrite: ReturnType<typeof setTimeout> | undefined;
   /** Reused, so the gate allocates nothing on the frame path. */
   private readonly gated = emptySound();
-  /** When the monitor was last repainted, on the performance clock. */
-  private boardShownAt = 0;
   /** Latched, so one long whistle is one roll rather than sixty. */
   private readonly whistleOnset = new Onset(WHISTLE_ON, WHISTLE_OFF);
   /** Said once per session, when the dog actually lands somewhere. */
@@ -906,8 +887,6 @@ export class Game implements Disposable {
     this.music.pause();
     this.party = undefined;
     this.english = undefined;
-    this.watcher?.stop();
-    this.watcher = undefined;
     this.turns = undefined;
     this.room?.dispose();
     this.room = undefined;
@@ -1340,7 +1319,12 @@ export class Game implements Disposable {
       // HUD, the recorded voice and the mouth animation all work unchanged.
       onLine: (text) => {
         this.context.bus.emit('guide:line', { text, expression: 'happy' });
-        this.speech.speak(text);
+        // Known, because the party may be listening through the same phone he
+        // speaks from, and «هيا نرقص» is not the music.
+        this.speech.speak(text, {
+          onStart: () => (this.partyTalking = true),
+          onEnd: () => (this.partyTalking = false),
+        });
       },
     });
     this.party = this.resources.add(party);
@@ -1581,53 +1565,6 @@ export class Game implements Disposable {
    * stood with the microphone open, the picture simply froze. Out here the
    * same mistake costs a frame of sound and nothing else.
    */
-  /**
-   * Shows the board sending what it sends.
-   *
-   * **Why this is on screen at all.** Both sources end in the same four
-   * booleans, so from the outside a board and an FFT are indistinguishable and
-   * the project's central claim — that the *board* understands the effects and
-   * the microphone only converts — has to be taken on trust. A monitor showing
-   * the board's own protocol, `R <level> <zcr> <peak>`, is the claim made
-   * checkable: it is there when the arithmetic is the board's and absent when
-   * it is not.
-   *
-   * **Throttled on purpose.** The board speaks 50 times a second. A panel
-   * repainted every reading is a blur, and 50 events a second through the bus
-   * is real work for nothing; eight a second reads as a stream and costs
-   * nothing.
-   */
-  /**
-   * Puts the simulated board behind the microphone the game is already using.
-   *
-   * **It borrows and never owns.** The watcher is handed the live `MicLevel`
-   * and never starts, releases or disposes it — that belongs to the game and
-   * to the handover with the speech recogniser. A watcher that closed the
-   * device would take the microphone out from under the round it is decorating.
-   */
-  private watchTheBoard(room: RoomSense): void {
-    const samples = room as unknown as Partial<SampleSource>;
-    // Only a microphone can be watched: a board over USB reports its own lines
-    // and has nothing for the sketch's arithmetic to chew on.
-    if (typeof samples.rawWindow !== 'function') return;
-    this.watcher ??= new BoardWatcher(samples as SampleSource);
-    this.watcher.start();
-  }
-
-  private publishBoardLines(room: RoomSense): void {
-    // The watcher's lines first: on this path the room is the phone's
-    // microphone and has no monitor of its own, and the board is the thing
-    // being shown.
-    const monitor = this.watcher?.monitor ?? room.monitor;
-    if (!monitor) return;
-
-    const now = performance.now();
-    if (now - this.boardShownAt < BOARD_MONITOR_PERIOD) return;
-    this.boardShownAt = now;
-
-    this.context.bus.emit('board:reading', monitor);
-  }
-
   private publishRoomSound(): void {
     const room = this.room;
     const talking = (this.english ?? this.studio)?.isTalking === true;
@@ -1635,7 +1572,6 @@ export class Game implements Disposable {
       this.players.hear(undefined, talking, performance.now());
       return;
     }
-    this.publishBoardLines(room);
     // Whichever of the two modes is running. They are different sessions with
     // different phase names, but the question asked of them is the same one:
     // is there a shape on the table to play with yet?
@@ -1849,11 +1785,6 @@ export class Game implements Disposable {
         ...(room.refusedBecause ? { reason: room.refusedBecause } : {}),
       });
       if (!open) return;
-      // The board watches the device the game already holds. It is started
-      // after the grant and before the handover, because `release()` keeps the
-      // permission and the audio context — only the stream goes — so the
-      // watcher simply reads nothing until the next turn comes round.
-      this.watchTheBoard(room);
       // The dog keeps it. Handing it back is for modes whose phases will ask
       // for it again, and the dog has none: released here, it was never
       // reopened, and no whistle, clap or breath ever reached the animal.
@@ -2490,6 +2421,13 @@ export class Game implements Disposable {
     return this.music.play(url);
   }
 
+  /** Dances to the microphone, from inside the gesture that asked for it. */
+  async listenForMusic(): Promise<void> {
+    const open = await this.music.listen();
+    // Nothing to say when the child has already moved on to something else.
+    if (open !== undefined) this.context.bus.emit('music:microphone', { open });
+  }
+
   pauseMusic(): void {
     this.music.pause();
   }
@@ -3098,7 +3036,9 @@ export class Game implements Disposable {
     // lights is worse than none — they would twitch to music that stopped.
     this.party?.update(
       frame.delta,
-      this.music.isPlaying ? this.music.read() : undefined,
+      this.music.isPlaying
+        ? this.music.read(this.partyVoice.masks(this.partyTalking, performance.now()))
+        : undefined,
       this.renderer.viewCamera,
     );
     // The ears, watched rather than assumed. See `VoiceAnswering.tick`: on the

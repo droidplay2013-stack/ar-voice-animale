@@ -28,6 +28,10 @@ export interface GameEvents {
   'ui:music-requested': Record<string, never>;
   /** Start a track. Carries the file so the HUD owns the playlist, not the game. */
   'ui:music-play': { url: string };
+  /** Dance to whatever the microphone hears instead of to a track. */
+  'ui:music-listen': Record<string, never>;
+  /** Whether the party's microphone opened when it was asked to. */
+  'music:microphone': { open: boolean };
   /** The English quiz: what to offer, and what the child pressed. */
   'quiz:choices': { letters: readonly string[] };
   'quiz:answered': { letter: string };
@@ -286,15 +290,6 @@ export interface GameEvents {
    * tray's path.
    */
   'ui:tool-closed': { tool: string };
-  /**
-   * What the board is sending, for the monitor on screen.
-   *
-   * Throttled, not per reading: the board speaks 50 times a second and a panel
-   * repainted that often is a blur rather than a stream. Absent entirely when
-   * the phone is the source, because then there is no board to show — which is
-   * the point of showing it.
-   */
-  'board:reading': { label: string; lines: readonly string[]; count: number };
   /** Something was heard and no letter was found in it. */
   /**
    * Something was heard and no letter was found in it.

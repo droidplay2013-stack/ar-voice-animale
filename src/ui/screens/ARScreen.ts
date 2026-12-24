@@ -3,7 +3,6 @@ import { DisposableStore } from '@/core/Disposable';
 import { COMMAND_BUTTONS, createClipButton, createCommandButton } from '../clipControls';
 import { orderClipButtons } from '@/animals/polishedMoves';
 import { el, type Screen } from '../Screen';
-import { createBoardMonitor } from '../boardMonitor';
 import { createRoomControls } from '../roomControls';
 import { createArCoach } from '../arCoach';
 import { createNoiseLegend } from '../noiseLegend';
@@ -249,17 +248,6 @@ export class ARScreen implements Screen {
       }),
     );
 
-    // **The board, sending.** Only ever shown when a board is the source: the
-    // event is not emitted at all for the phone, so the panel's absence is part
-    // of what it demonstrates. See `boardMonitor.ts`.
-    const board = createBoardMonitor();
-    this.resources.add(
-      context.bus.on('board:reading', ({ label, lines, count }) => {
-        if (lines.length === 0) board.clear();
-        else board.show(label, lines, count);
-      }),
-    );
-
     // Held, because it watches the room meter: a screen that dropped it
     // would leave a listener behind every time a mode is opened.
     const dials = createRoomControls(context);
@@ -268,7 +256,6 @@ export class ARScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back, dials.element]),
       guideLine,
-      board.element,
       coach.element,
       el('footer', { className: 'hud__footer' }, [
         mic,

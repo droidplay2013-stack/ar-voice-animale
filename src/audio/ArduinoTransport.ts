@@ -135,10 +135,7 @@ export class TrimPot {
  * **Quantised around 512.** The ADC's own scale, and the one every threshold in
  * `boardReadings.ts` is written in.
  *
- * Exported and free-standing because two things digitise now — the transport
- * the bench runs on, and the watcher that shows the board working inside the
- * game — and a second copy of this arithmetic is a second thing that can drift
- * from the sketch.
+ * Exported and free-standing so it can be tested without a microphone.
  */
 export function digitise(
   samples: Float32Array | undefined,

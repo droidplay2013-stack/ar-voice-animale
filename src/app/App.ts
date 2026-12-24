@@ -130,6 +130,9 @@ export class App implements Disposable {
     this.resources.add(
       this.bus.on('ui:music-play', ({ url }) => void this.game?.playMusic(url)),
     );
+    this.resources.add(
+      this.bus.on('ui:music-listen', () => void this.game?.listenForMusic()),
+    );
     this.resources.add(this.bus.on('ui:music-stop', () => this.game?.pauseMusic()));
 
     this.registerSessionHandlers();

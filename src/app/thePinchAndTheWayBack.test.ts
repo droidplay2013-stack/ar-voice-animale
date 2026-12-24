@@ -50,7 +50,7 @@ async function settle(): Promise<void> {
  * elements the page is made of: the canvas underneath and the HTML over it.
  */
 describe('coming back to the start page', () => {
-  for (const mode of ['ارسم لي', 'احزر الحرف العربي', 'كلّم الكلب']) {
+  for (const mode of ['ارسم لي', 'احزر الحرف العربي', 'العب مع الكلب']) {
     it(`survives leaving «${mode}»`, async () => {
       const session = new FakeXRSession();
       const root = document.createElement('div');
@@ -145,7 +145,7 @@ describe('coming back to the start page', () => {
     const sizes: number[] = [];
     app.events.on('ar:scene-scale', ({ value }) => sizes.push(value));
     await app.start();
-    press(root, 'كلّم الكلب');
+    press(root, 'العب مع الكلب');
     await settle();
 
     const overlay = root.querySelector<HTMLElement>('.ui-layer');

@@ -5,9 +5,9 @@ import { createArCoach } from '../arCoach';
 import { createRoomControls } from '../roomControls';
 
 /**
- * The party HUD: pick a track, start it, stop it.
+ * The party HUD: pick a track or the microphone, and stop it.
  *
- * Deliberately three buttons and nothing else. There is no volume slider, no
+ * Deliberately these buttons and nothing else. There is no volume slider, no
  * seek bar and no playlist, because everything a five-year-old needs from a
  * music player is "this one" and "stop" — and every extra control is one more
  * thing between them and the dancing.
@@ -106,7 +106,34 @@ export class PartyScreen implements Screen {
       this.resources.addFn(() => button.removeEventListener('click', onPlay));
       tracks.append(button);
     }
-    tracks.append(stop);
+
+    // The other way to bring music: sing it, clap it, or play it on something
+    // else in the room.
+    const listen = el('button', {
+      className: 'choice',
+      attrs: { type: 'button', 'aria-pressed': 'false' },
+    }, [
+      el('span', { className: 'choice__glyph', text: '🎤' }),
+      el('span', { className: 'choice__name', text: 'الميكروفون' }),
+    ]);
+    const onListen = (): void => {
+      now.textContent = 'جارٍ فتح الميكروفون…';
+      context.bus.emit('ui:music-listen', {});
+    };
+    listen.addEventListener('click', onListen);
+    this.resources.addFn(() => listen.removeEventListener('click', onListen));
+    this.resources.add(
+      context.bus.on('music:microphone', ({ open }) => {
+        listen.setAttribute('aria-pressed', String(open));
+        now.textContent = open
+          ? 'غنِّ أو صفّق أو شغّل أغنية قريبة، وفوفو يرقص! 🎤'
+          : 'لم يُفتح الميكروفون. اسمح به من إعدادات المتصفّح، أو اختر أغنية.';
+      }),
+    );
+    for (const other of ['ui:music-play', 'ui:music-stop'] as const) {
+      this.resources.add(context.bus.on(other, () => listen.setAttribute('aria-pressed', 'false')));
+    }
+    tracks.append(listen, stop);
 
     // Held, because it watches the room meter: a screen that dropped it
     // would leave a listener behind every time a mode is opened.

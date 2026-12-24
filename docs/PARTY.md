@@ -15,7 +15,7 @@ start or stop. Stop the track and the whole scene settles by itself.
 | `fx/sonic/SonicFloorEffect.js` | the dance floor, ported whole from an earlier project |
 | `fx/SonicFloor.ts` | the adapter that gives it a `Disposable`, an `object3D` and a frame delta |
 | `party/PartySession.ts` | the floor, the genie and the notes, arranged and driven |
-| `ui/screens/PartyScreen.ts` | three tracks and a stop button |
+| `ui/screens/PartyScreen.ts` | three tracks, the microphone, and a stop button |
 
 ## The ported effect
 
@@ -60,6 +60,21 @@ specific way a naive analyser looks wrong:
 - **Onset detection**, not a threshold. A beat is energy above its *own* moving
   average with the bass rising, so it survives a quiet passage and a loud one
   without being retuned per track.
+
+## The microphone as the music
+
+«🎤 الميكروفون» sits beside the tracks: sing, clap, or play a song on something
+else in the room, and the floor and the genie follow that instead.
+
+- **It is heard and never played back.** The microphone goes to its own analyser
+  and stops there; through the speaker it would howl.
+- **The room is taken out first.** Hiss alone fills a third of the scale, so
+  each band learns its own quiet and only what stands well over it counts.
+- **He does not dance to himself.** While he speaks, and for half a second
+  after, the reading is held still.
+- **A breath is not the end of a song.** The dance outlasts four seconds of
+  silence, and each of his two lines is said once, so he never talks over a child.
+- **It is let go of** by choosing a track, by «إيقاف» and by leaving the mode.
 
 ## On the floor, not the furniture
 

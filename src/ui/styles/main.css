@@ -3171,6 +3171,12 @@ body {
   background: rgba(255, 183, 101, 0.24);
 }
 
+/* The party's microphone, while it is open. */
+.choice[aria-pressed='true'] {
+  border-color: rgba(255, 214, 150, 0.9);
+  background: rgba(255, 183, 101, 0.3);
+}
+
 .choice__glyph {
   font-size: 1.5rem;
   line-height: 1.1;

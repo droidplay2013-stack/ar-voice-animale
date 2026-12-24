@@ -28,7 +28,23 @@ const BASS_END = 40;
 const MID_END = 120;
 const HIGH_END = 300;
 
+/**
+ * The microphone's own numbers, in the analyser's 0 to 255.
+ *
+ * A track is silent between its notes and a room never is: its hiss alone fills
+ * a third of the scale. So each band learns the quietest it has been, and only
+ * what stands well over that is music. The quiet is learned upwards slowly, or a
+ * long song would teach it that songs are quiet.
+ */
+const ROOM_AT_MOST = 80;
+const ROOM_FALLS = 6;
+const ROOM_RISES = 5;
+const OVER_ROOM = 42;
+const LIVE_GAIN = 1.8;
+
 export interface MusicPulse {
+  /** From the microphone, where silence between two phrases is not the end. */
+  readonly live: boolean;
   readonly bass: number;
   readonly mid: number;
   readonly high: number;
@@ -52,6 +68,13 @@ export class MusicAnalyser implements Disposable {
   private analyser: AnalyserNode | undefined;
   private source: MediaElementAudioSourceNode | undefined;
 
+  private microphone: AnalyserNode | undefined;
+  private stream: MediaStream | undefined;
+  private streamSource: MediaStreamAudioSourceNode | undefined;
+  /** Grows with every request, so a late microphone knows it is unwanted. */
+  private request = 0;
+  private room = new Float32Array(0);
+
   private data = new Uint8Array(0);
   private smooth = new Float32Array(0);
   private published = new Uint8Array(0);
@@ -63,6 +86,7 @@ export class MusicAnalyser implements Disposable {
   private binHz = 0;
 
   private readonly pulse = {
+    live: false,
     bass: 0,
     mid: 0,
     high: 0,
@@ -79,7 +103,15 @@ export class MusicAnalyser implements Disposable {
   }
 
   get isPlaying(): boolean {
-    return this.element !== undefined && !this.element.paused && !this.element.ended;
+    return (
+      this.isListening ||
+      (this.element !== undefined && !this.element.paused && !this.element.ended)
+    );
+  }
+
+  /** Whether the sound is the microphone's rather than a track's. */
+  get isListening(): boolean {
+    return this.stream !== undefined;
   }
 
   /** What is loaded right now, so the HUD can say so. */
@@ -92,6 +124,7 @@ export class MusicAnalyser implements Disposable {
    * that makes sound: the `AudioContext` starts suspended otherwise.
    */
   async play(url: string): Promise<boolean> {
+    this.stopListening();
     try {
       this.ensureGraph();
       const element = this.element;
@@ -112,7 +145,55 @@ export class MusicAnalyser implements Disposable {
     }
   }
 
+  /**
+   * Dances to whatever the microphone hears: a child singing, a clap, a song on
+   * another device. **Call from inside a user gesture**, like `play`.
+   *
+   * Undefined when something else was asked for before the microphone answered.
+   */
+  async listen(): Promise<boolean | undefined> {
+    if (this.isListening) return true;
+    this.pause();
+    const mine = this.request;
+    try {
+      this.ensureGraph();
+      const context = this.context;
+      const microphone = this.microphone;
+      if (!context || !microphone || !navigator.mediaDevices?.getUserMedia) return false;
+      void context.resume();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        // Each of these is built to remove music from a voice.
+        audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false },
+      });
+      if (mine !== this.request) {
+        for (const track of stream.getTracks()) track.stop();
+        return undefined;
+      }
+      this.stream = stream;
+      this.streamSource = context.createMediaStreamSource(stream);
+      // To the analyser and no further: out of the speaker it would howl.
+      this.streamSource.connect(microphone);
+      this.room.fill(ROOM_AT_MOST);
+      this.smooth.fill(0);
+      this.normPeak = 0;
+      return true;
+    } catch (error) {
+      this.logger.info('no microphone for the party', error);
+      return mine === this.request ? false : undefined;
+    }
+  }
+
+  private stopListening(): void {
+    this.request += 1;
+    this.streamSource?.disconnect();
+    this.streamSource = undefined;
+    // Let go of, not muted: the phone shows a light while it is held.
+    for (const track of this.stream?.getTracks() ?? []) track.stop();
+    this.stream = undefined;
+  }
+
   pause(): void {
+    this.stopListening();
     this.element?.pause();
   }
 
@@ -123,10 +204,19 @@ export class MusicAnalyser implements Disposable {
    * sixty frames a second and a new object per frame is sixty allocations a
    * second for the collector to clean up during the one part of the game that
    * most needs a steady frame rate.
+   *
+   * `deaf` while the genie himself is speaking: the microphone hears him, and
+   * what it last heard stands until he has finished.
    */
-  read(): MusicPulse {
-    const analyser = this.analyser;
+  read(deaf = false): MusicPulse {
+    const live = this.isListening;
+    this.pulse.live = live;
+    const analyser = live ? this.microphone : this.analyser;
     if (!analyser) return this.pulse;
+    if (live && deaf) {
+      this.pulse.beat = 0;
+      return this.pulse;
+    }
 
     const now = performance.now() * 0.001;
     // Clamped: a backgrounded tab or a stalled session would otherwise hand the
@@ -136,6 +226,7 @@ export class MusicAnalyser implements Disposable {
 
     analyser.getByteFrequencyData(this.data);
     const length = this.data.length;
+    if (live) this.leaveOutTheRoom(delta);
 
     let rawPeak = 0;
     let peakIndex = 0;
@@ -213,8 +304,20 @@ export class MusicAnalyser implements Disposable {
     return this.pulse;
   }
 
+  /** Takes each band's own quiet out of it. See `ROOM_AT_MOST`. */
+  private leaveOutTheRoom(delta: number): void {
+    const falls = 1 - Math.exp(-ROOM_FALLS * delta);
+    for (let i = 0; i < this.data.length; i++) {
+      const heard = this.data[i] as number;
+      const room = this.room[i] as number;
+      this.room[i] = heard < room ? room + (heard - room) * falls : room + ROOM_RISES * delta;
+      this.data[i] = Math.min(255, Math.max(0, heard - room - OVER_ROOM) * LIVE_GAIN);
+    }
+  }
+
   dispose(): void {
-    this.element?.pause();
+    this.pause();
+    this.microphone = undefined;
     this.source?.disconnect();
     this.analyser?.disconnect();
     void this.context?.close().catch(() => undefined);
@@ -249,7 +352,12 @@ export class MusicAnalyser implements Disposable {
     this.source.connect(this.analyser);
     this.analyser.connect(this.context.destination);
 
+    this.microphone = this.context.createAnalyser();
+    this.microphone.fftSize = this.analyser.fftSize;
+    this.microphone.smoothingTimeConstant = 0;
+
     const bins = this.analyser.frequencyBinCount;
+    this.room = new Float32Array(bins);
     this.data = new Uint8Array(new ArrayBuffer(bins));
     this.smooth = new Float32Array(bins);
     this.published = new Uint8Array(new ArrayBuffer(bins));

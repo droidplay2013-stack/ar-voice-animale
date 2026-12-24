@@ -100,9 +100,10 @@ const GUIDE_RADIUS = 0.05;
  *
  * More than any other mode's, because its cloud is more than twice as wide and
  * the same handful spread over it was mostly gaps: «اجعل السديم في فقرة الكلب
- * يكون اكثر كثافة … بدون التاثير على باقي الفقرات».
+ * يكون اكثر كثافة … بدون التاثير على باقي الفقرات». Doubled once more when
+ * asked for again: «اجعل السديم اكثر كثافة».
  */
-const DUST_COUNT = 18_000;
+const DUST_COUNT = 36_000;
 
 export class IntroShow implements Disposable {
   readonly object3D = new Group();

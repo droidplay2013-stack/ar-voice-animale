@@ -26,7 +26,7 @@ Five modes, reached from one start page:
 | **ارسم لي** | The child names something — «ارسم لي نجمة» — and the guide draws it in dust. **40 things**: 28 Arabic letters and 12 shapes. |
 | **احزر الحرف العربي** | A letter appears in dust; the child says its name. Right, and it becomes a solid gemstone letter. |
 | **احزر الحرف الإنجليزي** | The same, over 26 English letters. |
-| **كلّم الكلب** | A realistic 3D dog, spoken to in Arabic. 13 commands are understood; **four animate cleanly** — اجلس، قف، صافحني، تدحرج — and the lesson teaches those. |
+| **العب مع الكلب** | A realistic 3D dog, spoken to in Arabic. 13 commands are understood; **four animate cleanly** — اجلس، قف، صافحني، تدحرج — and the lesson teaches those. |
 | **ارقص مع فوفو** | Music, a lit dance floor that moves on the beat, and dust as notes. |
 | **المهمّات** | **Not built.** The row says «قريباً» and is styled as pending on purpose. |
 
@@ -106,7 +106,7 @@ Swap in a model with a real gait and the honest thing to do is map `Walk` and
 `Run` back to clips in [`src/commands/animalCommands.ts`](src/commands/animalCommands.ts);
 nothing else has to change.
 
-Press **كلّم الكلب** on an AR-capable Android phone and the dog appears **in the room**,
+Press **العب مع الكلب** on an AR-capable Android phone and the dog appears **in the room**,
 scaled to 55 cm and standing on the real floor, with a contact shadow under it and
 the HTML HUD composited over the camera feed. Anything that stops AR from starting
 — an old browser, a refused camera, a desktop — lands in the **3D preview** with an
@@ -163,7 +163,7 @@ npm run dev          # http://localhost:5173
 ### Building AR without a phone
 
 Just open the site. On a machine with no real AR, a simulated device takes over
-`navigator.xr`, so **كلّم الكلب** opens a real `immersive-ar` session on the laptop:
+`navigator.xr`, so **العب مع الكلب** opens a real `immersive-ar` session on the laptop:
 drag to look, `WASD` to walk, `Q`/`E` for height, `T` to drop tracking. The whole
 AR path runs — session, reference space, XR camera, the AR stage, the tracking
 states, the HUD — against a mouse instead of a room. A phone with real AR is

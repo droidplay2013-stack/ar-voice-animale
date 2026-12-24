@@ -29,6 +29,11 @@ const caption = (root: HTMLElement): string =>
   (root.querySelector('.mic__text') as HTMLElement).textContent ?? '';
 
 describe('the dog mode HUD', () => {
+  // «لا اريد مونيتور محاكي فيها».
+  it('carries no board monitor', () => {
+    expect(mount().root.querySelector('.board')).toBeNull();
+  });
+
   it('shows no question until the genie asks one', () => {
     const { root } = mount();
     expect(tiles(root)).toHaveLength(0);

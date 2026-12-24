@@ -180,7 +180,7 @@ npm run dev:https
 ```
 
 Open the printed `https://<lan-ip>:5173` on an Android phone with Chrome and
-Google Play Services for AR, accept the certificate warning, and press **كلّم الكلب**.
+Google Play Services for AR, accept the certificate warning, and press **العب مع الكلب**.
 
 Expect: a camera permission prompt, then the room with the hint at the top. Move
 the phone slowly; the hint fades and the dog appears standing on the floor about
@@ -188,7 +188,7 @@ the phone slowly; the hint fades and the dog appears standing on the floor about
 in the preview. **‹ خروج** returns to the menu, and so does the system back
 gesture.
 
-On a desktop — or anywhere AR cannot start — the same **كلّم الكلب** button lands in the
+On a desktop — or anywhere AR cannot start — the same **العب مع الكلب** button lands in the
 non-AR world instead, with a line saying why. There is no separate button for it:
 see `App.onPlayRequested`.
 
@@ -270,7 +270,7 @@ own height.
 ## Developing without a phone
 
 `npm run dev` and open the site — no special URL. On a machine with no real
-`immersive-ar` a simulated device takes over `navigator.xr`, so **كلّم الكلب** opens a
+`immersive-ar` a simulated device takes over `navigator.xr`, so **العب مع الكلب** opens a
 real session driven by the desk:
 
 | | |

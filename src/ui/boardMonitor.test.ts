@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createBoardMonitor } from './boardMonitor';
 import { BoardRoomSense } from '@/audio/BoardRoomSense';
@@ -96,48 +94,5 @@ describe('what each source offers to show', () => {
     const phone = new MicLevel(logger());
     expect((phone as { monitor?: unknown }).monitor).toBeUndefined();
     phone.dispose();
-  });
-});
-
-describe('what the game publishes, and when', () => {
-  const GAME = readFileSync(join(process.cwd(), 'src/app/Game.ts'), 'utf8');
-  const PUBLISH = GAME.slice(
-    GAME.indexOf('private publishBoardLines'),
-    GAME.indexOf('private publishRoomSound'),
-  );
-
-  it('says nothing at all when there is no board behind the ears', () => {
-    // The panel's absence is half the demonstration, so it must come from the
-    // absence of a board and not from a flag anybody could set: no monitor, no
-    // event, no panel.
-    // The watcher is the board on this path — the game's own ears are the
-    // phone's microphone and have no monitor — and the room is still asked, for
-    // a real board over USB.
-    expect(PUBLISH).toContain('this.watcher?.monitor ?? room.monitor');
-    expect(PUBLISH).toContain('if (!monitor) return;');
-    // And the early return really does precede the emit.
-    expect(PUBLISH.indexOf('if (!monitor) return;')).toBeLessThan(
-      PUBLISH.indexOf("bus.emit('board:reading'"),
-    );
-  });
-
-  it('repaints a few times a second rather than fifty', () => {
-    // The board speaks every 20 ms. A panel repainted per reading is a blur,
-    // and fifty events a second through the bus is real work for nothing.
-    expect(PUBLISH).toContain('BOARD_MONITOR_PERIOD');
-    const period = GAME.match(/const BOARD_MONITOR_PERIOD = (\d+)/);
-    expect(period).not.toBeNull();
-    const ms = Number(period![1]);
-    expect(ms).toBeGreaterThanOrEqual(80);
-    expect(ms).toBeLessThanOrEqual(400);
-  });
-
-  it('is asked for on every frame the room is open, whatever the phase', () => {
-    // `publishRoomSound` returns early in phases where a noise would not be
-    // acted on — during a question, for one. The monitor must not go dark
-    // then: a stream that stops whenever the game is thinking looks broken.
-    const room = GAME.slice(GAME.indexOf('private publishRoomSound'));
-    const head = room.slice(0, room.indexOf('const playable'));
-    expect(head).toContain('this.publishBoardLines(room);');
   });
 });

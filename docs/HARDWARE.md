@@ -72,10 +72,9 @@ What the board still has to do, and does:
 |---|---|
 | The start page, the bench | the board hearing the room, with its lamps and its lines |
 | The start page, the drawing | the circuit, and the signal moving along `A0` |
-| Inside the game, the panel | the sketch's arithmetic running **live**, over the camera |
 
-The last one is [`BoardWatcher`](../src/audio/BoardWatcher.ts), and it decides
-nothing — see «In AR: the same panel» below.
+There was a third, a panel of live lines over the camera inside the game. It was
+taken out on request: «لا اريد مونيتور محاكي فيها».
 
 ---
 
@@ -412,43 +411,6 @@ It makes two claims, and only the second needs guarding:
   by `parseReading`, the same function the effects go through. So the drawing
   cannot show numbers the game never saw.
 
-### In AR: the same panel, over the camera
-
-Inside the game the panel is fed by
-[`src/audio/BoardWatcher.ts`](../src/audio/BoardWatcher.ts): the sketch's
-arithmetic, running on the same microphone the game is already holding, every
-20 ms, **deciding nothing**. It never opens, releases or disposes that
-microphone — it only reads the window the game has just read — so it cannot take
-the device from the speech recogniser and cannot change a single effect. Take it
-out and the game behaves identically; that is the point of it.
-
-What it buys is the one thing a picture cannot give: the board visibly working
-*while the child plays*, in a mode, over the camera, with the letter on the
-table.
-
-A small monospaced panel sits at the top left with the watcher's name, a line
-count, and the last six lines **exactly as the arithmetic produced them**:
-
-```
-أردوينو محاكى — مراقبة      1184
-R 8 3 14
-R 8 4 12
-R 401 56 519
-R 398 57 522
-R 402 55 520
-R 400 56 521
-```
-
-The count climbs whether or not the numbers change, which is what separates a
-live board from a picture of one.
-
-It repaints eight times a second. The board speaks fifty times a second, which
-as a panel is a blur rather than a stream.
-
-The panel appears only once a line has actually arrived. A board that has said
-nothing gets no panel, so an empty box can never stand in for a working one —
-and if a real Uno is paired, its own `monitor` is what shows instead.
-
 ## The adult's gate
 
 Nothing reaches the game until it has passed the sensitivity gate in
@@ -557,7 +519,6 @@ path is for.
 | `src/audio/FakeTransport.ts` | a fixed script, for the tests |
 | `src/audio/BoardRoomSense.ts` | a `RoomSense` over any transport |
 | `src/audio/chooseRoomSense.ts` | the game's ears, and separately the demo's |
-| `src/audio/BoardWatcher.ts` | the sketch's arithmetic, watching, deciding nothing |
 | `src/ui/signalChain.ts` | the path the sound takes, lit from real lines |
 | `src/audio/boardHearsTheFour.test.ts` | the four, driven from a waveform |
 | `src/audio/roomSensePreference.ts` | that choice, stored |

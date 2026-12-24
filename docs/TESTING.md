@@ -34,7 +34,7 @@ him. He speaks Arabic from recorded clips — there is no robot voice anywhere.
 | **ارسم لي** | Say «ارسم لي نجمة» (or قطة, شمس, قلب…). He draws it in the air. |
 | **احزر الحرف العربي** | He shows a letter in dust; say its name. Right answer turns it solid. |
 | **احزر الحرف الإنجليزي** | The same in English. |
-| **كلّم الكلب** | Guess the letter ك, then the dog comes out. Say «اجلس», «قف», «صافحني», «تدحرج». |
+| **العب مع الكلب** | Guess the letter ك, then the dog comes out. Say «اجلس», «قف», «صافحني», «تدحرج». |
 | **ارقص مع فوفو** | Music and lights. |
 | **المهمّات** | Marked «قريباً» on purpose — not built. |
 

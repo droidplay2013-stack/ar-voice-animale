@@ -10,6 +10,7 @@ const silent = (): Logger => Logger.create(LogLevel.Silent, new MemorySink());
 
 function pulse(overrides: Partial<MusicPulse> = {}): MusicPulse {
   return {
+    live: false,
     bass: 0,
     mid: 0,
     high: 0,
@@ -330,6 +331,35 @@ describe('keeping out of the child\u2019s face', () => {
     }
 
     expect(furthest).toBeLessThan(0.9 * 0.5);
+    session.dispose();
+  });
+});
+
+describe('dancing to the microphone', () => {
+  const run = (session: PartySession, seconds: number, energy: number): void => {
+    for (let i = 0; i < seconds * 60; i++) session.update(1 / 60, pulse({ live: true, energy }));
+  };
+
+  it('keeps dancing while the child takes a breath, and stops when the singing has', () => {
+    const { session } = makeSession();
+    session.start();
+    run(session, 1, 0.3);
+    run(session, 3, 0);
+    expect(session.currentMood).toBe('dancing');
+    run(session, 2, 0);
+    expect(session.currentMood).toBe('waiting');
+    session.dispose();
+  });
+
+  it('says each of its lines once, however often the singing stops', () => {
+    const { session, lines } = makeSession();
+    session.start();
+    lines.length = 0;
+    for (let i = 0; i < 3; i++) {
+      run(session, 1, 0.3);
+      run(session, 5, 0);
+    }
+    expect(lines).toEqual([PARTY_LINES.dance, PARTY_LINES.invite]);
     session.dispose();
   });
 });

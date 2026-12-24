@@ -36,6 +36,14 @@ const BEATS_PER_MARK = 2;
 /** Below this there is no music, only room noise. */
 const QUIET = 0.06;
 
+/**
+ * How long the microphone may be quiet before the party has stopped, in seconds.
+ *
+ * A child singing breathes, and forgets the words. A track that goes quiet has
+ * been stopped, and is answered at once.
+ */
+const LIVE_PATIENCE = 4;
+
 /** Seconds between the idle question marks while waiting. */
 const WAITING_INTERVAL = 2.6;
 
@@ -100,6 +108,10 @@ export class PartySession implements Disposable {
   /** Where the child is, so the genie can stay out of their face. */
   private readonly viewer = new Vector3();
   private started = false;
+  /** Seconds the microphone has heard nothing, while dancing to it. */
+  private quietFor = 0;
+  /** What has been said while dancing to the microphone, so it is said once. */
+  private readonly saidLive = new Set<PartyMood>();
   /** Whether the current mood has been said out loud yet. */
   private announced = false;
   private scale = 1;
@@ -249,8 +261,13 @@ export class PartySession implements Disposable {
       this.object3D.worldToLocal(this.viewer);
     }
 
-    const playing = pulse !== undefined && pulse.energy > QUIET;
-    this.setMood(playing ? 'dancing' : 'waiting');
+    const live = pulse?.live === true;
+    if (!live) this.saidLive.clear();
+    const heard = pulse !== undefined && pulse.energy > QUIET;
+    this.quietFor = heard ? 0 : this.quietFor + delta;
+    const between = live && this.mood === 'dancing' && this.quietFor < LIVE_PATIENCE;
+    const playing = heard || between;
+    this.setMood(playing ? 'dancing' : 'waiting', live);
 
     if (!playing || !pulse) {
       this.idleAsk(delta);
@@ -284,13 +301,16 @@ export class PartySession implements Disposable {
    * and re-announcing it sixty times a second would restart the recording on
    * every one of them.
    */
-  private setMood(mood: PartyMood): void {
+  private setMood(mood: PartyMood, live = false): void {
     // Guarded on *having said it*, not on the mood alone: the party opens in
     // the mood it starts in, and a plain equality check would swallow the very
     // invitation the child needs to hear.
     if (mood === this.mood && this.announced) return;
     this.mood = mood;
     this.announced = true;
+    // He would otherwise talk over the child's song at every pause in it.
+    const aloud = !live || !this.saidLive.has(mood);
+    if (live) this.saidLive.add(mood);
 
     if (mood === 'dancing') {
       this.guide.setExpression('excited');
@@ -301,7 +321,7 @@ export class PartySession implements Disposable {
       this.marks.clear();
       this.notes.show();
       this.legTimer = 0;
-      this.options.onLine?.(PARTY_LINES.dance);
+      if (aloud) this.options.onLine?.(PARTY_LINES.dance);
       return;
     }
 
@@ -314,7 +334,7 @@ export class PartySession implements Disposable {
     this.marks.clear();
     this.waitingTimer = 0;
     this.layout();
-    this.options.onLine?.(PARTY_LINES.invite);
+    if (aloud) this.options.onLine?.(PARTY_LINES.invite);
   }
 
   /** A question mark every few seconds, so waiting still looks alive. */

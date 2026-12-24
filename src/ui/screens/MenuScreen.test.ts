@@ -220,7 +220,7 @@ describe('the start page keeps the adult controls out of the way', () => {
 
     const labels = [...root.querySelectorAll('.menu__label')].map((n) => n.textContent ?? '');
     expect(labels).not.toContain('معاينة ثلاثية الأبعاد');
-    expect(labels).toContain('كلّم الكلب');
+    expect(labels).toContain('العب مع الكلب');
     // And the slot kept on purpose, as a placeholder rather than a lie.
     expect(labels).toContain('المهمّات');
     screen.dispose();

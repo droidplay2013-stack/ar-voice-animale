@@ -55,8 +55,8 @@ interface MenuEntry {
  *   - «الإنجليزية» named a language. The mode is the letter quiz in English,
  *     so it is «احزر الحرف الإنجليزي», and the Arabic one gained «العربي» to
  *     match — side by side they now differ by the one word that differs.
- *   - «العب مع الكلب» could be any dog game. The whole mode is that the dog
- *     obeys a spoken word, so it is «كلّم الكلب».
+ *   - «العب مع الكلب» is the name asked for, and it fits better than «كلّم
+ *     الكلب» did: the dog answers a whistle, a clap and a breath as well.
  *   - «حفلة الموسيقى» described a setting. What happens is that فوفو dances to
  *     whatever is playing, so it is «ارقص مع فوفو» — and it names the one
  *     character the child already knows.
@@ -89,7 +89,7 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
   // exactly as it does on the answer buttons inside the game.
   { label: 'احزر الحرف العربي', event: 'ui:arabic-requested', mode: 'arabic', modifier: 'secondary' },
   { label: 'احزر الحرف الإنجليزي', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
-  { label: 'كلّم الكلب', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
+  { label: 'العب مع الكلب', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
   { label: 'ارقص مع فوفو', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
   // Kept on purpose, though it only raises a «قادمة قريباً» notice: asked for
   // as «دع خانة المهمات كتطوير مسبق للبرنامج». The events it will use are
