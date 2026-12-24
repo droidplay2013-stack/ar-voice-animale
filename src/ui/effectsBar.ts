@@ -145,8 +145,8 @@ export function createEffectsBar(
   heldDial(whistle, resources, (strength) => context.bus.emit('audio:whistle', { strength }));
 
   // A tap, like the clap, because a click is an instant too. The one thing it
-  // shows that nothing else does: the letter has a back. It is fourteen layers
-  // deep and spends the rest of its life face on.
+  // shows that nothing else does: the letter has a back. It is a solid
+  // body and spends the rest of its life face on.
   const tongue = el(
     'button',
     {

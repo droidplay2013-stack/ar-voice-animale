@@ -6,7 +6,7 @@ import { ENGLISH_LINES } from '@/config/englishLines';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
 import { GlyphGem } from '@/fx/GlyphGem';
 import { GuideCharacter } from '@/fx/GuideCharacter';
-import { GlyphHologram } from '@/fx/GlyphHologram';
+import { WordFigure } from '@/fx/WordFigure';
 import { LetterDust } from '@/fx/LetterDust';
 import { LetterQuizSession, type QuizPhase } from './LetterQuizSession';
 
@@ -161,13 +161,13 @@ describe('teaching the word', () => {
     session.dispose();
   });
 
-  it('projects the thing as a hologram, not as a cloud', () => {
+  it('shows the thing as a figure, not as a cloud', () => {
     // jsdom has no 2D canvas, so `cut` always fails here and the real path
     // would never run. Faked, because the fallback passing is not evidence that
     // the intended behaviour works — and it was: this test used to assert the
     // fallback and would have gone on passing if the picture were deleted.
-    const cut = vi.spyOn(GlyphHologram.prototype, 'cut').mockReturnValue(true);
-    const show = vi.spyOn(GlyphHologram.prototype, 'show');
+    const cut = vi.spyOn(WordFigure.prototype, 'cut').mockReturnValue(true);
+    const show = vi.spyOn(WordFigure.prototype, 'show');
     const form = vi.spyOn(LetterDust.prototype, 'formText');
     const { session } = makeSession();
     session.start();
@@ -189,7 +189,7 @@ describe('teaching the word', () => {
   it('falls back to dust where there is no canvas to draw on', () => {
     // The real situation on a host with no 2D context: a poorer picture, but a
     // picture. Silence here would be a turn with nothing in it at all.
-    vi.spyOn(GlyphHologram.prototype, 'cut').mockReturnValue(false);
+    vi.spyOn(WordFigure.prototype, 'cut').mockReturnValue(false);
     const form = vi.spyOn(LetterDust.prototype, 'formText');
     const { session } = makeSession();
     session.start();

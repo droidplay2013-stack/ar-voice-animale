@@ -14,7 +14,7 @@
  *     shape on the table would not match the shape on the button.
  */
 
-import type { HologramMotion } from '@/fx/GlyphHologram';
+import type { FigureMotion } from '@/fx/WordFigure';
 
 export interface ArabicLetter {
   /** The isolated form, which is what is drawn and what the child picks. */
@@ -25,13 +25,13 @@ export interface ArabicLetter {
   /** The word as a picture. Rasterised exactly like every other glyph. */
   readonly emoji: string;
   /**
-   * How the thing moves once the hologram shows it.
+   * How the thing moves once its figure stands there.
    *
    * Creatures move and objects do not: a rabbit hops, a duck waddles, a fish
    * swims, and a house stays where it is. A house that bounces is a cartoon,
    * and this mode is teaching what a house *is*.
    */
-  readonly motion?: HologramMotion;
+  readonly motion?: FigureMotion;
 }
 
 /** Every letter with a word. Complete, whether or not all of it is taught. */

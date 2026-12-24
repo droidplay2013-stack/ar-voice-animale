@@ -131,9 +131,9 @@ and destroys the colours that carry the meaning.
 ### The word is shown, not suggested
 
 The word's picture is the emoji at full size in **its own colours**. Not dust,
-and not a gemstone. (What draws it is now `GlyphHologram`; the argument below is
-why it is a picture at all, and the hologram section further down is why it is
-a projection rather than an object.)
+and not a gemstone. (What draws it is now `WordFigure`; the argument below is
+why it is a picture at all, and the section on the figure further down is how it
+came to be a solid one.)
 
 The dust is wonderful for a letter *forming* and hopeless for a thing being
 *named*. A child asked "what is this?" can read a cloud shaped like an E,
@@ -271,7 +271,7 @@ back through the speaker as a shout, a clap and a breath (`playersNoises.ts`).
 
 The double strike spins the letter about its upright. It is the only
 moment in the game where a child sees that the letter has a **back**: it is
-fourteen quads stacked along its own depth and it is not a billboard, so it
+a solid body and it is not a billboard, so it
 keeps the heading the scene was placed at and spends the rest of its life face
 on. Two clicks are crisp, deliberate and over in an instant, which is the right
 gesture to ask a solid object to turn with.
@@ -720,41 +720,26 @@ face and the letter turns to soot — which is exactly what the first build look
 like. The layer attribute therefore runs **1 to 0**, back to front, so the face
 lands last.
 
-## The word is a hologram the genie projects
+## The word is a solid figure
 
-Three attempts went into making the word's picture look like it belonged in the
-room, and the first two lost the same argument.
+It was a projection for a while: flat, half-transparent, with scan lines, a red
+and blue split and a bright rim. Those are copies of one outline laid over each
+other, and that is how they were read: «شكل الحروف والاشكال كانه طبقات مكررة .
+اريده كانه جسم واحد 3d».
 
-A flat quad with an emoji on it reads as a **sticker**. Lighting it from a fake
-surface normal made it a better-lit sticker. Extruding it into a stack of
-fourteen layers should have fixed it — and the prototype settled the question
-instead: **three renders from three angles came out identical**, because a shape
-that always turns towards you never shows the depth you just paid for. The
-layers were hidden exactly behind the face, every frame.
+It is now the same closed solid the letters are made of (`glyphSolid.ts`), with
+the picture painted on both faces. Three things make that work where an earlier
+stack of layers did not:
 
-A hologram has no such argument to lose. It is *supposed* to be flat, glowing
-and half-transparent, so there is no pretence for the eye to catch. Facing the
-child from every angle is simply what a projection does. And additive light over
-a camera image genuinely **is** light in the room, which is what "integrated
-into AR" was asking for all along.
-
-It also speaks the game's own language. Foufou is a creature of light carrying
-magic dust; a glowing projection belongs to it in a way a lump of stone never
-did. A faint pool of light sits underneath instead of a shadow — a hologram
-casts none, but its light spills onto whatever it floats over, and *something*
-under a hovering thing is what stops it looking pasted on.
-
-### The rule it must not break
-
-**No monochrome cyan.** The film-classic hologram is one colour, and one colour
-would destroy the only thing this mode teaches: an apple is red, a leaf is
-green. The treatment goes *over* the emoji's own colours — scan lines, flicker,
-a chromatic split, a glowing rim — and the hues are left alone.
-
-The scan lines are faint on purpose (0.1). Heavy banding is what makes a
-hologram look like one in a film, and it is also what would take a letter away
-from a five-year-old meeting it for the first time. Atmosphere loses to
-legibility here.
+- **It swings.** The stack always turned to face the child, so three renders from
+  three angles came out identical and the depth was never seen. The figure faces
+  the child and swings slowly to either side of them.
+- **The line round the picture is taken off.** Windows draws these pictures with
+  a black outline, and stretched over a thickness that outline is a black slab.
+  `carryColoursOut` replaces it with the nearest colour inside it. A thing that
+  is itself black stays black.
+- **It casts a shadow on the table**, and a dark room dims it. Neither changes
+  its colours: an apple is red and a leaf is green, and that is the lesson.
 
 ### The creature moves
 

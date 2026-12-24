@@ -1,4 +1,4 @@
-import type { HologramMotion } from '@/fx/GlyphHologram';
+import type { FigureMotion } from '@/fx/WordFigure';
 
 /**
  * The English alphabet, and one word for each letter.
@@ -30,8 +30,8 @@ export interface EnglishLetter {
   readonly emoji: string;
   /** What the word means, so the mode teaches rather than drills. */
   readonly arabic: string;
-  /** How the thing moves once the hologram shows it. Objects stay still. */
-  readonly motion?: HologramMotion;
+  /** How the thing moves once its figure stands there. Objects stay still. */
+  readonly motion?: FigureMotion;
   /**
    * What the child saying this letter actually comes back as.
    *

@@ -4,7 +4,7 @@ import { DisposableStore } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
 
 import { GlyphGem } from '@/fx/GlyphGem';
-import { GlyphHologram, type HologramMotion } from '@/fx/GlyphHologram';
+import { WordFigure, type FigureMotion } from '@/fx/WordFigure';
 import { GlyphShadow } from '@/fx/GlyphShadow';
 import { GuideCharacter } from '@/fx/GuideCharacter';
 import { LetterDust } from '@/fx/LetterDust';
@@ -52,15 +52,15 @@ export interface QuizLetter {
   /** What the letter is *called*, which is what the guide says. */
   readonly name: string;
   readonly word: string;
-  /** The word as a picture, shown as a hologram once the child has answered. */
+  /** The word as a picture, shown as a solid figure once the child has answered. */
   readonly emoji: string;
   /**
-   * How the thing in the hologram moves.
+   * How the figure moves.
    *
    * A rabbit hops, a duck waddles, a fish swims. Objects stay still — a house
    * that bounces is a cartoon, and the mode is teaching what a house *is*.
    */
-  readonly motion?: HologramMotion;
+  readonly motion?: FigureMotion;
 }
 
 /** What the guide says. `{name}` and `{word}` are filled per letter. */
@@ -155,8 +155,8 @@ export class LetterQuizSession implements Disposable {
   private readonly dust: LetterDust;
   private readonly gem: GlyphGem;
   private readonly gemShadow: GlyphShadow;
-  /** The word, projected: a hologram the genie shows rather than an object. */
-  private readonly picture: GlyphHologram;
+  /** The word, as a solid figure in its own colours. */
+  private readonly picture: WordFigure;
   private readonly cheers: MoodBurst;
 
   /** The width `layout` was last given, so a dial can re-lay without one. */
@@ -206,7 +206,7 @@ export class LetterQuizSession implements Disposable {
     this.dust.setSurfaceHeight(0);
     this.gem = this.resources.add(new GlyphGem());
     this.gemShadow = this.resources.add(new GlyphShadow());
-    this.picture = this.resources.add(new GlyphHologram({ height: 0.21 }));
+    this.picture = this.resources.add(new WordFigure({ height: 0.21 }));
     this.cheers = this.resources.add(new MoodBurst(CHEERS));
     this.guide.object3D.add(this.cheers.object3D);
 

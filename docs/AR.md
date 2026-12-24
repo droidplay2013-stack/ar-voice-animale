@@ -387,10 +387,9 @@ why: everything else done to sell the illusion fails the moment a brilliant
 character floats in a dim bedroom, because nothing else there is that bright.
 
 It was wired to the genie and the dance floor, and not to the **stone** — the
-brightest object on the screen — or to the hologram. Both now take it. The
-hologram takes it with a wider range than the stone: a projection is the one
-thing in the scene that *should* wash out in a bright room and glow in a dim
-one, while the letter has to stay readable whatever the room is doing.
+brightest object on the screen — or to the word's figure. Both now take it, as
+how bright they are and never as how solid: it used to scale their opacity, so a
+dim room made the letter see-through.
 
 ### The shadow sat directly underneath
 

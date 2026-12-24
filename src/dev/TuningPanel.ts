@@ -68,7 +68,7 @@ const DEFAULTS: Tuning = {
   nebula: 1,
   guideHeight: 1,
   spread: 1,
-  gemGlass: 0.25,
+  gemGlass: 0,
   gemGlow: 1,
   stage: 1,
   partyGuide: 1,
@@ -418,6 +418,9 @@ function load(): Tuning {
       const value = parsed[control.key];
       if (typeof value === 'number' && Number.isFinite(value)) tuning[control.key] = value;
     }
+    // The old default, saved by a panel nobody touched it on: the letters are
+    // one solid body now, and seeing through them is a choice again.
+    if (tuning.gemGlass === 0.25) tuning.gemGlass = DEFAULTS.gemGlass;
     return tuning;
   } catch {
     // A corrupt or unavailable store is not worth a broken panel.

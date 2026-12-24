@@ -42,6 +42,15 @@ describe('TuningPanel', () => {
     );
   });
 
+  it('shows a solid letter to a browser that saved the old glass', () => {
+    localStorage.setItem('ar-voice-animals:tuning', JSON.stringify({ gemGlass: 0.25, letters: 1.4 }));
+    const { bus, root } = setup();
+    const changed = vi.fn();
+    bus.on('dev:tuning-changed', changed);
+    mountTuningPanel(bus, root);
+    expect(changed).toHaveBeenCalledWith(expect.objectContaining({ gemGlass: 0, letters: 1.4 }));
+  });
+
   it('publishes the new size when a slider moves', () => {
     const { bus, root } = setup();
     const changed = vi.fn();

@@ -187,7 +187,7 @@ describe('every shader in src/fx', () => {
     const found = shaders().flatMap(({ body }) => locals(body));
 
     expect(found.length).toBeGreaterThan(40);
-    expect(found.some((one) => one.name === 'texel')).toBe(true);
+    expect(found.some((one) => one.name === 'halo')).toBe(true);
   });
 
   it('closes every block it opens', () => {

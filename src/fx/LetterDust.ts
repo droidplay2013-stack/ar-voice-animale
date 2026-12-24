@@ -341,7 +341,7 @@ export class LetterDust implements Disposable {
   /**
    * Sends the dust round something, instead of gathering into a shape itself.
    *
-   * For the moment after an answer, when the hologram is the thing being looked
+   * For the moment after an answer, when the figure is the thing being looked
    * at and the dust should be *attending* to it rather than competing with it.
    * A cloud that keeps swirling in place beside a new object reads as two
    * things sharing a table; a cloud circling it reads as one thing presenting

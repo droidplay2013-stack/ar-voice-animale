@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Color, InstancedMesh, Mesh, ShaderMaterial } from 'three';
+import type { Color, Mesh, ShaderMaterial } from 'three';
 import { GlyphGem, JEWELS } from './GlyphGem';
 import { GlyphShadow } from './GlyphShadow';
 
@@ -136,8 +136,7 @@ describe('the light the stone throws', () => {
     (spill(gem).material as ShaderMaterial).uniforms;
 
   it('is drawn behind the stone, which no sorting would do for it', () => {
-    // Both surfaces are transparent and write no depth, so draw order is
-    // document order and nothing else. Over the stone this would wash the
+    // The glow writes no depth, so it has to be drawn first to be covered. Over the stone this would wash the
     // letter out instead of lighting the air around it.
     const gem = new GlyphGem();
 
@@ -294,52 +293,24 @@ describe('what the shadow is told', () => {
   });
 });
 
-describe('the stone has a side', () => {
-  it('is a stack, not a single plane', () => {
+describe('the stone is one body', () => {
+  it('hides its own far side, instead of being seen through', () => {
+    // «شكل الحروف والاشكال كانه طبقات مكررة . اريده كانه جسم واحد 3d». A surface
+    // that writes no depth shows everything behind it, itself included.
     const gem = new GlyphGem();
-    const mesh = stone(gem) as InstancedMesh;
-
-    // The bevel recovers a *lit* edge from a flat picture, which is most of
-    // what says "carved" — but not depth. Moving the phone left the old stone
-    // unchanged, and in AR that is the tell: parallax is how an eye decides
-    // that something is really there.
-    expect(mesh.isInstancedMesh).toBe(true);
-    expect(mesh.count).toBeGreaterThan(4);
-    expect(mesh.geometry.getAttribute('aLayer')).toBeDefined();
+    const material = stone(gem).material as ShaderMaterial;
+    expect((stone(gem) as Mesh & { isInstancedMesh?: boolean }).isInstancedMesh).toBeUndefined();
+    expect(material.depthWrite).toBe(true);
+    expect(material.uniforms['uGlass']!.value).toBe(0);
     gem.dispose();
   });
 
-  it('draws back to front, with the face last', () => {
+  it('grows in depth as it grows in height, like a thing and not a picture', () => {
     const gem = new GlyphGem();
-    const mesh = stone(gem) as InstancedMesh;
-    const layer = mesh.geometry.getAttribute('aLayer');
-
-    // The stone is transparent and writes no depth — it has to be, for the
-    // glass — so the layers blend in draw order and nothing sorts them. Drawn
-    // front-first, thirteen darker copies land over the bright face and the
-    // letter turns to soot. That is what the first build looked like.
-    expect(layer.getX(0)).toBe(1);
-    expect(layer.getX(layer.count - 1)).toBe(0);
-    gem.dispose();
-  });
-
-  it('keeps the depth in metres as the stone swells', () => {
-    const gem = new GlyphGem({ height: 0.2 });
-    const material = (stone(gem) as InstancedMesh)
-      .material as ShaderMaterial;
-
-    gem.setExcitement(0);
-    gem.update(1 / 60);
-    const resting = material.uniforms['uThickness']!.value as number;
-
     gem.setExcitement(1);
     for (let i = 0; i < 120; i++) gem.update(1 / 60);
-    const swollen = material.uniforms['uThickness']!.value as number;
-
-    // The shader offsets in the mesh's own space, which the scale multiplies.
-    // Without dividing it out a stone that grows also grows *thicker*, and the
-    // depth stops being the measurement it claims to be.
-    expect(swollen).toBeLessThan(resting);
+    expect(stone(gem).scale.z).toBeCloseTo(stone(gem).scale.y, 5);
+    expect(stone(gem).scale.z).toBeGreaterThan(1.5);
     gem.dispose();
   });
 });
@@ -477,18 +448,25 @@ describe('the stone as something the rest of the scene can answer to', () => {
     gem.dispose();
   });
 
-  it('works out which way its sides face before it shades them', () => {
+  it('is lit from the room and not from its own front', () => {
+    // Shader arithmetic, so no test can run it, but this much is structural: the
+    // normal has to turn with the letter, or the shading turns with it instead.
     const source = readFileSync(join(process.cwd(), 'src', 'fx', 'GlyphGem.ts'), 'utf8');
-    const shader = source.slice(source.indexOf('const GEM_FRAGMENT_SHADER'));
+    expect(source).toContain('vNormal = mat3(modelMatrix) * normal;');
+    expect(source).toContain('roomShade(normal)');
+  });
 
-    // Shader arithmetic, so no test can run it — but this much is structural.
-    // The gradient of the distance field is the only thing in here that knows
-    // which way a stroke's side is turned, and the wall branch returns early.
-    // Computed after that branch, as it was, the sides can only be shaded by
-    // depth, every side of a stroke comes out the same brightness, and fourteen
-    // layers of real extrusion buy parallax and no visible thickness.
-    expect(shader.indexOf('float dx =')).toBeLessThan(shader.indexOf('if (vLayer > 0.001)'));
-    expect(shader).toMatch(/vec3 wall = [^;]*facing/);
+  it('is dimmed by a dark room and not thinned by it', () => {
+    const gem = new GlyphGem();
+    gem.cut('ا');
+    gem.show(0.01);
+    gem.update(1);
+    gem.setRoomLight(0.5);
+    gem.update(1 / 60);
+    const { uniforms } = (gem.object3D.getObjectByName('glyph-gem') as Mesh).material as ShaderMaterial;
+    expect(uniforms['uLight']!.value).toBe(0.5);
+    expect(uniforms['uOpacity']!.value).toBe(1);
+    gem.dispose();
   });
 
   it('blurs its glow instead of stamping copies of the letter round it', () => {
@@ -554,7 +532,7 @@ describe('one movement for each sound', () => {
   /** What the letter did over two seconds, as the furthest it went each way. */
   function moved(act: (gem: GlyphGem) => void) {
     const gem = new GlyphGem();
-    const body = gem.object3D.getObjectByName('glyph-gem') as InstancedMesh;
+    const body = gem.object3D.getObjectByName('glyph-gem') as Mesh;
     const colour = (body.material as ShaderMaterial).uniforms['uCore']!.value as Color;
     gem.show(0);
     for (let i = 0; i < 5; i++) gem.update(1 / 60);
@@ -603,7 +581,7 @@ describe('one movement for each sound', () => {
   it('gives the letter its own colour back when the tune ends', () => {
     const gem = new GlyphGem();
     gem.setJewel(2);
-    const body = gem.object3D.getObjectByName('glyph-gem') as InstancedMesh;
+    const body = gem.object3D.getObjectByName('glyph-gem') as Mesh;
     const colour = (body.material as ShaderMaterial).uniforms['uCore']!.value as Color;
     const own = colour.getHex();
     gem.dance(1);
@@ -616,7 +594,7 @@ describe('one movement for each sound', () => {
 
   it('opens out as it arrives, and ends at its own size', () => {
     const gem = new GlyphGem();
-    const body = gem.object3D.getObjectByName('glyph-gem') as InstancedMesh;
+    const body = gem.object3D.getObjectByName('glyph-gem') as Mesh;
     gem.update(1 / 60);
     const whole = body.scale.x;
     gem.show(1);

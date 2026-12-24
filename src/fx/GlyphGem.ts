@@ -1,11 +1,11 @@
 import {
   AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
   Color,
   DoubleSide,
   Group,
-  InstancedBufferAttribute,
-  InstancedMesh,
   Mesh,
   PlaneGeometry,
   ShaderMaterial,
@@ -13,11 +13,12 @@ import {
 } from 'three';
 import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
+import { buildGlyphSolid, SOLID_LIGHT } from './glyphSolid';
 import { LETTER_HEIGHT, LETTER_MAX_WIDTH } from './letterSize';
 import { rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
 
 /**
- * The letter the dust leaves behind: a solid of coloured glass.
+ * The letter the dust leaves behind: a solid, coloured body.
  *
  * ### Why the dust alone could never look real
  *
@@ -32,19 +33,13 @@ import { rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
  *
  * ### How it is built
  *
- * One quad, carrying the same rasterised glyph the dust is sampled from — so
- * the two line up exactly — plus a **distance field** computed from it. That
- * field is the trick: distance-from-edge stands in for thickness, which gives
- * the shader everything a gem needs and a flat cut-out cannot have:
+ * One closed mesh from the same rasterised glyph the dust is sampled from, so
+ * the two line up exactly: see `glyphSolid.ts`. It writes depth, so it hides
+ * its own far side, and it is lit from a fixed point in the room, so its shading
+ * moves over it as it turns.
  *
- *  - a **bevel normal**, from the gradient of the field, so the surface turns
- *  - **depth of colour**, deepening where the stone is thick
- *  - a **fresnel rim**, brightest where the stone thins to its edge
- *  - a **specular glint** that moves as the child moves
- *
- * A true extrusion would be more honest, but it needs contour tracing and a
- * mesh per glyph; this is one texture and one quad, and on a desk — where the
- * letter is seen nearly face on — the difference is not visible.
+ * It was fourteen flat copies of the picture stacked up, shaded to pass for a
+ * solid face on. From the side they were fourteen copies: «كانه طبقات مكررة».
  */
 
 export interface GlyphGemOptions {
@@ -73,12 +68,6 @@ export interface GlyphGemOptions {
  * every pixel past the falloff is a fragment shaded to nothing.
  */
 const GLOW_SPREAD = 2.2;
-
-/** How many copies are stacked to give the stone a side. */
-const GEM_LAYERS = 14;
-
-/** How deep the stack goes, as a fraction of the glyph height. */
-const GEM_DEPTH = 0.14;
 
 export const JEWELS: readonly { readonly core: number; readonly edge: number }[] = [
   { core: 0x8b3ad6, edge: 0xffb3f0 }, // amethyst
@@ -163,8 +152,8 @@ const ARRIVE_FROM = 0.55;
  * what their breath did.
  *
  * Twenty degrees. Enough to be unmistakable at arm's length, and short of the
- * angle where a fourteen-layer letter starts showing its edge and reads as the
- * click's turn instead.
+ * angle where the letter starts showing its side and reads as the click's turn
+ * instead.
  */
 const LEAN_ANGLE = 0.35;
 /**
@@ -183,8 +172,8 @@ const NEXT = new Color();
 export class GlyphGem implements Disposable {
   readonly object3D = new Group();
 
-  private readonly mesh: InstancedMesh;
-  private readonly geometry: PlaneGeometry;
+  private readonly mesh: Mesh;
+  private geometry = new BufferGeometry();
   private readonly material: ShaderMaterial;
   private readonly glow: Mesh;
   private readonly glowGeometry: PlaneGeometry;
@@ -250,41 +239,25 @@ export class GlyphGem implements Disposable {
 
     this.material = new ShaderMaterial({
       uniforms: {
-        uMap: { value: null },
         uCore: { value: new Color(options.core ?? JEWELS[0]!.core) },
         uEdge: { value: new Color(options.edge ?? JEWELS[0]!.edge) },
         uOpacity: { value: 0 },
-        uGlass: { value: 0.25 },
-        uThickness: { value: GEM_DEPTH },
+        uGlass: { value: 0 },
+        uLight: { value: 1 },
         uTime: { value: 0 },
       },
       vertexShader: GEM_VERTEX_SHADER,
       fragmentShader: GEM_FRAGMENT_SHADER,
+      // For the fade alone. It writes depth all the same, which is what makes it
+      // one body: whatever is behind its surface, its own far side included,
+      // is hidden.
       transparent: true,
-      // Seen from both sides: a child walking round the desk must not find the
-      // letter has vanished because they crossed its plane.
-      side: DoubleSide,
-      depthWrite: false,
+      depthWrite: true,
     });
 
-    // A stack of copies rather than one quad. The bevel below recovers a *lit*
-    // edge from a flat picture, which is most of what says "carved" — but not
-    // depth: moving the phone left the stone unchanged, and in AR that is the
-    // tell. Parallax is how an eye decides something is really there.
-    this.geometry = new PlaneGeometry(1, 1);
-    // **Back to front.** The stone is transparent and writes no depth — it has
-    // to be, for the glass — so the layers blend in the order they are drawn and
-    // nothing sorts them. Filled front-first, thirteen darker copies painted
-    // over the bright face turned the whole letter to soot. Filled back-first,
-    // the face lands last and on top, which is where a face belongs.
-    const layer = new Float32Array(GEM_LAYERS);
-    for (let i = 0; i < GEM_LAYERS; i++) layer[i] = 1 - i / (GEM_LAYERS - 1);
-    this.geometry.setAttribute('aLayer', new InstancedBufferAttribute(layer, 1));
-
-    this.mesh = new InstancedMesh(this.geometry, this.material, GEM_LAYERS);
+    this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.name = 'glyph-gem';
-    // The instances are offset inside the shader, so three cannot see how far
-    // the stack reaches and culls it the moment the front face leaves the view.
+    // The geometry is swapped for every letter, and there is only ever one.
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
 
@@ -299,7 +272,7 @@ export class GlyphGem implements Disposable {
     //
     // It is the genie's own trick, which has been proven here already: a cheap
     // additive surface standing in for a bloom pass a mid-range phone cannot
-    // afford. One quad, drawn before the stack so it sits behind it.
+    // afford. One quad, drawn before the stone so it sits behind it.
     this.glowMaterial = new ShaderMaterial({
       uniforms: {
         uMap: { value: null },
@@ -321,9 +294,8 @@ export class GlyphGem implements Disposable {
     this.glow.frustumCulled = false;
     this.glow.visible = false;
 
-    // Order matters and sorting will not save us: both surfaces are
-    // transparent and write no depth, so whichever is added first is drawn
-    // first. The glow goes under the stone, never over it.
+    // Order matters: the glow writes no depth, so it has to be drawn first for
+    // the stone to cover it. It goes under the stone, never over it.
     this.object3D.add(this.glow);
     this.object3D.add(this.mesh);
   }
@@ -361,6 +333,13 @@ export class GlyphGem implements Disposable {
     if (!raster) return false;
 
     this.currentRaster = raster;
+    const solid = buildGlyphSolid(raster);
+    this.geometry.dispose();
+    this.geometry = new BufferGeometry();
+    this.geometry.setAttribute('position', new BufferAttribute(solid.positions, 3));
+    this.geometry.setAttribute('normal', new BufferAttribute(solid.normals, 3));
+    this.geometry.setIndex(new BufferAttribute(solid.indices, 1));
+    this.mesh.geometry = this.geometry;
     this.texture?.dispose();
     this.texture = new CanvasTexture(buildGemTexture(raster));
     // Mipmapped and anisotropic, like every canvas texture here — see
@@ -370,7 +349,6 @@ export class GlyphGem implements Disposable {
     // distance, so the bevel the shader recovers from it survives the whole
     // chain rather than softening down it.
     filterForARMovement(this.texture);
-    this.material.uniforms['uMap']!.value = this.texture;
     this.glowMaterial.uniforms['uMap']!.value = this.texture;
 
     this.fitTo(raster);
@@ -385,8 +363,8 @@ export class GlyphGem implements Disposable {
    * would redraw a 256-pixel distance field on every slider frame; the raster
    * is the glyph's *shape*, which a size does not change.
    *
-   * The quad carries the whole canvas, but the glyph fills only part of it.
-   * Sizing the quad to the requested height therefore makes the *letter* far
+   * The solid is in the canvas's own frame, and so is the glow's quad, but the
+   * glyph fills only part of the canvas. Sizing the quad to the requested height therefore makes the *letter* far
    * smaller than asked — and, worse, a different size from the dust, which is
    * fitted to the glyph's own bounding box. So the quad is scaled up by how
    * much of it the glyph actually occupies, then shifted so the glyph's centre
@@ -495,9 +473,9 @@ export class GlyphGem implements Disposable {
   /**
    * A spin about the upright, for the tongue clicked twice.
    *
-   * The letter is **not** a billboard — it is fourteen quads stacked along its
-   * own depth, and it keeps whatever heading the scene was placed at. Turning
-   * it edge-on and round therefore shows the thickness it actually has. This
+   * The letter is **not** a billboard: it is a solid, and it keeps whatever
+   * heading the scene was placed at. Turning it edge-on and round therefore
+   * shows the thickness it actually has. This
    * is the only moment in the game where a child sees the letter is a solid
    * thing rather than a picture standing up, and a click — crisp, deliberate,
    * over in an instant — is the right gesture to ask for it with.
@@ -549,7 +527,8 @@ export class GlyphGem implements Disposable {
     this.roomLight = next;
     // Applied at once rather than on the next fade, or a letter already up
     // keeps the old room's light until it is replaced.
-    this.material.uniforms['uOpacity']!.value = this.visibility * next;
+    // Its light and never its opacity: a dim room made the body see-through.
+    this.material.uniforms['uLight']!.value = next;
   }
 
   /**
@@ -649,7 +628,7 @@ export class GlyphGem implements Disposable {
       const difference = this.target - this.visibility;
       this.visibility =
         Math.abs(difference) <= step ? this.target : this.visibility + Math.sign(difference) * step;
-      this.material.uniforms['uOpacity']!.value = this.visibility * this.roomLight;
+      this.material.uniforms['uOpacity']!.value = this.visibility;
       this.mesh.visible = this.visibility > 0.002;
       // Faded with the stone, and dimmed by the room for the same reason the
       // stone is: light thrown into a dim bedroom by an object that is itself
@@ -669,7 +648,7 @@ export class GlyphGem implements Disposable {
     const grown = this.quad * (1 + this.shownExcitement * EXCITEMENT_GROWTH) * arrived;
     // Flat and wide for a moment after a landing.
     const squash = Math.sin((this.squashLeft / SQUASH_SECONDS) * Math.PI) * SQUASH;
-    this.mesh.scale.set(grown * (1 + squash * 0.6), grown * (1 - squash), 1);
+    this.mesh.scale.set(grown * (1 + squash * 0.6), grown * (1 - squash), grown);
     // The rest offset centres the glyph on the mesh, and it scales with it or
     // the letter drifts sideways as it grows.
     const ratio = this.quad > 0 ? grown / this.quad : 1;
@@ -688,14 +667,9 @@ export class GlyphGem implements Disposable {
     const spread = grown * GLOW_SPREAD;
     this.glow.scale.set(spread, spread, 1);
     this.glow.position.set(aside, this.restY * ratio + raised, -0.004);
-    // The shader offsets in the mesh's own space, which the scale above then
-    // multiplies. Divided out so the depth stays the metres it claims to be
-    // however swollen the stone is.
-    this.material.uniforms['uThickness']!.value = grown > 0 ? (this.height * GEM_DEPTH) / grown : 0;
   }
 
   dispose(): void {
-    this.mesh.dispose();
     this.geometry.dispose();
     this.material.dispose();
     this.glowGeometry.dispose();
@@ -873,133 +847,45 @@ const GLOW_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 const GEM_VERTEX_SHADER = /* glsl */ `
-  attribute float aLayer;
-  uniform float uThickness;
-
-  varying vec2 vUv;
-  varying float vLayer;
+  varying vec3 vNormal;
+  varying vec3 vPlace;
 
   void main() {
-    vUv = uv;
-    vLayer = aLayer;
-    // Pushed backwards along the quad's own normal, which is local -Z. The
-    // stack of these is what gives the stone a side to catch light on.
-    vec3 placed = position - vec3(0.0, 0.0, aLayer * uThickness);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(placed, 1.0);
+    vec4 place = modelMatrix * vec4(position, 1.0);
+    vPlace = place.xyz;
+    vNormal = mat3(modelMatrix) * normal;
+    gl_Position = projectionMatrix * viewMatrix * place;
   }
 `;
 
 const GEM_FRAGMENT_SHADER = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uThickness;
   uniform vec3 uCore;
   uniform vec3 uEdge;
   uniform float uOpacity;
   uniform float uGlass;
+  uniform float uLight;
   uniform float uTime;
 
-  varying vec2 vUv;
-  varying float vLayer;
-
+  varying vec3 vNormal;
+  varying vec3 vPlace;
+${SOLID_LIGHT}
   void main() {
-    vec4 packed = texture2D(uMap, vUv);
-    float coverage = packed.r;
+    vec3 normal = normalize(vNormal);
+    vec3 eye = normalize(cameraPosition - vPlace);
 
-    // The silhouette, anti-aliased against however many screen pixels this
-    // texel happens to cover. Screen-space derivatives are what keep the edge
-    // clean when the child leans in close, where a fixed threshold turns to
-    // stair steps.
-    float softness = fwidth(coverage) * 0.8 + 0.002;
-    float edgeMask = smoothstep(0.5 - softness, 0.5 + softness, coverage);
-    if (edgeMask < 0.01) discard;
+    vec3 colour = mix(uCore, uEdge, 0.2) * roomShade(normal);
+    colour += vec3(1.0) * roomShine(normal, eye);
 
-    float thickness = packed.g;
+    // Where it turns away from the eye it picks up the room.
+    float rim = pow(1.0 - max(dot(normal, eye), 0.0), 3.0);
+    colour += uEdge * rim * 0.22 * (0.7 + normal.y * 0.3);
 
-    // The gradient of the thickness field is the direction the surface turns —
-    // a bevel recovered from a flat picture. Sampled a texel or so away, which
-    // is wide enough to be stable and tight enough to stay on the bevel.
-    // Named texel, not step: GLSL has a builtin called step() and a local of
-    // that name shadows it.
-    //
-    // Computed *before* the wall branch, because the wall wants it too. On a
-    // glyph this gradient points straight out of the stroke, which is the very
-    // direction an extruded side faces — so it is the one thing in the shader
-    // that can tell those sides which of them are turned towards the light.
-    float texel = 0.006;
-    float dx = texture2D(uMap, vUv + vec2(texel, 0.0)).g - texture2D(uMap, vUv - vec2(texel, 0.0)).g;
-    float dy = texture2D(uMap, vUv + vec2(0.0, texel)).g - texture2D(uMap, vUv - vec2(0.0, texel)).g;
-    vec3 normal = normalize(vec3(-dx * 6.0, -dy * 6.0, 0.55));
+    // A slow sheen, so it is never quite still.
+    float sweep = sin((vPlace.x + vPlace.y) * 14.0 - uTime * 1.1);
+    colour += uEdge * pow(max(sweep, 0.0), 18.0) * 0.07;
 
-    vec3 light = normalize(vec3(-0.35, 0.6, 0.72));
-    float facing = max(dot(normal, light), 0.0);
-
-    // ---- the extruded side --------------------------------------------------
-    // Everything behind the front face is the *inside* of the stone: no bevel,
-    // no glint, no rim, just the core colour going dark with depth. Running the
-    // front face's shading on every layer lit the inside of the shape like an
-    // outside, and the stone read as a stack of cards rather than as one solid.
-    //
-    // Dark with depth, **and** with which way it faces. Shaded by depth alone,
-    // all four sides of a stroke came out the same brightness, so fourteen
-    // layers of real extrusion added parallax and no visible thickness — a cut
-    // stone whose sides are uniformly lit is a cut stone you cannot see the cut
-    // of. The sides turned towards the light are bright now and the ones turned
-    // away are dark, which is the whole of why a solid looks solid.
-    if (vLayer > 0.001) {
-      vec3 wall = uCore * (0.62 - vLayer * 0.4) * (0.55 + facing * 0.95);
-      gl_FragColor = vec4(wall, edgeMask * uOpacity);
-      return;
-    }
-
-    // **One body colour, reached quickly.** Spread over 0.55 — more than half
-    // the half-width of a stroke — the gradient never settled on a colour, so
-    // every stroke was a tube shading from its edge to its middle rather than
-    // an object with a colour. 0.3 leaves the middle of the stroke a plain,
-    // solid blue and keeps the shading for the edge, where a real surface
-    // turns away.
-    vec3 colour = mix(uEdge, uCore, smoothstep(0.0, 0.3, thickness));
-
-    // A rim that catches the light all round the silhouette — quietly. It was
-    // 0.85 over the outer third of the stroke, which is a white casing, not a
-    // highlight: a letter wearing two bright outlines reads as a glowing
-    // outline of a letter and not as a letter made of something.
-    float rim = pow(1.0 - smoothstep(0.0, 0.2, thickness), 2.0);
-    colour += uEdge * rim * 0.3;
-
-    // A polished bevel: a bright band a little way inside the outline, the way
-    // a cut edge catches light. This is what separates a stone from a sticker —
-    // the outline stops being where the colour ends and becomes a surface that
-    // turns. Narrowed and dimmed with the rim, for the same reason.
-    float bevel = smoothstep(0.0, 0.07, thickness) * (1.0 - smoothstep(0.07, 0.22, thickness));
-    colour += mix(uEdge, vec3(1.0), 0.25) * bevel * 0.3;
-
-    // One travelling glint, so the stone is never flat while the child moves.
-    // A sheen that crosses it now, rather than a bright bar laid over it.
-    float sweep = sin((vUv.x + vUv.y) * 6.0 - uTime * 1.1);
-    float glint = pow(max(sweep, 0.0), 14.0) * (0.2 + thickness * 0.5);
-    colour += vec3(1.0) * glint * 0.22;
-
-    // The specular: tighter and weaker, so it is a point of light on a surface
-    // rather than a lit band running the length of every stroke.
-    colour += vec3(1.0) * pow(facing, 36.0) * 0.4;
-
-    // A stone is lit from inside as well as outside: light enters it, bounces
-    // around and comes back out of the thick parts. Kept, because without it
-    // the core goes to near-black against a dark room — but at a quarter of
-    // what it was, because at 0.45 the stone was its own light source and
-    // nothing could be read on it as shading.
-    colour += uCore * (0.1 + thickness * 0.3);
-
-    // **Where the solidity actually comes from.** Light and shade across the
-    // form, with a real dark side: 0.82 to 1.37 is a flat object lit evenly,
-    // 0.62 to 1.42 is one that has a top and an underside.
-    colour *= 0.62 + facing * 0.8;
-
-    // Glass thins in the middle, not at the rim: the edges of a real stone are
-    // where it is least see-through, because you are looking through more of it.
-    // Less see-through all round than it was — a thing the child can believe is
-    // sitting on the table has to stop the table showing through it.
-    float body = mix(1.0, 0.6 + rim * 0.3 + bevel * 0.2, uGlass);
-    gl_FragColor = vec4(colour, edgeMask * min(body, 1.0) * uOpacity);
+    // Solid unless the dial asks for glass, and then thinnest in the middle.
+    float seen = 1.0 - uGlass * 0.7 * (1.0 - rim);
+    gl_FragColor = vec4(colour * uLight, seen * uOpacity);
   }
 `;

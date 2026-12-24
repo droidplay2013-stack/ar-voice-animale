@@ -376,7 +376,7 @@ built to avoid.
 
 It is the genie's own trick, which had been proved in this project already: a
 cheap additive surface standing in for a bloom pass a mid-range phone cannot
-afford. One quad behind the stack, 2.2× the glyph, adding two things that each
+afford. One quad behind the letter, 2.2× the glyph, adding two things that each
 fail alone:
 
 - A **shaped halo**, from thirteen taps of the glyph's own coverage. This ties
@@ -390,8 +390,7 @@ Taps rather than a mip level, because three transpiles these sources to GLSL ES
 drivers — and a glow that is simply missing on one phone is worse than one that
 costs twelve lookups on all of them.
 
-Drawn before the stack, and no sorting would do that for it: both surfaces are
-transparent and write no depth, so draw order is document order. Over the stone
+Drawn before the letter, because it writes no depth of its own. Over the stone
 it would wash the letter out rather than light the air around it. It takes the
 stone's own edge colour, fades with it, and dims with the room. **توهّج الحرف**
 in the sizing panel turns it from nothing to twice the built-in amount, because
@@ -543,6 +542,20 @@ already there:
   which of them face the light. It is computed before the wall branch for that
   reason alone, and a test holds it there.
 - **The stone reports its fade** as `solidity`, for the shadow below.
+
+
+### And then the stack itself went
+
+All of the above is about fourteen flat copies shaded to pass for a body, and in
+the end that is what a child saw: «كانه طبقات مكررة . اريده كانه جسم واحد 3d».
+
+`glyphSolid.ts` builds one closed mesh from the glyph instead: a rounded front, a
+rounded back and the wall between. How far it bulges is the height of a membrane
+pinned along the outline and blown from below, which is a half circle across a
+stroke and has no crease down the middle. A closed body can write depth, so the
+fault described above cannot happen to it, and it is lit from a fixed place in
+the room, so the shading moves over it as it turns. «شفافية الحجر» starts at
+nothing now.
 
 
 ## The floor goes dark

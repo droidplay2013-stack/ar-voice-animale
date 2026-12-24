@@ -363,7 +363,7 @@ export class Game implements Disposable {
     nebula: 1,
     guideHeight: 1,
     spread: 1,
-    gemGlass: 0.25,
+    gemGlass: 0,
     gemGlow: 1,
     stage: 1,
     partyGuide: 1,
