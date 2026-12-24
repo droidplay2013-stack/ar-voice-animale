@@ -70,8 +70,10 @@ describe('the show is staged where the child tapped', () => {
 
     // Parented, not positioned: a child of the scene does not follow a second tap.
     expect(body).toMatch(/this\.stage\.position\.add\(group\)/);
-    // And exactly once — the branch that placed the dog in world space is gone.
-    expect(body.match(/position\.set\(/g) ?? []).toHaveLength(1);
+    // And only ever lifted: neither branch moves the show sideways off the tap.
+    const offsets = [...body.matchAll(/group\.position\.set\(([^)]*)\)/g)].map((m) => m[1]);
+    expect(offsets).toHaveLength(2);
+    for (const offset of offsets) expect(offset).toMatch(/^0, .+, 0$/);
     expect(body, 'the dog is still being offset along world z').not.toMatch(/anchor\.z/);
   });
 

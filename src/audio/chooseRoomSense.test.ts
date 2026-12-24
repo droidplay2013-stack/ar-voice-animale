@@ -120,9 +120,8 @@ describe('remembering the choice', () => {
  * Which ears take the phone's microphone.
  *
  * One answer now, and that is the point: the game plays on the phone's
- * microphone whatever the start page is demonstrating, so the dog mode's gate
- * — Android refuses `SpeechRecognition` and `getUserMedia` the device together
- * — applies always, with nothing to read and nothing to get wrong.
+ * microphone whatever the start page is demonstrating, so the dog's turns with
+ * it — see `MicrophoneTurns` — are taken always, whatever was picked there.
  */
 describe('which ears take the phone', () => {
   it('is not a question the game asks any more', async () => {
@@ -130,8 +129,6 @@ describe('which ears take the phone', () => {
     const { join } = await import('node:path');
     const game = readFileSync(join(process.cwd(), 'src/app/Game.ts'), 'utf8');
 
-    // The gate is unconditional, as it was before a board could answer it.
-    expect(game).toContain('if (!noisesCanShareMicrophone()) return;');
     expect(game).not.toContain('usesThePhoneMicrophone');
   });
 });

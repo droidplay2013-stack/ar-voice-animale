@@ -11,10 +11,10 @@ import { createModeIcon } from '../menuIcons';
 import { el, type Screen } from '../Screen';
 import { createSourceIcon } from '@/ui/sourceIcon';
 import {
+  ENGINES,
   ENGINE_LABELS,
   readHearingEngine,
   writeHearingEngine,
-  type HearingEngine,
 } from '@/voice/hearingPreference';
 import {
   readRoomSenseSource,
@@ -330,8 +330,6 @@ export class MenuScreen implements Screen {
     // child opens, and the adult still had to work out which half was live.
     const detail = el('p', { className: 'asr__detail', text: ENGINE_LABELS[chosen].detail });
 
-    const options: readonly HearingEngine[] = ['server', 'device'];
-
     // The track carries the live side, so the sliding highlight is one element
     // moving rather than two backgrounds swapping. A swap reads as two separate
     // buttons blinking; a slide reads as one switch being thrown, which is what
@@ -345,7 +343,7 @@ export class MenuScreen implements Screen {
       },
     });
 
-    const buttons = options.map((engine) => {
+    const buttons = ENGINES.map((engine) => {
       const button = el(
         'button',
         {
@@ -385,13 +383,13 @@ export class MenuScreen implements Screen {
     for (const button of buttons) track.appendChild(button);
 
     return el('div', { className: 'asr' }, [
-            // **Kinder, without giving up the precision.** Asked for as «التعرف
+      // **Kinder, without giving up the precision.** Asked for as «التعرف
       // الآلي على الكلام يحتاج ان يكون الطف» — and asked earlier for «سمّه
       // بشكل علمي», which pulls the other way. The two settle like this: the
       // heading is a plain question anyone would ask, and the engine names stay
       // exactly where they were, under each half. The adult reads «how does
-      // فوفو hear me» first and `ElevenLabs Scribe` second, instead of being
-      // met by an acronym.
+      // فوفو hear me» first and `Web Speech API` second, instead of being met
+      // by an acronym.
       el('p', { className: 'asr__heading', text: 'كيف يسمعك فوفو؟' }),
       track,
       detail,

@@ -1,6 +1,20 @@
 import type { PreferenceStore } from '@/voice/hearingPreference';
 
-const KEY = 'ar-voice-animals:scene-scale';
+/**
+ * Whose size it is.
+ *
+ * **Two, because the dog is fitted to the picture and the letters are not.** On
+ * a desk he stands at half his designed size so that he can be seen whole. One
+ * shared number carried that half into the letter quiz, where the genie then
+ * stood as tall as a thumb: «ايضا في باقي الفقرات التموضع يكون احيانا صغير
+ * جدا».
+ */
+export type SceneKind = 'dog' | 'letters';
+
+const KEYS: Readonly<Record<SceneKind, string>> = {
+  letters: 'ar-voice-animals:scene-scale',
+  dog: 'ar-voice-animals:scene-scale:dog',
+};
 
 /**
  * How big the whole scene stands, as a multiple of its designed size.
@@ -48,9 +62,12 @@ function store(): PreferenceStore | undefined {
 }
 
 /** Reads the stored scale. A fresh install is the designed size. */
-export function readSceneScale(from: PreferenceStore | undefined = store()): number {
+export function readSceneScale(
+  from: PreferenceStore | undefined = store(),
+  kind: SceneKind = 'letters',
+): number {
   try {
-    const raw = from?.getItem(KEY);
+    const raw = from?.getItem(KEYS[kind]);
     // Absence checked before conversion: `Number(null)` is 0, which would clamp
     // to the minimum and open every fresh install on a scene the size of a
     // grain of rice.
@@ -64,9 +81,13 @@ export function readSceneScale(from: PreferenceStore | undefined = store()): num
 }
 
 /** Remembers it. A refusing storage costs the memory and nothing else. */
-export function writeSceneScale(value: number, to: PreferenceStore | undefined = store()): void {
+export function writeSceneScale(
+  value: number,
+  to: PreferenceStore | undefined = store(),
+  kind: SceneKind = 'letters',
+): void {
   try {
-    to?.setItem(KEY, String(clampSceneScale(value)));
+    to?.setItem(KEYS[kind], String(clampSceneScale(value)));
   } catch {
     // It still holds for this session, which is the part that matters.
   }

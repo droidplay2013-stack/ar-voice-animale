@@ -1,5 +1,6 @@
 import type { RoomSound } from './MicLevel';
-import type { StrikeReport, SustainReport } from './boardReadings';
+import type { SustainReport } from './boardReadings';
+import type { Strike } from './strikes';
 
 /**
  * Something that can tell the game what the room sounds like.
@@ -68,7 +69,7 @@ export interface RoomSense {
    * from a synthesised waveform — how loud a hit must be before it is two palms
    * and not a fingertip — can be read off the screen after a real clap.
    */
-  readonly lastStrike?: StrikeReport | undefined;
+  readonly lastStrike?: Strike | undefined;
   /** The last sustained sound's own numbers, where the ears keep them. */
   readonly lastSustain?: SustainReport | undefined;
 

@@ -9,6 +9,7 @@ import {
 import { filterForARMovement } from './textureQuality';
 import { Group as ThreeGroup } from 'three';
 import type { Disposable } from '@/core/Disposable';
+import { LETTER_HEIGHT } from './letterSize';
 import type { GlyphRaster } from './ShapeSampler';
 
 /**
@@ -60,7 +61,7 @@ export class GlyphShadow implements Disposable {
   private airborne = 0;
 
   constructor(options: { height?: number; opacity?: number } = {}) {
-    this.height = options.height ?? 0.19;
+    this.height = options.height ?? LETTER_HEIGHT;
     this.peak = options.opacity ?? 0.38;
 
     this.material = new MeshBasicMaterial({

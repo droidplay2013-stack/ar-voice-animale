@@ -52,7 +52,7 @@ describe('the ring is an invitation, not a countdown', () => {
     // waiting for a tap would wait for ever and the ring never appears to be
     // tapped — a camera, not a decision.
     const body = placementBody();
-    const reveals = [...body.matchAll(/this\.revealStudio\(\);/g)].map((hit) => hit.index ?? -1);
+    const reveals = [...body.matchAll(/this\.placeAhead\(stage\);/g)].map((hit) => hit.index ?? -1);
     expect(reveals, 'the scene should appear from exactly two places').toHaveLength(2);
 
     const cannot = body.indexOf('this.surfaces.cannotHitTest');
@@ -76,7 +76,10 @@ describe('the ring is an invitation, not a countdown', () => {
 
     expect(tap, 'the fallback only applies before anything is placed').toContain('if (!this.placed)');
     const fallback = tap.slice(tap.indexOf('if (!this.placed)'));
-    expect(fallback).toContain('this.revealStudio();');
+    expect(fallback).toContain('this.placeAhead(stage);');
+    // Which puts the scene down for real: sized, moved and shown.
+    const down = GAME.slice(GAME.indexOf('private putDown('));
+    expect(down.slice(0, down.indexOf('\n  }\n'))).toContain('this.revealStudio();');
     // The HUD waits on this event; without it the setting-up instruction stays
     // on screen over a lesson that has already started.
     expect(fallback).toContain("this.context.bus.emit('ar:animal-placed'");

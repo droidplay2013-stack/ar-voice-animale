@@ -25,6 +25,7 @@ function seeded(seed: number): () => number {
 function installMicrophone(): {
   feed: (amplitude: number) => void;
   crack: (peak: number, millis: number) => void;
+  play: (shape: 'clap' | 'click', peak: number) => void;
   stopped: () => number;
   tick: () => void;
   sound: (kind: 'voice' | 'wind' | 'snap' | 'whistle') => void;
@@ -53,13 +54,33 @@ function installMicrophone(): {
    * its RMS is a fifth of its peak, and a rule that reads the RMS sees a fifth
    * of the sound. Nothing written against this fixture could have caught that.
    */
-  let crack: { peak: number; millis: number } | undefined;
+  let crack: { peak: number; millis: number; hz?: number } | undefined;
 
   // How many nodes are still wired into the context. The real fault this
   // counts was invisible for weeks: a capture node created inline, never held
   // and never disconnected, left in a *running* context by a method whose
   // whole job is handing the microphone back.
   let connected = 0;
+
+  /** What the microphone has recorded so far, for the analyser with the memory. */
+  let ribbon = new Float32Array(8192);
+  const record = (seconds: number): void => {
+    const fresh = new Float32Array(Math.round(seconds * 44100));
+    const wasCrack = crack;
+    analyser.getFloatTimeDomainData(fresh);
+    // A strike is made once. The rest of the frame, and the frames after, are not it.
+    if (wasCrack) crack = undefined;
+    const next = new Float32Array(ribbon.length);
+    next.set(ribbon.subarray(fresh.length));
+    next.set(fresh, ribbon.length - fresh.length);
+    ribbon = next;
+  };
+  const memory = {
+    fftSize: 8192,
+    disconnect() {},
+    getFloatTimeDomainData: (target: Float32Array) => target.set(ribbon),
+  };
+  let analysers = 0;
 
   const analyser = {
     fftSize: 1024,
@@ -83,7 +104,12 @@ function installMicrophone(): {
         // Loud for its few milliseconds, silent for the rest of the window.
         const loud = Math.max(1, Math.round((crack.millis / 1000) * 44100));
         for (let i = 0; i < target.length; i++) {
-          target[i] = i < loud ? (rand() * 2 - 1) * crack.peak : 0;
+          target[i] =
+            i >= loud
+              ? 0
+              : crack.hz
+                ? crack.peak * Math.sin((2 * Math.PI * crack.hz * i) / 44100)
+                : (rand() * 2 - 1) * crack.peak;
         }
         return;
       }
@@ -153,16 +179,24 @@ function installMicrophone(): {
     constructor() {
       built += 1;
     }
+    get currentTime() {
+      return clock / 1000;
+    }
     createAnalyser() {
-      return analyser;
+      // The first of each pair is the short one; the second is the memory.
+      return analysers++ % 2 === 0 ? analyser : memory;
     }
     createMediaStreamSource() {
+      // Counted once a node, however many analysers it feeds.
+      let wired = false;
       return {
         connect: () => {
-          connected += 1;
+          if (!wired) connected += 1;
+          wired = true;
         },
         disconnect: () => {
-          connected -= 1;
+          if (wired) connected -= 1;
+          wired = false;
         },
       };
     }
@@ -190,10 +224,16 @@ function installMicrophone(): {
     },
     /** A strike of `peak` amplitude lasting `millis`, the rest of the window silent. */
     crack: (peak: number, millis: number): void => void (crack = { peak, millis }),
+    /** A strike with a pitch to it: two palms sit low, a tongue sits high. */
+    play: (shape: 'clap' | 'click', peak: number): void =>
+      void (crack = { peak, millis: 6, hz: shape === 'clap' ? 1500 : 5000 }),
     stopped: () => stopped,
     contexts: () => built,
     connected: () => connected,
-    tick: () => (clock += 1000 / 60),
+    tick: () => {
+      record(1 / 60);
+      clock += 1000 / 60;
+    },
     sound: (kind: 'voice' | 'wind' | 'snap' | 'whistle') => (shape = kind),
   };
 }
@@ -215,39 +255,34 @@ function fromQuiet(mic: MicLevel, rig: { feed: (v: number) => void; tick: () => 
 }
 
 /**
- * Strikes once and waits for the answer.
+ * Strikes `times` times, `gap` seconds apart, and counts what was answered.
  *
- * A strike is no longer answered in the frame it lands: the detector watches it
- * for seventy milliseconds to see whether it *finished*, because that, and not
- * the shape of one frame, is what tells a clap from a shouted syllable. So the
- * test has to do what a hand does — make the noise, then stop making it — and
- * read across the watch window. It returns whichever frame carried the answer,
- * and the last frame if none did.
+ * `clap` is a thump with a body; `click` is as bright as a tongue. Read for a
+ * second afterwards, because a lone click waits to see whether it has a partner.
  */
 function strike(
   mic: MicLevel,
-  rig: {
-    feed: (v: number) => void;
-    tick: () => void;
-    sound: (k: 'voice' | 'wind' | 'snap' | 'whistle') => void;
-  },
-  kind: 'wind' | 'snap',
-  amplitude: number,
-  quiet = 0.01,
+  rig: { play: (shape: 'clap' | 'click', peak: number) => void; tick: () => void },
+  shape: 'clap' | 'click',
+  peak: number,
+  times = 1,
+  gap = 0.25,
 ) {
-  rig.sound(kind);
-  rig.feed(amplitude);
-  let answer = { ...mic.read() };
-  rig.feed(quiet);
-  // Eight frames at sixty a second is a hundred and thirty milliseconds, which
-  // comfortably covers the window without hiding a rule that waits too long.
-  for (let i = 0; i < 8; i++) {
-    rig.tick();
-    const frame = { ...mic.read() };
-    if (frame.clap || frame.snap) return frame;
-    answer = frame;
+  const heard = { clap: 0, tongue: 0 };
+  const read = (seconds: number): void => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      rig.tick();
+      const frame = mic.read();
+      if (frame.clap) heard.clap += 1;
+      if (frame.tongue) heard.tongue += 1;
+    }
+  };
+  for (let i = 0; i < times; i++) {
+    rig.play(shape, peak);
+    read(gap);
   }
-  return answer;
+  read(1);
+  return heard;
 }
 
 /** Reads `frames` frames at one amplitude, a frame apart, and returns the last. */
@@ -339,9 +374,23 @@ describe('MicLevel', () => {
     hold(mic, rig, 0.01, 40);
     // A clap is broadband noise, not a voice, and — the part that matters — it
     // is over almost at once. Both are fed: the noise, then the silence after.
-    const bang = strike(mic, rig, 'wind', 0.6);
+    const bang = strike(mic, rig, 'clap', 0.6);
 
-    expect(bang.clap).toBe(true);
+    expect(bang).toEqual({ clap: 1, tongue: 0 });
+    mic.dispose();
+  });
+
+  it('hears two quick clicks of the tongue as one thing, and not as claps', async () => {
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+    hold(mic, rig, 0.01, 40);
+
+    expect(strike(mic, rig, 'click', 0.5, 2)).toEqual({ clap: 0, tongue: 1 });
+    // Two claps at the same pace are two claps: the pace alone decides nothing.
+    expect(strike(mic, rig, 'clap', 0.5, 2)).toEqual({ clap: 2, tongue: 0 });
+    // And one click on its own is a finger snap, which is a clap now.
+    expect(strike(mic, rig, 'click', 0.5)).toEqual({ clap: 1, tongue: 0 });
     mic.dispose();
   });
 
@@ -367,7 +416,7 @@ describe('MicLevel', () => {
     for (let i = 0; i < 30; i++) {
       rig.tick();
       const frame = mic.read();
-      if (frame.clap || frame.snap) strikes += 1;
+      if (frame.clap || frame.tongue) strikes += 1;
     }
     expect(strikes).toBe(0);
     mic.dispose();
@@ -411,39 +460,6 @@ describe('MicLevel', () => {
     // A clap and a blow are both unvoiced noise; only their length separates
     // them. A clap is over in a twentieth of a second.
     expect(highest).toBeLessThan(0.1);
-    mic.dispose();
-  });
-
-  it('hears a snap that peaks as high as a clap, not twice as high', async () => {
-    // **The gate reads the average, and a snap is almost all peak.**
-    //
-    // A strike has to beat five times the room — measured as the RMS over the
-    // whole 21 ms window. A clap's thump and ring fill about half of that, so
-    // its RMS is two fifths of its peak. A fingertip crack fills three
-    // milliseconds of it, so its RMS is a fifth. The arithmetic that follows:
-    // a snap must peak twice as loud as a clap to clear the same gate, and a
-    // snap at ordinary arm's length does not. It is dropped in silence, with
-    // nothing on screen to say it was heard and rejected.
-    //
-    // Which is «افرقع فلا يستجيب» exactly, and why claps worked all along.
-    const rig = installMicrophone();
-    const mic = new MicLevel(silent());
-    await mic.start();
-
-    hold(mic, rig, 0.01, 40);
-    rig.sound('snap');
-
-    // Twenty times the room at its loudest sample — a real snap at arm's
-    // length, and comfortably louder than the room by any honest measure.
-    rig.crack(0.2, 3);
-    let heard = { ...mic.read() };
-    rig.feed(0.01);
-    for (let i = 0; i < 8 && !heard.clap && !heard.snap; i++) {
-      rig.tick();
-      heard = { ...mic.read() };
-    }
-
-    expect(heard.snap || heard.clap, 'the snap was dropped without a word').toBe(true);
     mic.dispose();
   });
 
@@ -537,7 +553,7 @@ describe('MicLevel', () => {
       rig.tick();
       mic.read();
     }
-    if (strike(mic, rig, 'wind', 0.6).clap) claps += 1;
+    claps += strike(mic, rig, 'clap', 0.6).clap;
 
     // A single clap lasts several frames. Each one is not a new clap, and a
     // letter that hopped ten times for one clap reads as broken.
@@ -630,32 +646,6 @@ describe('MicLevel', () => {
     // Coming back has to actually work, not merely report that it did.
     expect(loud.level).toBeGreaterThan(0.8);
     mic.dispose();
-  });
-
-  it('tells a snap from a clap', async () => {
-    const transient = async (kind: 'wind' | 'snap') => {
-      const rig = installMicrophone();
-      const mic = new MicLevel(silent());
-      await mic.start();
-      hold(mic, rig, 0.01, 40);
-      const bang = strike(mic, rig, kind, 0.7);
-      mic.dispose();
-      vi.unstubAllGlobals();
-      vi.restoreAllMocks();
-      return bang;
-    };
-
-    // Both are unvoiced transients of the same loudness and the same length.
-    // Nothing but the body separates them: two palms move air, so a clap is a
-    // thump with a crack over it; a snap is skin on a palm after the nail lets
-    // go, and almost all of what arrives is crack.
-    const clap = await transient('wind');
-    expect(clap.clap).toBe(true);
-    expect(clap.snap).toBe(false);
-
-    const snap = await transient('snap');
-    expect(snap.snap).toBe(true);
-    expect(snap.clap).toBe(false);
   });
 
   it('does not drop a request that lands while one is in flight', async () => {
@@ -752,7 +742,7 @@ describe('MicLevel', () => {
         rig.tick();
         mic.read();
       }
-      const bang = strike(mic, rig, 'wind', 0.08 * scale, 0.002 * scale).clap;
+      const bang = strike(mic, rig, 'clap', 0.08 * scale).clap === 1;
       mic.dispose();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
@@ -792,27 +782,6 @@ describe('MicLevel', () => {
     // times smaller, a child's whole dynamic range sat underneath it.
     expect(await swell(1)).toBeGreaterThan(0.8);
     expect(await swell(0.1)).toBeGreaterThan(0.8);
-  });
-
-  it('hears a snap on a quiet microphone too', async () => {
-    const snapped = async (scale: number): Promise<boolean> => {
-      const rig = installMicrophone();
-      const mic = new MicLevel(silent());
-      await mic.start();
-      rig.feed(0.002 * scale);
-      for (let i = 0; i < 60; i++) {
-        rig.tick();
-        mic.read();
-      }
-      const bang = strike(mic, rig, 'snap', 0.08 * scale, 0.002 * scale).snap;
-      mic.dispose();
-      vi.unstubAllGlobals();
-      vi.restoreAllMocks();
-      return bang;
-    };
-
-    expect(await snapped(1)).toBe(true);
-    expect(await snapped(0.1)).toBe(true);
   });
 
   it('takes the capture node out of the graph when it hands the device back', async () => {

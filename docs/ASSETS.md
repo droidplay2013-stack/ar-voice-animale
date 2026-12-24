@@ -29,7 +29,7 @@ better export can be produced later without re-downloading anything.
 | `public/assets/animals/dog/dog.gltf` | **in use** | Animated Dog Sits Rolls Over Shake Paw | LasquetiSpice | **CC-BY 4.0 — attribution required** | https://sketchfab.com/3d-models/animated-dog-sits-rolls-over-shake-paw-d9020159339145e6b9ecd5f3d830830f |
 | `assets-source/animated_dog_sits_rolls_over_shake_paw/` | raw source | same | LasquetiSpice | CC-BY 4.0 | same |
 | `assets-source/dog_from_lamps/` | spare | Dog from Lamps | Flightyfelon | CC-BY 4.0 | https://sketchfab.com/3d-models/dog-from-lamps-a43ed994cafc43ebae92dad0440c246b |
-| `public/assets/animals/dog/audio/bark-1..3.mp3` | **in use** | Barking of a dog (three barks cut from one take) | Wikimedia Commons contributor | **CC BY-SA 3.0 — attribution + share-alike** | https://commons.wikimedia.org/wiki/File:Barking_of_a_dog.ogg |
+| `public/assets/animals/dog/audio/bark-1..3.sound` | **in use** | Barking of a dog (three barks cut from one take) | Wikimedia Commons contributor | **CC BY-SA 3.0 — attribution + share-alike** | https://commons.wikimedia.org/wiki/File:Barking_of_a_dog.ogg |
 | `assets-source/audio/barking-of-a-dog.ogg` | raw source | same | same | CC BY-SA 3.0 | same |
 | `assets-source/alternatives/shiba-quaternius.glb` | spare | Shiba Inu (Animated Animal Pack) | Quaternius | CC0 1.0 | https://poly.pizza/m/y4wdQpg767 |
 | `assets-source/alternatives/husky-quaternius.glb` | spare | Husky (Animated Animal Pack) | Quaternius | CC0 1.0 | https://poly.pizza/m/wcWiuEqwzq |
@@ -59,9 +59,15 @@ The RMS envelope was plotted to find them, then each was cut, high-passed at
 
 | File | Length | Size |
 | --- | --- | --- |
-| `bark-1.mp3` | 0.30 s | 4.4 KB |
-| `bark-2.mp3` | 0.30 s | 4.4 KB |
-| `bark-3.mp3` | 0.32 s | 4.7 KB |
+| `bark-1.sound` | 0.30 s | 4.4 KB |
+| `bark-2.sound` | 0.30 s | 4.4 KB |
+| `bark-3.sound` | 0.32 s | 4.7 KB |
+
+They are ordinary MP3s under another name, as `dog.geometry` is an ordinary glTF
+buffer. Internet Download Manager takes `.mp3` and `.bin` away from any page that
+fetches them and answers it with an empty «204», so on a PC that has it the dog
+never appeared and never barked. `src/config/downloadManagers.test.ts` keeps the
+names off its list.
 
 Three variations from **one** recording is deliberate: mixing different
 recordings would make the dog sound like several different dogs. The game picks
@@ -97,7 +103,7 @@ the extra geometry cost.
 | `material0_metallicRoughness` | 2048² PNG, 3 144 KB | 512² WebP, **24 KB** |
 | **Total incl. geometry** | **18 663 KB** | **3 732 KB** |
 
-Textures are now only 512 KB; the remaining 3.3 MB is `dog.bin` — geometry plus
+Textures are now only 512 KB; the remaining 3.3 MB is `dog.geometry` — geometry plus
 35.7 s of keyframes for 122 bones. That is the next thing to attack if the
 download proves too heavy on mobile data (trimming unused timeline regions after
 slicing would remove most of it).

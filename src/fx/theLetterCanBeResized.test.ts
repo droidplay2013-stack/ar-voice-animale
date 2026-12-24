@@ -2,6 +2,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Mesh } from 'three';
 import { GlyphShadow } from './GlyphShadow';
+import {
+  LETTER_HEIGHT,
+  LETTER_MAX_WIDTH,
+  OPENING_LETTER_HEIGHT,
+  OPENING_MAX_WIDTH,
+} from './letterSize';
 import type { GlyphRaster } from './ShapeSampler';
 
 /**
@@ -92,6 +98,55 @@ describe('the stone’s shadow', () => {
     expect(patch(shadow).scale.x).toBeGreaterThan(0);
     shadow.dispose();
   });
+});
+
+describe('the size a letter starts at', () => {
+  it('is about a hand high, not half the scene', () => {
+    // «حجم الحرف كبير اريد تصغيره . في بداية المشهد». It was 0.19 by 0.26.
+    expect(LETTER_HEIGHT).toBeLessThanOrEqual(0.14);
+    expect(LETTER_HEIGHT, 'too small to read at arm’s length').toBeGreaterThanOrEqual(0.1);
+    expect(LETTER_MAX_WIDTH).toBeLessThanOrEqual(0.19);
+  });
+
+  it('is smaller in the dog’s opening too, by the same third', () => {
+    // The first letter anybody sees in that mode, and it was the biggest of
+    // the lot: 0.27 by 0.34.
+    expect(OPENING_LETTER_HEIGHT).toBeLessThanOrEqual(0.19);
+    expect(OPENING_MAX_WIDTH).toBeLessThanOrEqual(0.24);
+    expect(OPENING_LETTER_HEIGHT, 'the word after it is only 0.8 of this').toBeGreaterThan(
+      LETTER_HEIGHT,
+    );
+    const show = readFileSync('src/fx/IntroShow.ts', 'utf8');
+    expect(show).toContain('options.letterHeight ?? OPENING_LETTER_HEIGHT');
+    expect(show).toContain('options.stageWidth ?? OPENING_MAX_WIDTH');
+  });
+
+  it('casts a shadow of its own size without being told to', () => {
+    const plain = new GlyphShadow();
+    const told = new GlyphShadow({ height: LETTER_HEIGHT });
+    for (const shadow of [plain, told]) {
+      shadow.cut(raster());
+      shadow.show(0);
+      shadow.update(1);
+    }
+    expect(patch(plain).scale.x).toBeCloseTo(patch(told).scale.x, 6);
+    plain.dispose();
+    told.dispose();
+  });
+
+  for (const [where, path] of [
+    ['the letter quiz', 'src/quiz/LetterQuizSession.ts'],
+    ['the drawing studio', 'src/guide/DrawingSession.ts'],
+  ] as const) {
+    it(`is the same for the dust and the stone in ${where}`, () => {
+      // Dust gathers into the letter and a stone takes its place. Two numbers
+      // typed in two files is a letter that jumps in size as it hardens.
+      const source = readFileSync(path, 'utf8');
+      expect(source).toContain('letterHeight: LETTER_HEIGHT');
+      expect(source).toContain('maxWidth: LETTER_MAX_WIDTH');
+      expect(source).toMatch(/new GlyphGem\(\)/);
+    });
+  }
 });
 
 describe('the dial’s wiring to the stone', () => {

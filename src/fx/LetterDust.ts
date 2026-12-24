@@ -64,6 +64,9 @@ const SHAKE_WIDTH = 0.022;
 /** Radians per second of the swing: four or five passes inside half a second. */
 const SHAKE_SPEED = 42;
 
+/** The grains every size and brightness here was chosen with. */
+const ORDINARY_COUNT = 6000;
+
 export class LetterDust implements Disposable {
   private readonly field: ParticleField;
   private readonly center: Vector3;
@@ -109,7 +112,7 @@ export class LetterDust implements Disposable {
     // Small grains, many of them: the count costs almost nothing, while the
     // size costs fill rate — so this is both finer and cheaper than before.
     this.field = new ParticleField({
-      count: options.count ?? 6000,
+      count: options.count ?? ORDINARY_COUNT,
       size: options.grainSize ?? 4.6,
       // Warm gold twice, so the cloud still reads as one warm material with
       // colour running through it rather than as scattered confetti.
@@ -290,7 +293,9 @@ export class LetterDust implements Disposable {
 
     this.lastShape = 'text';
     this.lastText = { text, heightScale };
-    this.field.fadeTo(this.brightness, 0.5);
+    // The light of an ordinary cloud, however many grains share it: they all
+    // crowd into the strokes here, and three times the grains burn it white.
+    this.field.fadeTo(this.brightness * Math.min(1, ORDINARY_COUNT / this.field.count), 0.5);
     // Barely any wander while the shape is held: 1.4 cm of drift is 5% of the
     // letter's height, and that is the difference between a letter and a smudge.
     this.field.setDrift(0.005, 0.45);

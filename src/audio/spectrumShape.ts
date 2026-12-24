@@ -1,13 +1,10 @@
 /**
- * How bright a frame of sound is, and whether a frame is a whistle.
+ * Whether a frame of sound is a whistle.
  *
  * Loudness cannot separate the noises a child makes at the screen, because a
- * shout, a clap, a snap and a blow are all loud. Two questions here can:
- *
- *  - **How bright is it?** A snap is a thin, high crack; a clap has a body.
- *    `brightness`.
- *  - **Is it one tone with nothing around it?** Only a whistle is.
- *    `looksLikeWhistle`.
+ * shout, a clap and a blow are all loud. Only a whistle is one tone with
+ * nothing around it, and that is what `looksLikeWhistle` asks. (How bright a
+ * strike is used to be asked here too; `strikes.ts` does it without a spectrum.)
  *
  * ---
  *
@@ -45,34 +42,6 @@
 /** Quieter than this in any bin and it is rounding error, not sound. */
 const SILENT_DB = -110;
 
-/** Above this, the energy counts as the bright part of a transient. */
-export const BRIGHT_HZ = 2000;
-
-/**
- * The share of the energy above `BRIGHT_HZ`, 0 to 1.
- *
- * This is what separates a finger snap from a clap, and nothing else does.
- * Both are unvoiced transients a few hundredths of a second long; the
- * difference is the body. Two palms moving air make a thump with the crack on
- * top of it, so a clap carries real low and mid energy. A snap is the skin
- * slapping the palm after the fingernail releases — almost no air moves, and
- * what reaches the microphone is nearly all crack.
- */
-export function brightness(spectrum: Float32Array, binHz: number, scratch: Float32Array): number {
-  if (spectrum.length === 0 || scratch.length < spectrum.length || binHz <= 0) return 0;
-
-  const from = Math.min(spectrum.length, Math.max(1, Math.round(BRIGHT_HZ / binHz)));
-  let high = 0;
-  let total = 0;
-  for (let i = 0; i < spectrum.length; i++) {
-    const power = Math.pow(10, Math.max(spectrum[i] as number, SILENT_DB) / 10);
-    total += power;
-    if (i >= from) high += power;
-  }
-  return total > 0 ? high / total : 0;
-}
-
-
 /** A whistle lives above this; a voice's fundamental lives below it. */
 export const WHISTLE_FLOOR_HZ = 900;
 /** How far the whistle's tone must stand over the rest of the spectrum. */
@@ -90,7 +59,7 @@ export const WHISTLE_PURITY = 0.5;
  *  - **From a voice**, which is a comb — a fundamental *and* a dozen
  *    harmonics. A whistle has essentially one peak and no family.
  *  - **From a blow or a clap**, which have no tone at all.
- *  - **From a snap**, which is bright but spread across the whole top end
+ *  - **From a strike**, which is bright but spread across the whole top end
  *    rather than gathered into one bin.
  *
  * So: find the loudest bin above `WHISTLE_FLOOR_HZ`, and ask whether the

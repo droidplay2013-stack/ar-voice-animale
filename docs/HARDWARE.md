@@ -1,6 +1,7 @@
 # The board: an Arduino Uno and a KY-038 as the game's ears
 
-The game has four sound effects: a clap, a finger snap, a whistle and a blow.
+The game has four sound effects: a clap, a double click of the tongue, a whistle
+and a blow. A finger snap counts as a clap.
 Until now they came from the phone's own microphone. This document covers the
 second source: an **Arduino Uno** with a **KY-038** sound sensor, speaking to
 the browser over USB.
@@ -59,7 +60,7 @@ running game's effects on a laptop:
   gate the board's readings pass through rescales every value, not only the
   loud ones.
 
-Both are properties of putting a 10-bit, 10 kHz, single-number judgement where a
+Both are properties of putting a 10-bit, few-number judgement where a
 1024-point FFT used to be. Neither is a bug in the board — the board reports the
 room correctly — and neither is worth a child's game. So the board is a
 demonstration, which is what the project asks it to be, and the FFT keeps the
@@ -98,10 +99,10 @@ until the serial monitor shows `level` moving clearly when you speak, then back
 off until a silent room reads near zero. If `level` never leaves single digits,
 the pot is the first thing to check, not the code.
 
-The whistle is the test at the edge of what this board can do. `analogRead` on
-an Uno runs at about 9.6 kHz by default; the sketch raises the ADC clock to
-sample at 10 kHz, which resolves crossings up to 5 kHz. A whistle sits around
-1–2 kHz, so it is inside that range but not comfortably inside it.
+`analogRead` on an Uno runs at about 9.6 kHz by default. The sketch raises the
+ADC clock and reads the pin at **20 kHz**, because a click of the tongue is told
+from a clap by what it has above 5 kHz. Crossings are still counted at 10 kHz.
+**This rate has been calculated and simulated but not yet run on a real Uno.**
 
 ---
 
@@ -110,7 +111,7 @@ sample at 10 kHz, which resolves crossings up to 5 kHz. A whistle sits around
 One line every 20 ms, at **115200 baud**:
 
 ```
-R <level> <zcr> <peak>
+R <level> <zcr> <peak> <edge>
 ```
 
 | Field | Meaning | Range |
@@ -118,9 +119,11 @@ R <level> <zcr> <peak>
 | `level` | RMS of the window | 0–1023 |
 | `zcr` | times the signal crossed its own midpoint | 0–200 |
 | `peak` | largest deviation from the midpoint | 0–1023 |
+| `edge` | RMS of the step from one reading to the next: how sharp the sound is | 0–1023 |
 
-That is the whole protocol. Any line that does not parse as three integers is
-ignored, so the sketch may print whatever it likes for debugging.
+That is the whole protocol. Any line that does not parse is
+ignored, and an older sketch that sends three numbers is still heard, without the
+tongue, so the sketch may print whatever it likes for debugging.
 
 **The board decides nothing.** It never reports "a clap". The judgement lives
 in [`src/audio/boardReadings.ts`](../src/audio/boardReadings.ts), where a test
@@ -128,31 +131,21 @@ can feed it a made-up stream and every threshold has been deliberately broken
 to prove the test that guards it fails. A decision made in the sketch is a
 decision with no tests.
 
-This division is also why the board is interchangeable. The same three numbers
+This division is also why the board is interchangeable. The same numbers
 from any board, over any transport, drive the same game.
 
-### How the three numbers become four effects
+### How the numbers become four effects
 
 | Effect | What marks it |
 |---|---|
-| Clap | a sudden onset with a high crest factor (`peak / level` ≥ 3) and few crossings |
-| Snap | the same onset with many crossings — a snap is brighter than a clap |
+| Clap | one strike: a peak at least six times the room's that is over within 80 ms |
+| Tongue | **two** sharp strikes within half a second of each other |
 | Whistle | a sustained level whose crossing count barely moves; a near-sine tone |
 | Blow | a sustained level whose crossing count wanders; turbulence, not a tone |
 
 The **steadiness** of the crossing count stands in for pitch, which is what
-separates a whistle from a blow. That part works, measured.
-
-Crossings were also meant to stand in for brightness, and separate a snap from a
-clap. **They cannot, and that was the detection bug.** A hit lasts one or two
-milliseconds inside a 20 ms window, so the window is mostly silence and its
-crossing count comes out in single figures whatever was struck — measured at
-0–100 for claps and 0–94 for snaps, never the sixty the rule asked for. A snap
-was reported as a clap a hundred times out of a hundred.
-
-What separates them on this wire is **duration**, read off the crest factor:
-briefer burst, higher peak over the same window's RMS. Claps 7.8–8.7, snaps
-9.4–10.6, with the line at 9.0.
+separates a whistle from a blow. Sharpness is `edge / level`, with the room's own
+hiss taken out first.
 
 ---
 
@@ -192,50 +185,34 @@ every test was written in. The pot now moves at half a per cent a window in
 no held whistle can either — and it sets the room to a tenth of full scale
 rather than filling it, so a hit has somewhere to go.
 
-### What separates a snap from a clap, and what does not
+### Why a finger snap is a clap, and the tongue clicks twice
 
-Three ideas were tried on this question. The first two are in the git history
-because each looked right and each was wrong:
+The game used to ask for a clap *and* a finger snap and to tell them apart. Three
+rules were tried (crossings, crest factor, how much air moved) and each was
+tuned on synthesised sound. On recordings of real people none of them held: the
+simulated board called 73% of finger snaps claps, and heard nothing at all in 19%
+of claps. The two are the same event, skin meeting skin, at two sizes.
 
-1. **Crossings.** A snap is a brighter crack, so it should cross zero more
-   often. It does — but a hit lasts one or two milliseconds inside a 20 ms
-   window, so the window is mostly silence and its crossing count comes out in
-   single figures whatever was struck: claps 0–100, snaps 0–94, and never once
-   the sixty the rule asked for. **Every snap was reported as a clap, a hundred
-   times out of a hundred.**
-2. **The crest factor.** The briefer burst should tower further over its own
-   window's RMS. Measured with the gain finally holding still, it does not:
+So they are one effect now, and the second effect is one the ear can separate: a
+**double click of the tongue**. It is sharper than a clap, and it is two.
+[`strikes.ts`](../src/audio/strikes.ts) holds the rule, and both the board's path
+and the phone's use it. Measured on 40 finger snaps, 48 claps, 47 people clicking
+their tongues, a minute of speech and knocks on a door:
 
-   | | crest | jump over the room |
-   |---|---|---|
-   | loud clap | 8.7 | 21.1× |
-   | soft clap | 7.5 | 7.5× |
-   | loud snap | 7.8 | 5.8× |
-   | soft snap | 3.9 | 2.2× |
+| | simulated board | phone's microphone |
+|---|---|---|
+| a clap heard as a clap | 90% | 96% |
+| a finger snap heard as a clap | 98% | 99% |
+| a double tongue click heard as one | 89% | 92% |
+| false claps in a minute of speech | 2 | 10 |
+| knocks on a door taken for a clap | 1 | 0 |
 
-   The crests interleave completely, and the *quietest* snap has the lowest of
-   all — the opposite of the rule. An earlier measurement appeared to separate
-   them cleanly; it was taken while the pot still chased the signal, so what it
-   was really measuring was the gain change between one strike and the next.
-3. **How much air moved.** Two palms displace far more than one fingertip, and
-   the right-hand column above is clean. That is the rule now, as a multiple of
-   the room's own peak, so it holds at any gain.
+The lines were drawn on these same recordings, so a new room will do a little
+worse. Two known costs:
 
-**Telling a hit from a syllable** moved too, for the same reason: the crest
-factor was doing that job and it fails in a noisy room, where the room's hiss
-joins the window's RMS. The same clap measured 8.7 in a quiet room and 5.4 in a
-noisy one, while a syllable rose from 1.7 to 3.6 — they met and crossed, so the
-gate let speech through and shut hits out. A hit is instead recognised by having
-**finished**: as a share of its own peak, over the five windows that follow it,
-
-```
-  a clap        5   5   5   5   5
-  a snap       17  17  17  17  17
-  a syllable  100 100  93  78  83
-```
-
-Nothing marginal sits in that gap, in either room. The lamp lights 80 ms after
-the strike rather than at it, which nobody can perceive.
+- **Two quick finger snaps** are taken for the tongue about four times in ten.
+- **A lone finger snap answers about half a second late**, because it is sharp
+  enough to be the first half of a pair and is waited on.
 
 ### The blow nobody could make, and the talking that counted as one
 
@@ -278,20 +255,15 @@ where the last ten windows happened to land inside a single phoneme. Breath has
 no such stretches, so breath has to wander for **five windows in a row** before
 it is believed. That costs a real blow 100 ms and costs speech the last nine.
 
-### The honest limit, and the readout that admits it
+### The lamp that looked too rarely
 
-Distance is in the loudness too. A snap right against the microphone reads as a
-clap and a clap across a room reads as a snap, and at 10 kHz there is no third
-number to break the tie — the brightness that would is above Nyquist and gone.
-What the board can always tell is that *something was struck*: a wrong lamp is a
-wrong lamp, while a silent board is a child concluding the game is broken.
+Most of the claps the start page «missed» had been understood. A strike lived in
+one 20 ms line, and the bench looks eight times a second, so about five in six
+came and went between two looks. `BoardRoomSense` now keeps a strike until
+somebody has read it.
 
-Because that line is the one threshold whose right value depends on a real room,
-a real microphone and a particular pair of hands, the bench **shows the
-measurement**: «آخر طرقة: أعلى من الغرفة بـ 12.4 مرّة — تصفيق». Clap once, snap
-once, and the two numbers are on screen to be compared with what was done in
-front of it. No amount of re-reasoning from synthesised waveforms settles it,
-and the two bugs above are what happens when one tries.
+The bench also says why a sound was *not* counted, in words, because a lamp that
+stays dark for no stated reason cannot be argued with.
 
 ## Running it
 
@@ -399,7 +371,7 @@ what*; this says *where the sound goes*. Three sentences first — one idea each
 no spectra and no sample rates:
 
 > ١. الميكروفون يسمع الصوت ويحوّله أرقاماً. هذا كلّ عمله — لا يفهم شيئاً.
-> ٢. الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة؟ صفير؟ نفخ؟
+> ٢. الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة لسان؟ صفير؟ نفخ؟
 > ٣. القرار يصل فوفو، فيتحرّك ويتفاعل مع الطفل.
 
 Then the same three jumps as a row:
@@ -422,7 +394,7 @@ whole claim it makes. `signalChain.test.ts` breaks that deliberately and fails.
 
 Under the bench there is **كيف تعمل اللوحة؟**. It opens a drawing of this
 circuit — the KY-038 module, the Uno, the three wires, and D0 drawn as what it
-is: unconnected — with the board's own three numbers under it and the serial
+is: unconnected — with the board's own numbers under it and the serial
 line as sent.
 
 It makes two claims, and only the second needs guarding:
@@ -513,7 +485,7 @@ shows. It is the demonstration, not the game's ears.
 `ArduinoLoop` is the sketch's `loop()` ported line for line — the same
 fixed-point midpoint, the same ±2 dead band, the same integer square root — and
 `ArduinoTransport` feeds it the phone's microphone decimated to the board's
-10 kHz and quantised to the board's ten bits. So the microphone *converts* and
+20 kHz and quantised to the board's ten bits. So the microphone *converts* and
 the **board understands**, which is the division of labour the project is built
 on. Nothing on this path computes a spectrum.
 
@@ -623,7 +595,7 @@ Going higher buys the blow nothing and costs speech its margin.
 
 ## The second readout, for the same reason as the first
 
-The clap-or-snap line exists because a threshold nobody can see is a threshold
+The strike line exists because a threshold nobody can see is a threshold
 nobody can correct. A blow that lights nothing is the same complaint, and it
 had no number behind it at all. So `BoardEar` now keeps a `SustainReport` — the
 mean crossing count, how far it wandered, and what it was called — and the
@@ -635,6 +607,9 @@ turbulence qualifies but the run is not yet five long. A readout that claimed a
 blow while the lamp was still refusing one would be worse than no readout.
 
 ## Half of all breath read as a voice, and nothing worked
+
+*From when the game still listened for a finger snap. The strike rule that
+replaced the one below is described above; the breath and voice part stands.*
 
 Blowing did nothing in the game. Snapping did nothing. Whistling, shouting and
 blowing all did the same thing — they grew the letter. Four complaints, one

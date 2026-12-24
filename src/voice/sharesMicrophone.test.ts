@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isPhone, noisesCanShareMicrophone } from './sharesMicrophone';
+import { isPhone, mustTakeTurns } from './sharesMicrophone';
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 13; Redmi Note 10 Pro) Chrome/140.0 Mobile Safari/537.36';
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36';
@@ -12,11 +12,12 @@ describe('who can share a microphone', () => {
     expect(isPhone(WINDOWS)).toBe(false);
   });
 
-  it('refuses on a phone hearing through the browser, and allows a laptop', () => {
+  it('takes turns on a phone hearing through the browser, and nowhere else', () => {
     const agent = vi.spyOn(navigator, 'userAgent', 'get');
     agent.mockReturnValue(ANDROID);
-    expect(noisesCanShareMicrophone()).toBe(false);
+    expect(mustTakeTurns({ chimes: true })).toBe(true);
+    expect(mustTakeTurns({ chimes: false }), 'the server’s ears share it').toBe(false);
     agent.mockReturnValue(WINDOWS);
-    expect(noisesCanShareMicrophone()).toBe(true);
+    expect(mustTakeTurns({ chimes: true })).toBe(false);
   });
 });

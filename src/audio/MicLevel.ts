@@ -2,7 +2,9 @@ import type { Disposable } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
 import type { RoomSense } from './RoomSense';
 import { periodicity, VOICED } from './periodicity';
-import { brightness, looksLikeWhistle } from './spectrumShape';
+import { SampleTape } from './SampleTape';
+import { looksLikeWhistle } from './spectrumShape';
+import { force, StrikeEar, type StrikeWindow } from './strikes';
 
 /**
  * How loud the room is, and when something in it went bang.
@@ -35,10 +37,14 @@ import { brightness, looksLikeWhistle } from './spectrumShape';
 export interface RoomSound {
   /** 0 to 1, where 1 is as loud as this child has been so far. */
   readonly level: number;
-  /** True for the one frame a clap lands on. */
+  /** True for one frame: a pair of hands, or a finger snap. */
   readonly clap: boolean;
-  /** True for the one frame a finger snap lands on. */
-  readonly snap: boolean;
+  /** True for one frame: the tongue clicked twice, quickly. See `strikes.ts`. */
+  readonly tongue: boolean;
+  /** How hard the latest strike landed, 0 to 1. Only read when there was one. */
+  readonly force?: number;
+  /** How loud it is whatever it is, where `level` counts only a voice. */
+  readonly loud?: number;
   /** 0 to 1: how hard the child is blowing at the phone right now. */
   readonly blow: number;
   /** 0 to 1: how steadily the child is whistling right now. */
@@ -84,33 +90,6 @@ const PEAK_FORGET = 0.35;
  * voice moves it.
  */
 const MIN_PEAK_OVER_ROOM = 8;
-/** A clap must be this many times the recent average to count. */
-const CLAP_RATIO = 2.6;
-/**
- * How far a strike's **loudest sample** must tower over the room.
- *
- * **The rule the snap was missing.** Everything else here is judged on the RMS
- * over the analyser's window — twenty-one milliseconds at 48 kHz — and a strike
- * is the one sound that does not fill its window. A clap's thump and ring take
- * up about half of it, so its RMS is two fifths of its peak. A fingertip crack
- * lasts three milliseconds, so its RMS is a fifth. Work that through and a snap
- * has to peak *twice as loud as a clap* to clear the same RMS gate — so an
- * ordinary snap at arm's length was dropped in silence while claps went
- * through, which is «افرقع فلا يستجيب» down to the letter.
- *
- * Judged on the peak instead, the two are the same sound at the same distance.
- * The board path reached this conclusion first and for the same reason, which
- * is why a snap works there and did not here.
- *
- * Ten times the room, where the room is an RMS: steady noise peaks at under
- * twice its own RMS, so this is about five times anything the room does by
- * itself.
- */
-const HIT_PEAK_OVER_ROOM = 10;
-/** …and this many times the recent peaks, so a steady clatter is not a strike. */
-const HIT_PEAK_RATIO = 3;
-/** …and this loud in absolute terms, so a cough in silence is not a clap. */
-const CLAP_OVER_ROOM = 5;
 /**
  * How long to wait for the other user of the microphone to let go.
  *
@@ -123,41 +102,21 @@ const HANDOVER_MS = 250;
 /** Quieter than this and a stray tone in the room is not a child whistling. */
 const WHISTLE_OVER_ROOM = 2.5;
 
-/** The shortest gap between two claps, in seconds. */
-const CLAP_GAP = 0.22;
+/** The window a strike is judged in. The board's own, so both ears share the rules. */
+const STRIKE_SECONDS = 0.02;
+
+/** The rate the strike windows are brought down to: enough to hold a tongue's click. */
+const STRIKE_RATE = 16000;
+
+/** How much of the past the analyser keeps, in samples: a sixth of a second. */
+const TAPE_SAMPLES = 8192;
 
 /**
- * How long a strike is watched before it is believed, in seconds.
- *
- * Seventy milliseconds, which is what the board path settled on and for the
- * same reason: long enough that a syllable is still going, short enough that
- * nobody notices the wait. In seconds and not in frames, because the frame rate
- * here is whatever the renderer is managing at the time.
+ * Where the lines sit at this ear's sampling rate. Drawn from recordings of
+ * real people, not from synthesis: knocks on a door measure under 0.4 nineteen
+ * times in twenty and claps over 0.5; claps centre on 0.7 and tongues on 1.65.
  */
-const TAIL_SECONDS = 0.07;
-
-/** Above this share of the strike's own peak, the sound has not finished. */
-const RING_SHARE = 0.65;
-
-/** At most this share of the watched frames may still be ringing. */
-const RING_ALLOWED_SHARE = 1 / 3;
-/**
- * Above this share of the energy up high, the transient was a snap.
- *
- * Left at a half. It was briefly lowered on the reasoning that a handset
- * microphone rolls off above eight kilohertz and so measures a snap as less
- * bright than it is — but working that through, the rolloff removes energy
- * from the *top* of the band being measured and almost none from below two
- * kilohertz, so the share barely moves. No test could tell the two values
- * apart either. The snap was failing for the reason the clap was: an absolute
- * loudness floor that a quiet microphone never reached.
- *
- * Two palms move air, so a clap is a thump with a crack on top of it and
- * carries real low and mid energy. A snap is skin slapping a palm after the
- * nail lets go — almost no air moves, and what arrives is nearly all crack.
- * One transient is therefore always exactly one of the two.
- */
-const SNAP_BRIGHTNESS = 0.5;
+const STRIKE_LINES = { dull: 0.42, tongue: 1.15, quiet: 0.004 };
 /**
  * How long unvoiced noise has to last before it is breath rather than a bang.
  *
@@ -212,12 +171,11 @@ export class MicLevel implements RoomSense, Disposable {
   private binHz = 0;
   /** Scratch for `periodicity`, sized with the window. */
   private period = new Float32Array(0);
-  /** The strike being watched: its loudness, its brightness, and the wait. */
-  private strike = 0;
-  private strikeBright = 0;
-  private weighing = 0;
-  private ringing = 0;
-  private watched = 0;
+  /** Every sample since the last frame, for the strikes. See `SampleTape`. */
+  private memory: AnalyserNode | undefined;
+  private tape: SampleTape | undefined;
+  private readonly strikes = new StrikeEar(STRIKE_LINES);
+  private loud = 0;
   private blowing = 0;
   /** Seconds of unbroken unvoiced noise, which is what makes it a blow. */
   private windHeld = 0;
@@ -234,10 +192,6 @@ export class MicLevel implements RoomSense, Disposable {
    * than spending half a minute climbing to it.
    */
   private room = 1;
-  private average = 0;
-  /** The recent loudest samples, mirroring `average`. See `HIT_PEAK_RATIO`. */
-  private peakAverage = 0;
-  private sinceClap = CLAP_GAP;
   private lastTime: number | undefined;
   /** The acquisition in flight, so a second request joins it rather than failing. */
   private opening: Promise<boolean> | undefined;
@@ -245,7 +199,15 @@ export class MicLevel implements RoomSense, Disposable {
   private disposed = false;
 
   /** Reused every frame: this is read sixty times a second. */
-  private readonly sound = { level: 0, clap: false, snap: false, blow: 0, whistle: 0 };
+  private readonly sound = {
+    level: 0,
+    clap: false,
+    tongue: false,
+    blow: 0,
+    whistle: 0,
+    force: 0,
+    loud: 0,
+  };
 
   constructor(logger: Logger) {
     this.logger = logger.child('MicLevel');
@@ -349,12 +311,21 @@ export class MicLevel implements RoomSense, Disposable {
       // over never actually got it.
       const source = context.createMediaStreamSource(stream);
       source.connect(analyser);
+      // A second one, with a longer memory. The first must stay short, because
+      // a pitch is asked of the present moment; this one is never asked for a
+      // spectrum, only for the samples that arrived between two frames.
+      const memory = context.createAnalyser();
+      memory.fftSize = TAPE_SAMPLES;
+      source.connect(memory);
       await context.resume();
 
       this.source = source;
       this.stream = stream;
       this.context = context;
       this.analyser = analyser;
+      this.memory = memory;
+      this.tape = this.recorder(STRIKE_SECONDS);
+      this.strikes.forget();
       this.samples = new Float32Array(analyser.fftSize);
       this.spectrum = new Float32Array(analyser.frequencyBinCount);
       this.power = new Float32Array(analyser.frequencyBinCount);
@@ -388,21 +359,21 @@ export class MicLevel implements RoomSense, Disposable {
     this.source = undefined;
     this.analyser?.disconnect();
     this.analyser = undefined;
+    this.memory?.disconnect();
+    this.memory = undefined;
+    this.tape = undefined;
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     this.stream = undefined;
     this.smoothed = 0;
     this.blowing = 0;
     this.windHeld = 0;
     this.whistling = 0;
-    this.weighing = 0;
-    this.ringing = 0;
-    this.watched = 0;
-    this.strike = 0;
-    this.strikeBright = 0;
+    this.loud = 0;
+    this.strikes.forget();
     this.lastTime = undefined;
     this.sound.level = 0;
     this.sound.clap = false;
-    this.sound.snap = false;
+    this.sound.tongue = false;
     this.sound.blow = 0;
     this.sound.whistle = 0;
   }
@@ -418,14 +389,11 @@ export class MicLevel implements RoomSense, Disposable {
     this.blowing = 0;
     this.windHeld = 0;
     this.whistling = 0;
-    this.weighing = 0;
-    this.ringing = 0;
-    this.watched = 0;
-    this.strike = 0;
-    this.strikeBright = 0;
+    this.loud = 0;
+    this.strikes.forget();
     this.sound.level = 0;
     this.sound.clap = false;
-    this.sound.snap = false;
+    this.sound.tongue = false;
     this.sound.blow = 0;
     this.sound.whistle = 0;
   }
@@ -459,6 +427,9 @@ export class MicLevel implements RoomSense, Disposable {
    *
    * The window is capped by `fftSize`, which is 1024: enough for 20 ms at both
    * 44.1 kHz (882 samples) and 48 kHz (960).
+   *
+   * For a glance, and the panel in the game only glances. An ear that must not
+   * miss anything takes a `recorder` instead.
    */
   rawWindow(count: number): Float32Array | undefined {
     const analyser = this.analyser;
@@ -469,11 +440,24 @@ export class MicLevel implements RoomSense, Disposable {
     return this.samples.subarray(this.samples.length - want);
   }
 
+  /**
+   * An unbroken recording from this moment on, in windows of `seconds`.
+   *
+   * Undefined while the microphone is shut, and good only until it is released.
+   */
+  recorder(seconds: number): SampleTape | undefined {
+    const { context, memory } = this;
+    if (!context || !memory) return undefined;
+    const rate = context.sampleRate;
+    return new SampleTape(memory, rate, () => context.currentTime, Math.round(seconds * rate));
+  }
+
   read(): RoomSound {
     const analyser = this.analyser;
     if (!analyser) {
       this.sound.level = 0;
       this.sound.clap = false;
+      this.sound.tongue = false;
       this.sound.blow = 0;
       return this.sound;
     }
@@ -486,15 +470,9 @@ export class MicLevel implements RoomSense, Disposable {
 
     analyser.getFloatTimeDomainData(this.samples);
     let sum = 0;
-    // The loudest single sample, taken in the walk the loudness already makes.
-    // Free, and it is the only thing in the window that a three-millisecond
-    // crack puts its whole self into. See `HIT_PEAK_OVER_ROOM`.
-    let peakSample = 0;
     for (let i = 0; i < this.samples.length; i++) {
       const value = this.samples[i] as number;
       sum += value * value;
-      const size = value < 0 ? -value : value;
-      if (size > peakSample) peakSample = size;
     }
     const rms = Math.sqrt(sum / this.samples.length);
 
@@ -510,7 +488,6 @@ export class MicLevel implements RoomSense, Disposable {
       ROOM_MINIMUM,
       Math.min(rms, this.room * Math.exp(ROOM_RISE_PER_SECOND * delta)),
     );
-    const clapFloor = this.room * CLAP_OVER_ROOM;
     const blowFloor = this.room * BLOW_OVER_ROOM;
     const whistleFloor = this.room * WHISTLE_OVER_ROOM;
 
@@ -563,60 +540,16 @@ export class MicLevel implements RoomSense, Disposable {
     const chase = 1 - Math.exp(-(loudness > this.smoothed ? ATTACK : DECAY) * delta);
     this.smoothed += (loudness - this.smoothed) * chase;
 
-    // A clap is a transient: far louder than the moment before it. Compared
-    // against a slow average rather than a fixed number, so it works in a quiet
-    // room and in a noisy one.
-    this.sinceClap += delta;
+    // The strikes come off the tape rather than out of this frame's window, so
+    // one that fell between two frames is still heard. See `SampleTape`.
     let clapped = false;
-    let snapped = false;
-    if (this.weighing > 0) {
-      // **Watching the strike finish — the test that replaced `!voiced`.**
-      // A transient used to have to read as unvoiced, and the measure that
-      // answered that called half of all real breath a voice, so the snap did
-      // nothing most of the time. What actually separates a strike from a
-      // shouted syllable is not its shape but that **it is over**: seventy
-      // milliseconds after a clap the room is back where it was, and seventy
-      // milliseconds into a syllable the child is still saying it. The board
-      // path measured the same thing and found no overlap — a clap sits at 5%
-      // of its own peak, a snap at 17%, a syllable at 78% and above.
-      this.weighing -= delta;
-      this.watched += 1;
-      if (rms > this.strike) this.strike = rms;
-      else if (rms >= this.strike * RING_SHARE) this.ringing += 1;
-      if (this.weighing <= 0) {
-        this.weighing = 0;
-        if (this.watched > 0 && this.ringing / this.watched <= RING_ALLOWED_SHARE) {
-          // Which of the two it was comes from the only thing that separates
-          // them — how much of it is up high — measured at the strike and not
-          // now, because by now the crack is gone and only the room is left.
-          snapped = this.strikeBright >= SNAP_BRIGHTNESS;
-          clapped = !snapped;
-          this.sinceClap = 0;
-        }
-      }
-    } else if (
-      this.sinceClap >= CLAP_GAP &&
-      // Either the window as a whole jumped — a clap, which fills it — or its
-      // loudest sample did, which is the only trace a crack leaves. Both lead
-      // into the same seventy-millisecond watch, and that watch is what rejects
-      // a shouted syllable; this only decides what is worth watching.
-      ((rms > clapFloor && rms > this.average * CLAP_RATIO) ||
-        (peakSample > this.room * HIT_PEAK_OVER_ROOM &&
-          peakSample > this.peakAverage * HIT_PEAK_RATIO))
-    ) {
-      this.strike = rms;
-      this.strikeBright = brightness(this.spectrum, this.binHz, this.power);
-      this.ringing = 0;
-      this.watched = 0;
-      this.weighing = TAIL_SECONDS;
-    }
-    // The room a strike is judged against is the room from *before* it, not the
-    // strike's own tail, so the average stops while one is being weighed.
-    if (this.weighing <= 0) {
-      const chaseRoom = 1 - Math.exp(-3 * delta);
-      this.average += (rms - this.average) * chaseRoom;
-      this.peakAverage += (peakSample - this.peakAverage) * chaseRoom;
-    }
+    let tongue = false;
+    this.tape?.drain((window) => {
+      const answer = this.strikes.hear(summarise(window, rate));
+      if (answer === 'clap') clapped = true;
+      if (answer === 'tongue') tongue = true;
+    });
+    this.loud += (measured - this.loud) * (1 - Math.exp(-(measured > this.loud ? 40 : 6) * delta));
 
     // Breath and a clap are both unvoiced noise; only their length tells them
     // apart. Requiring the noise to have *lasted* is what keeps a clap from
@@ -631,7 +564,9 @@ export class MicLevel implements RoomSense, Disposable {
 
     this.sound.level = this.smoothed;
     this.sound.clap = clapped;
-    this.sound.snap = snapped;
+    this.sound.tongue = tongue;
+    this.sound.force = force(this.strikes.lastStrike?.jump ?? 0);
+    this.sound.loud = this.loud;
     const whistleChase = 1 - Math.exp(-(whistling > this.whistling ? 16 : 6) * delta);
     this.whistling += (whistling - this.whistling) * whistleChase;
 
@@ -650,4 +585,31 @@ export class MicLevel implements RoomSense, Disposable {
     this.disposed = true;
     this.stop();
   }
+}
+
+/**
+ * One window as the three numbers a strike is judged by.
+ *
+ * Brought down to `STRIKE_RATE` first, by averaging, so the brightness means
+ * the same on a microphone running at 44.1 kHz as on one at 48.
+ */
+function summarise(window: Float32Array, rate: number): StrikeWindow {
+  const step = Math.max(1, rate / STRIKE_RATE);
+  const count = Math.floor(window.length / step);
+  let squares = 0;
+  let steps = 0;
+  let peak = 0;
+  let previous = 0;
+  for (let i = 0; i < count; i++) {
+    const from = Math.floor(i * step);
+    const to = Math.max(from + 1, Math.floor((i + 1) * step));
+    let value = 0;
+    for (let k = from; k < to; k++) value += window[k] as number;
+    value /= to - from;
+    squares += value * value;
+    if (i > 0) steps += (value - previous) ** 2;
+    previous = value;
+    peak = Math.max(peak, Math.abs(value));
+  }
+  return { peak, level: Math.sqrt(squares / count), edge: Math.sqrt(steps / count) };
 }

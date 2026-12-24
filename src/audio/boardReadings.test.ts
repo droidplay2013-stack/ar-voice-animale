@@ -27,13 +27,13 @@ function settle(ear: BoardEar, reading = QUIET, count = 20): void {
  */
 function strike(ear: BoardEar, hit: BoardReading, after = QUIET) {
   let clap = false;
-  let snap = false;
+  let tongue = false;
   for (const reading of [hit, after, after, after, after]) {
     const sound = ear.hear(reading);
     clap = clap || sound.clap;
-    snap = snap || sound.snap;
+    tongue = tongue || sound.tongue;
   }
-  return { clap, snap };
+  return { clap, tongue };
 }
 
 describe('reading the board protocol', () => {
@@ -41,6 +41,10 @@ describe('reading the board protocol', () => {
     expect(parseReading('R 120 44 300')).toEqual({ level: 120, zcr: 44, peak: 300 });
     // Whatever whitespace a serial port happens to deliver.
     expect(parseReading('  R   120  44 300  \r\n')).toEqual({ level: 120, zcr: 44, peak: 300 });
+  });
+
+  it('reads the brightness when the board sends one', () => {
+    expect(parseReading('R 120 44 300 90')).toEqual({ level: 120, zcr: 44, peak: 300, edge: 90 });
   });
 
   it('refuses anything that is not one, rather than reading it as silence', () => {
@@ -51,7 +55,7 @@ describe('reading the board protocol', () => {
       '',
       'R',
       'R 120 44',
-      'R 120 44 300 9',
+      'R 120 44 300 9 7',
       'Arduino Nano 33 BLE Sense ready',
       'R one two three',
       'R 120 -4 300',
@@ -83,45 +87,7 @@ describe('what the board hears', () => {
     // which is nobody's fingertip.
     const hit = strike(ear, { level: 150, zcr: 18, peak: 900 });
     expect(hit.clap).toBe(true);
-    expect(hit.snap).toBe(false);
-  });
-
-  it('hears a snap as a snap, because a fingertip moves little air', () => {
-    // **Not by crossings and not by shape.** Both were tried on this question
-    // and neither can answer it — the crossing rule could never fire, and the
-    // crest factor turned out to interleave the two completely once the gain
-    // stopped moving. See `CLAP_JUMP`. What is left is how much air moved.
-    const ear = new BoardEar();
-    settle(ear);
-    // A hit, clearly — five times the room's peak — but nothing like two palms.
-    const hit = strike(ear, { level: 20, zcr: 18, peak: 70 });
-    expect(hit.snap).toBe(true);
-    expect(hit.clap).toBe(false);
-  });
-
-  it('is not fooled by a bright window into calling a clap a snap', () => {
-    // The falsification of the first rule, kept as a test: crossings must not
-    // decide this, or a clap in a hissy room becomes a snap.
-    const ear = new BoardEar();
-    settle(ear);
-    const hit = strike(ear, { level: 150, zcr: 200, peak: 900 });
-    expect(hit.clap).toBe(true);
-    expect(hit.snap).toBe(false);
-  });
-
-  it('is not fooled by a thin window into calling a snap a clap', () => {
-    // The falsification of the *second* rule. A crest factor decided this for
-    // one commit, on the reasoning that the briefer burst towers further over
-    // its own RMS. Measured with the gain held still, it does not: the crests
-    // of a loud clap, a soft clap, a loud snap and a soft snap came out 8.7,
-    // 7.5, 7.8 and 3.9 — interleaved, with the quietest snap lowest of all.
-    // This reading has a snap's crest of eleven and a clap's loudness, and a
-    // clap is what it must be called.
-    const ear = new BoardEar();
-    settle(ear);
-    const hit = strike(ear, { level: 80, zcr: 18, peak: 900 });
-    expect(hit.clap).toBe(true);
-    expect(hit.snap).toBe(false);
+    expect(hit.tongue).toBe(false);
   });
 
   it('fires a hit once, not for as long as it is loud', () => {
@@ -134,7 +100,7 @@ describe('what the board hears', () => {
     for (let i = 0; i < 20; i += 1) {
       // The strike, then the room, over and over: one hit's worth of noise.
       const answer = ear.hear(i === 0 ? { level: 150, zcr: 18, peak: 900 } : QUIET);
-      if (answer.clap || answer.snap) hits += 1;
+      if (answer.clap || answer.tongue) hits += 1;
     }
     expect(hits).toBe(1);
   });
@@ -154,7 +120,7 @@ describe('what the board hears', () => {
         zcr: loud ? 30 : 20,
         peak: loud ? 240 : 120,
       });
-      if (answer.clap || answer.snap) hits += 1;
+      if (answer.clap || answer.tongue) hits += 1;
     }
     expect(hits).toBe(0);
   });
@@ -171,7 +137,7 @@ describe('what the board hears', () => {
       { level: 700, zcr: 18, peak: 900 },
     );
     expect(sustainedButLoud.clap).toBe(false);
-    expect(sustainedButLoud.snap).toBe(false);
+    expect(sustainedButLoud.tongue).toBe(false);
   });
 
   it('hears a whistle, because a whistle holds its pitch', () => {
@@ -242,7 +208,7 @@ describe('what the board hears', () => {
     expect(hold(ear, whistling, 10).whistle).toBeGreaterThan(0.3);
 
     // One window below the floor, then the same note again.
-    ear.hear({ level: 8, zcr: 56, peak: 14 });
+    ear.hear({ level: 4, zcr: 56, peak: 14 });
     const straightBack = ear.hear(whistling);
     expect(straightBack.whistle).toBe(0);
 

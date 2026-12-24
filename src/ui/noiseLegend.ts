@@ -1,13 +1,12 @@
 import type { GameContext } from '@/app/GameContext';
 import type { DisposableStore } from '@/core/Disposable';
-import { noisesCanShareMicrophone } from '@/voice/sharesMicrophone';
 import { el } from './Screen';
 
 /**
  * The three noises the dog answers, and what each one makes it do.
  *
  * **The dog's tricks were undiscoverable.** A whistle calls it over, a clap or
- * a snap puts it to sleep and a breath rolls it — and nothing on the screen
+ * the tongue puts it to sleep and a breath rolls it — and nothing on the screen
  * said so. The letter modes have an effects bar with
  * buttons on it, so a child there finds out by pressing; the dog's screen has
  * only the spoken commands, so the four noises existed for whoever had been
@@ -28,13 +27,8 @@ import { el } from './Screen';
  */
 const NOISES: readonly (readonly [string, string])[] = [
   ['🎵 صفير', 'يأتي إليك'],
-  ['👏 تصفيقة أو فرقعة', 'ينام'],
+  ['👏 تصفيقة، أو 👅 فرقعة لسان مرّتين', 'ينام'],
   ['💨 نفخة', 'يتدحرج'],
-];
-
-/** Shown instead on a phone whose browser will not share the microphone. */
-const NEEDS_SERVER: typeof NOISES = [
-  ['🎙️ ليسمع الصفير والتصفيق والنفخ', 'اختر «خدمة ElevenLabs» من صفحة البداية'],
 ];
 
 /**
@@ -52,7 +46,7 @@ export function createNoiseLegend(
   const legend = el(
     'ul',
     { className: 'noises', attrs: { 'aria-label': 'أصوات يفهمها الكلب' } },
-    (noisesCanShareMicrophone() ? NOISES : NEEDS_SERVER).map(([noise, does]) =>
+    NOISES.map(([noise, does]) =>
       el('li', { className: 'noises__row' }, [
         el('span', { className: 'noises__noise', text: noise }),
         el('span', { className: 'noises__does', text: does }),

@@ -1,4 +1,4 @@
-import { ArduinoLoop, SAMPLES } from './arduinoLoop';
+import { ArduinoLoop, READS } from './arduinoLoop';
 import { digitise, windowSpan, type SampleSource } from './ArduinoTransport';
 import type { BoardMonitor } from './RoomSense';
 
@@ -36,7 +36,7 @@ const KEPT_LINES = 6;
  */
 export class BoardWatcher {
   private readonly board = new ArduinoLoop();
-  private readonly counts = new Int16Array(SAMPLES);
+  private readonly counts = new Int16Array(READS);
   private readonly tail: string[] = [];
   private lines = 0;
   private timer: ReturnType<typeof setInterval> | undefined;

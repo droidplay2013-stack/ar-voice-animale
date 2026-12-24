@@ -9,8 +9,20 @@ import { windowScheduler, type FrameInfo } from '@/core/Ticker';
 import { ARStartFailure, type ARManager, type ARStartResult } from '@/ar/ARManager';
 import { HitTestManager, type SurfaceHit } from '@/ar/HitTestManager';
 import { LightSense } from '@/ar/LightSense';
-import { isFloorHit, isPlaceable, sceneScaleForDistance } from '@/ar/placement';
-import { clampSceneScale, readSceneScale, writeSceneScale } from '@/world/sceneScale';
+import {
+  isFloorHit,
+  isPlaceable,
+  sceneScaleForDistance,
+  sceneScaleForLetters,
+} from '@/ar/placement';
+import { comingGap, fitDogScene, type DogSceneFit } from '@/ar/dogScene';
+import {
+  clampSceneScale,
+  DEFAULT_SCENE_SCALE,
+  readSceneScale,
+  writeSceneScale,
+  type SceneKind,
+} from '@/world/sceneScale';
 import { installPinchZoom, type PinchZoom } from '@/ui/pinchZoom';
 import { isInterfaceTarget } from '@/ui/interactive';
 
@@ -47,7 +59,7 @@ import {
 } from '@/config/animals';
 import { gameConfig } from '@/config/gameConfig';
 import { GUIDE_LINES } from '@/config/guideLines';
-import { GUIDE_LOCAL_HEIGHT, IntroShow } from '@/fx/IntroShow';
+import { IntroShow } from '@/fx/IntroShow';
 import { SpeechVoice } from '@/audio/SpeechVoice';
 import { DrawingSession } from '@/guide/DrawingSession';
 import { MusicAnalyser } from '@/audio/MusicAnalyser';
@@ -86,7 +98,9 @@ import { readCameraDim } from '@/fx/cameraDimPreference';
 import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { Onset } from '@/audio/onset';
-import { noisesCanShareMicrophone } from '@/voice/sharesMicrophone';
+import { OwnVoice } from '@/audio/ownVoice';
+import { mustTakeTurns } from '@/voice/sharesMicrophone';
+import { MicrophoneTurns } from '@/audio/MicrophoneTurns';
 import { CommandAction } from '@/commands/Command';
 import { COMMAND_DEFINITIONS } from '@/config/commands';
 import { ANIMAL_LINES } from '@/config/animalLines';
@@ -116,57 +130,15 @@ export type GameContent = 'animal' | 'studio' | 'party' | 'english' | 'arabic';
 const BOARD_MONITOR_PERIOD = 125;
 
 /**
- * How high the genie's face floats above the surface that was tapped, in metres.
- *
- * Asked for in these words: «فوفو يظهر عاليا جدا. اجعله على بعد متر عن الأرض».
- * He was at 1.14 — a rise of 0.62 here plus his own 0.52 inside the show —
- * and neither number was written anywhere near the other, so the total was
- * nobody's decision. On a table rather than a floor, and at the size the scene
- * fits itself to when the surface is further than the designed distance, that
- * put him above the head of the child holding the phone.
- *
- * The whole scene is still scaled by `sceneScale`, so this is the height at
- * the designed size: pinching the scene larger lifts him with it, because he
- * is part of the scene and not a label pinned to the screen.
- */
-const AR_GUIDE_HEIGHT = 1;
-
-/**
- * Where the opening show hangs, in metres above the anchor.
- *
- * Derived rather than chosen, so the one number anybody has an opinion about
- * is the one above.
- */
-const AR_INTRO_RISE = AR_GUIDE_HEIGHT - GUIDE_LOCAL_HEIGHT;
-/**
  * The studio floats lower than the opening show, in metres above the anchor.
  *
- * The show introduces an animal standing on the floor, so it is staged high
- * enough to sit above it. The studio *is* the whole scene — a genie and a cloud
+ * The show introduces an animal standing on the floor, so it is staged above
+ * it — see `ar/dogScene`. The studio *is* the whole scene — a genie and a cloud
  * with nothing beneath them — so it belongs at about the height of a table in
  * front of the child, where it is in frame whether the phone is held level or
  * tipped down towards the floor.
  */
 const AR_STUDIO_RISE = 0;
-
-/**
- * How close the animal comes before it stops, in **scene units**.
- *
- * A dog that arrives *at* the child walks through the camera and fills the
- * screen with the inside of its head.
- *
- * **It said «metres», and it is not metres.** `childSpot` reports the child in
- * the animal's own parent's units, so every journey in this file is measured
- * inside a scene that `sceneScale` then resizes — the gap, the fetch distance
- * and the speeds alike. That is self-consistent and right: a dog twice the size
- * should stop twice as far back and cover ground twice as fast, or it is a
- * giant mincing about. What was wrong was a fit that could make the scene two
- * and a half times its size on a tap that missed a desk, which turned this
- * 45 cm into 107 cm and read as «يأتي بشكل خاطئ». Fixed where it was wrong, in
- * the fit, and the unit is named here so the next person does not go hunting
- * for the metres.
- */
-const COMFORTABLE_GAP = 0.45;
 
 /**
  * How far the child may drift before a following animal sets off again, in
@@ -240,6 +212,14 @@ const INTRO_PATIENCE_SECONDS = 30;
 
 const EARS_BACKSTOP_SECONDS = 2;
 
+/**
+ * How tall to take the dog to be before his definition has been read, in metres.
+ *
+ * It is read when the mode opens, well before anybody can tap. A tap that beat
+ * it anyway should still place a scene.
+ */
+const DOG_HEIGHT_IF_UNKNOWN = 0.55;
+
 /** Half the width the show lays itself out in when there is no framed box. */
 const AR_INTRO_HALF_WIDTH = 0.46;
 
@@ -291,6 +271,8 @@ export class Game implements Disposable {
    * object, in the same way `chooseRecognition` decides which recogniser.
    */
   private room: RoomSense | undefined;
+  /** Whose turn it is with the microphone, in the dog's mode. */
+  private turns: MicrophoneTurns | undefined;
   /**
    * How much of the room to let through, 0 (muted) to 1 (wide open).
    *
@@ -323,16 +305,21 @@ export class Game implements Disposable {
    * with each session and the size an adult set on a desk has to survive
    * leaving the mode and coming back to it.
    */
-  private sceneScale = readSceneScale();
+  private sceneScale = DEFAULT_SCENE_SCALE;
   /**
-   * Whether anybody has set the size by hand this session.
+   * The sizes somebody set by hand this session.
    *
    * The automatic fit is a *first guess*, not a correction: once the adult has
    * moved the slider or the child has pinched, re-fitting on the next tap would
    * be the game overruling a person who is looking at the result. So the fit
-   * runs only while nobody has had an opinion.
+   * runs only while nobody has had an opinion — and an opinion about the dog is
+   * not one about the letters. See `SceneKind`.
    */
-  private sceneScaleTouched = false;
+  private readonly chosenScale = new Map<SceneKind, number>();
+  /** The size the game would give the scene where it stands, chosen or not. */
+  private fittedScale = DEFAULT_SCENE_SCALE;
+  /** How the dog's opening show is sized and hung. See `fitDogScene`. */
+  private introPlace: Pick<DogSceneFit, 'show' | 'rise'> = { show: 1, rise: 0 };
   /** The two-finger gesture, held so `select` can ask whether one is running. */
   private pinch: PinchZoom | undefined;
   /** The pending write of the size. See `setSceneScale`. */
@@ -417,9 +404,11 @@ export class Game implements Disposable {
   private standingUpFor: Destination | undefined;
   /** Edge latches for the two transient noises. See `answerNoises`. */
   private wasClapping = false;
-  private wasSnapping = false;
+  private wasClicking = false;
   /** And for the breath, which is a ramp rather than an instant. */
   private readonly blowOnset = new Onset(BLOW_ON, BLOW_OFF);
+  /** The phone's own voice, which its microphone hears back. */
+  private readonly ownVoice = new OwnVoice();
   /** The dog braced against a child's breath. */
   private windBuffet: WindBuffet | undefined;
   private intro: IntroShow | undefined;
@@ -769,7 +758,13 @@ export class Game implements Disposable {
       // adult who sized the scene to their desk last round should not find it
       // back at the designed size with the slider still showing what it is no
       // longer applying.
+      this.fittedScale = DEFAULT_SCENE_SCALE;
+      this.sceneScale =
+        this.chosenScale.get(this.sceneKind) ?? readSceneScale(undefined, this.sceneKind);
       this.stage.setSceneScale(this.sceneScale);
+      // For the sizing panel, whose slider would otherwise go on showing the
+      // size of the mode before this one.
+      this.context.bus.emit('ar:scene-scale', { value: this.sceneScale, guess: true });
       // three.js's own loop drives both modes. It is installed by the renderer
       // before any session exists, which is what lets three swap the clock from
       // the page's to the session's when AR starts — see RendererFrameScheduler.
@@ -806,7 +801,14 @@ export class Game implements Disposable {
     );
     this.resources.add(this.context.bus.on('ui:intro-requested', () => this.playIntro()));
     this.resources.add(
-      this.context.bus.on('ar:scene-scale', ({ value }) => this.setSceneScale(value)),
+      this.context.bus.on('ar:scene-scale', ({ value, guess }) =>
+        this.setSceneScale(value, guess !== true),
+      ),
+    );
+    this.resources.add(
+      this.context.bus.on('ar:scene-refit', () =>
+        this.context.bus.emit('ar:scene-scale', { value: this.fittedScale, guess: true }),
+      ),
     );
     this.resources.add(
       this.context.bus.on('ar:dim', ({ value }) => {
@@ -885,7 +887,7 @@ export class Game implements Disposable {
     if (this.sceneScaleWrite !== undefined) {
       clearTimeout(this.sceneScaleWrite);
       this.sceneScaleWrite = undefined;
-      writeSceneScale(this.sceneScale);
+      writeSceneScale(this.sceneScale, undefined, this.sceneKind);
     }
     // The letters this mode was drawing are of no use to the next one.
     clearGlyphStencils();
@@ -894,6 +896,7 @@ export class Game implements Disposable {
     this.english = undefined;
     this.watcher?.stop();
     this.watcher = undefined;
+    this.turns = undefined;
     this.room?.dispose();
     this.room = undefined;
     this.resources.dispose();
@@ -1029,7 +1032,9 @@ export class Game implements Disposable {
         // no dust, no greeting, and nothing anywhere to say why.
         //
         // So a dog that arrives after its floor reveals itself. `revealStudio`
-        // is written to be safe to call twice.
+        // is written to be safe to call twice. Turned to the child first, which
+        // the tap would have done had he been there for it.
+        this.setTheDogRight();
         this.revealStudio();
       }
     } catch (error) {
@@ -1242,16 +1247,27 @@ export class Game implements Disposable {
    * straight back into `config/animals.ts` and the effect classes.
    */
   /**
-   * Sets how big the whole scene stands, and remembers it.
+   * Sets how big the whole scene stands, and remembers it if somebody chose it.
    *
    * The one place the three senders meet — the sizing slider, the pinch and
    * the automatic fit. Written to whichever stage is up, which is what makes it
    * live in every mode: nothing is rebuilt and no mode is told.
+   *
+   * A guess is applied and forgotten. Written down like the other two, the size
+   * one desk happened to need was the size the next mode opened at.
    */
   private setSceneScale(value: number, byHand = true): void {
     this.sceneScale = clampSceneScale(value);
-    if (byHand) this.sceneScaleTouched = true;
     this.stage?.setSceneScale(this.sceneScale);
+
+    if (this.sceneScaleWrite !== undefined) clearTimeout(this.sceneScaleWrite);
+    this.sceneScaleWrite = undefined;
+    const kind = this.sceneKind;
+    if (!byHand) {
+      this.chosenScale.delete(kind);
+      return;
+    }
+    this.chosenScale.set(kind, this.sceneScale);
 
     // **Applied now, stored in a moment.** A pinch reports every pointer move,
     // which on a phone is sixty to a hundred and twenty times a second, and
@@ -1259,11 +1275,15 @@ export class Game implements Disposable {
     // disk write inside the gesture and make the one thing that has to feel
     // smooth the one thing that stutters. The scene follows the fingers with
     // nothing in the way; the setting catches up once they stop.
-    if (this.sceneScaleWrite !== undefined) clearTimeout(this.sceneScaleWrite);
     this.sceneScaleWrite = setTimeout(() => {
       this.sceneScaleWrite = undefined;
-      writeSceneScale(this.sceneScale);
+      writeSceneScale(this.sceneScale, undefined, kind);
     }, SCENE_SCALE_WRITE_DELAY_MS);
+  }
+
+  /** Whose size is being set: the dog is fitted differently from the rest. */
+  private get sceneKind(): SceneKind {
+    return this.content === 'animal' ? 'dog' : 'letters';
   }
 
   private applyTuning(): void {
@@ -1418,7 +1438,7 @@ export class Game implements Disposable {
     this.resources.add(
       this.context.bus.on('audio:blow', ({ strength }) => this.english?.setBreath(strength)),
     );
-    this.resources.add(this.context.bus.on('audio:snap', () => this.english?.twirl()));
+    this.resources.add(this.context.bus.on('audio:tongue', () => this.english?.twirl()));
     this.resources.add(
       this.context.bus.on('audio:whistle', ({ strength }) => this.english?.setWhistle(strength)),
     );
@@ -1662,7 +1682,7 @@ export class Game implements Disposable {
     if (sound.clap) {
       this.context.bus.emit('audio:beat', { intensity: 1, timeMs: performance.now() });
     }
-    if (sound.snap) this.context.bus.emit('audio:snap', {});
+    if (sound.tongue) this.context.bus.emit('audio:tongue', {});
     this.context.bus.emit('audio:whistle', { strength: sound.whistle });
   }
 
@@ -1673,11 +1693,11 @@ export class Game implements Disposable {
    * الفرقعة او التصفيق يجعله ينام، النفخ يجعله يتدحرج». So:
    *
    * - a whistle calls it over,
-   * - a clap **or** a snap puts it to sleep,
+   * - a clap (or a finger snap) **or** two clicks of the tongue put it to sleep,
    * - a breath rolls it, while the same breath leans its body.
    *
    * **The half-second wait for a second clap is gone.** It existed only to
-   * tell one clap from two, and a clap and a snap now mean the same thing, so
+   * tell one clap from two, and a clap and the tongue mean the same thing here, so
    * there is nothing left to find out: the first strike acts at once, which is
    * also what a child expects of a dog.
    *
@@ -1693,18 +1713,19 @@ export class Game implements Disposable {
    */
   private answerNoises(sound: {
     readonly clap: boolean;
-    readonly snap: boolean;
+    readonly tongue: boolean;
     readonly whistle: number;
     readonly blow: number;
   }): void {
     const startedWhistling = this.whistleOnset.started(sound.whistle);
     const startedBlowing = this.blowOnset.started(sound.blow);
 
-    if (this.busyWithATrick() || this.cannotHearNoises()) {
+    // Asked first and every frame: it keeps its own clock of the phone's voice.
+    if (this.cannotHearNoises() || this.busyWithATrick()) {
       // Latches still advance while it is busy, or the noise that was ignored
       // fires the instant the trick ends.
       this.wasClapping = sound.clap;
-      this.wasSnapping = sound.snap;
+      this.wasClicking = sound.tongue;
       return;
     }
 
@@ -1714,12 +1735,12 @@ export class Game implements Disposable {
       this.orderByNoise(CommandAction.Come);
       return;
     }
-    // A clap or a snap lays it down — «الفرقعة او التصفيق يجعله ينام». Both
-    // latches are advanced whichever of the two fired, so a snap heard inside
+    // A clap or the tongue lays it down — «الفرقعة او التصفيق يجعله ينام». Both
+    // latches are advanced whichever of the two fired, so one heard inside
     // the same clap does not order a second sleep on top of the first.
-    if ((sound.clap && !this.wasClapping) || (sound.snap && !this.wasSnapping)) {
+    if ((sound.clap && !this.wasClapping) || (sound.tongue && !this.wasClicking)) {
       this.wasClapping = sound.clap;
-      this.wasSnapping = sound.snap;
+      this.wasClicking = sound.tongue;
       // Already asleep: replaying the clip would snap it upright first.
       if (this.animator?.playing !== AnimalClip.LieDown) {
         this.orderByNoise(CommandAction.LieDown);
@@ -1727,7 +1748,7 @@ export class Game implements Disposable {
       return;
     }
     this.wasClapping = sound.clap;
-    this.wasSnapping = sound.snap;
+    this.wasClicking = sound.tongue;
     // And a breath rolls it — «النفخ يجعله يتدحرج». Last of the four, because
     // a breath is the slowest to build: a clap inside the first frames of one
     // is still a clap, and should be heard as one.
@@ -1744,7 +1765,13 @@ export class Game implements Disposable {
    * dog would bark on arriving and put itself to sleep.
    */
   private cannotHearNoises(): boolean {
-    return this.animalTalking || this.barks.length > 0 || this.animal?.visible !== true;
+    const speaking = this.animalTalking || this.barks.length > 0;
+    const now = performance.now();
+    return (
+      this.ownVoice.masks(speaking, now) ||
+      this.turns?.hearsTheTone(now) === true ||
+      this.animal?.visible !== true
+    );
   }
 
   /** True while the dog is in the middle of doing something it was told. */
@@ -1760,20 +1787,19 @@ export class Game implements Disposable {
   }
 
   private openMicrophone(content: GameContent): void {
-    // Only the modes whose effects are *noises*. On a phone the dog is one of
-    // them only while the server does the hearing: Android refuses to let
-    // `SpeechRecognition` and `getUserMedia` hold the microphone together, and
-    // nothing the dog does matters more than being spoken to. A laptop shares
-    // it without complaint, whichever ears are in use.
-    //
-    // Called twice per mode for this: once before `chooseRecognition`, when
-    // the answer is last mode's, and once after, when it is this mode's.
-    if (content === 'animal') {
-      if (!noisesCanShareMicrophone()) return;
-    } else if (content !== 'english' && content !== 'arabic' && content !== 'studio') {
+    // Only the modes whose effects are *noises*.
+    if (
+      content !== 'animal' &&
+      content !== 'english' &&
+      content !== 'arabic' &&
+      content !== 'studio'
+    ) {
       return;
     }
     const room = (this.room ??= chooseRoomSense(this.context.logger));
+    // The dog has no phases to take turns by. On a phone hearing through the
+    // browser his turns are the child's presses: see `MicrophoneTurns`.
+    const turns = (this.turns ??= new MicrophoneTurns(room));
 
     // **They take turns, and the turn is the phase.**
     //
@@ -1796,7 +1822,7 @@ export class Game implements Disposable {
     //
     // Opened here first, inside the tap, for the permission and the context,
     // then handed straight back so the first question can be answered aloud.
-    void room.start().then((open) => {
+    void turns.open().then((open) => {
       this.context.bus.emit('voice:room-open', {
         open,
         ...(room.refusedBecause ? { reason: room.refusedBecause } : {}),
@@ -1920,6 +1946,9 @@ export class Game implements Disposable {
   private updateAnimalLesson(delta: number): void {
     if (!this.animalTalking) {
       this.talkingFor = 0;
+      // Not while the child has just pressed to speak: the genie's next line
+      // would start over their word, and close the ears that were hearing it.
+      if (mustTakeTurns(this.animalEars) && this.animalEars?.isListening) return;
       this.lesson?.tick(delta);
       return;
     }
@@ -1995,6 +2024,20 @@ export class Game implements Disposable {
     this.animalEars.start();
   }
 
+  /**
+   * Closes the ears for words once an order has been understood, where they and
+   * the noises share one microphone.
+   *
+   * Left open they would hold it through several silent rounds more, and a
+   * child who said «اجلس» and then whistled would be whistling at a deaf dog.
+   * The next word is one press away, as every word on those ears already is.
+   */
+  private giveTheNoisesTheirTurn(): void {
+    if (!mustTakeTurns(this.animalEars)) return;
+    this.animalAsked = false;
+    this.animalEars?.stop();
+  }
+
   private startAnimalCommands(): void {
     const recognizer = createRecognizer(this.context.logger, {
       locale: this.context.config.voice.locale,
@@ -2022,9 +2065,10 @@ export class Game implements Disposable {
         // reach — and «كاف» is not a command in any case.
         if (this.intro?.isAsking) {
           this.answerTheLetterAloud(result.alternatives, result.transcript);
+          if (!this.intro.isAsking) this.giveTheNoisesTheirTurn();
           return;
         }
-        this.obey(result.alternatives);
+        if (this.obey(result.alternatives)) this.giveTheNoisesTheirTurn();
       }),
     );
     this.resources.add(
@@ -2033,7 +2077,14 @@ export class Game implements Disposable {
       },
     );
     this.resources.add(
-      recognizer.onStateChange((listening) => this.reportListening(recognizer, listening)),
+      recognizer.onStateChange((listening) => {
+        this.reportListening(recognizer, listening);
+        if (!mustTakeTurns(recognizer)) return;
+        // One press is one turn. Remembered past its end, the next line the
+        // genie spoke would take the microphone from the noises again.
+        if (!listening) this.animalAsked = false;
+        this.turns?.wordsAreHeard(listening, performance.now());
+      }),
     );
     this.animalEars = recognizer;
     // **Not started here.** It was, and that is what made the mode both noisy
@@ -2133,11 +2184,12 @@ export class Game implements Disposable {
   }
 
   /** Does what the child just asked, if it was a thing the animal can do. */
-  private obey(readings: readonly string[]): void {
+  /** Whether what was heard was an order. */
+  private obey(readings: readonly string[]): boolean {
     // Anything heard while the phone is talking is the phone. The example line
     // ends «جرّب أن تقول: اجلس», and a dog that sits at its own invitation
     // takes the one trick the child was about to perform.
-    if (this.animalTalking) return;
+    if (this.animalTalking) return false;
     // Down the list, as the quiz does: the command list is short and closed,
     // so a reading past the first costs nothing to try and is often the one
     // the child actually said.
@@ -2150,10 +2202,11 @@ export class Game implements Disposable {
         break;
       }
     }
-    if (!action) return;
+    if (!action) return false;
 
     this.logger.info(`heard "${transcript}" as ${action}`);
     this.runCommand(action, transcript);
+    return true;
   }
 
   /** Carries out one order, however it arrived, and answers for it. */
@@ -2279,7 +2332,7 @@ export class Game implements Disposable {
       x: spot.x,
       z: spot.z,
       speed: this.speedOf(gait),
-      stopDistance: COMFORTABLE_GAP,
+      stopDistance: comingGap(Math.hypot(spot.x, spot.z)),
     });
     return true;
   }
@@ -2373,15 +2426,16 @@ export class Game implements Disposable {
     if (this.following) {
       const spot = this.childSpot();
       const here = motion.reading;
+      const gap = spot ? comingGap(Math.hypot(spot.x, spot.z)) : 0;
       // Only once the child has actually walked off. A dog standing beside a
       // child who is standing still would otherwise be handed a fresh journey
       // sixty times a second, arriving on every one of them.
-      if (spot && Math.hypot(spot.x - here.x, spot.z - here.z) > COMFORTABLE_GAP + FOLLOW_SLACK) {
+      if (spot && Math.hypot(spot.x - here.x, spot.z - here.z) > gap + FOLLOW_SLACK) {
         motion.retarget({
           x: spot.x,
           z: spot.z,
           speed: this.speedOf('walk'),
-          stopDistance: COMFORTABLE_GAP,
+          stopDistance: gap,
         });
       }
     }
@@ -2399,7 +2453,7 @@ export class Game implements Disposable {
           x: spot.x,
           z: spot.z,
           speed: this.speedOf('run'),
-          stopDistance: COMFORTABLE_GAP,
+          stopDistance: comingGap(Math.hypot(spot.x, spot.z)),
         });
         return;
       }
@@ -2540,7 +2594,7 @@ export class Game implements Disposable {
     this.resources.add(
       this.context.bus.on('audio:beat', ({ intensity }) => this.studio?.celebrate(intensity)),
     );
-    this.resources.add(this.context.bus.on('audio:snap', () => this.studio?.twirl()));
+    this.resources.add(this.context.bus.on('audio:tongue', () => this.studio?.twirl()));
     this.resources.add(
       this.context.bus.on('audio:whistle', ({ strength }) => this.studio?.setWhistle(strength)),
     );
@@ -2837,11 +2891,12 @@ export class Game implements Disposable {
     if (!intro) return;
     this.stageShow(intro.object3D, (halfWidth) => intro.layout(halfWidth));
     // **In the show's own coordinates, which is why it is negative.** The show
-    // hangs `AR_INTRO_RISE` above the anchor and the animal stands on it, so
-    // from inside the show the floor is that far down. Without this the dust
-    // clamps the animal's silhouette flat onto the plane at the genie's feet
-    // and the hand-over happens behind a sheet rather than behind a dog.
-    intro.setSurfaceHeight(this.mode === 'ar' ? -AR_INTRO_RISE : 0);
+    // hangs `rise` above the anchor and the animal stands on it, so from inside
+    // the show the floor is that far down. Without this the dust clamps the
+    // animal's silhouette flat onto the plane at the genie's feet and the
+    // hand-over happens behind a sheet rather than behind a dog.
+    const { rise, show } = this.introPlace;
+    intro.setSurfaceHeight(this.mode === 'ar' ? -rise / show : 0);
   }
 
   /**
@@ -2866,8 +2921,15 @@ export class Game implements Disposable {
       //
       // The rise is the only thing that still differs, and it is a local offset
       // either way: the dog's show is staged above an animal standing on the
-      // floor, the studio *is* the whole scene and sits at the surface.
-      group.position.set(0, this.content === 'animal' ? AR_INTRO_RISE : AR_STUDIO_RISE, 0);
+      // floor, the studio *is* the whole scene and sits at the surface. The
+      // dog's also has a size of its own, because he is fitted to the picture
+      // and the genie beside him is the genie of every other mode.
+      if (this.content === 'animal') {
+        group.position.set(0, this.introPlace.rise, 0);
+        group.scale.setScalar(this.introPlace.show);
+      } else {
+        group.position.set(0, AR_STUDIO_RISE, 0);
+      }
       this.stage.position.add(group);
       layout(AR_INTRO_HALF_WIDTH);
       this.faceShowToViewer(group);
@@ -3054,8 +3116,8 @@ export class Game implements Disposable {
     // A browser that cannot hit test can never be tapped usefully, so waiting
     // for a tap would wait for ever. Put the scene down and let it be played.
     if (!this.placed && this.surfaces.cannotHitTest) {
-      this.revealStudio();
-      this.placed = true;
+      this.placeAhead(stage);
+      this.context.bus.emit('ar:animal-placed', { animalId: this.content });
       return;
     }
 
@@ -3095,8 +3157,7 @@ export class Game implements Disposable {
       // real surface still moves it there.
       if (!this.placed) {
         this.logger.info('placed ahead: the tap found no surface');
-        this.revealStudio();
-        this.placed = true;
+        this.placeAhead(stage);
         // The HUD waits on this. Without it the setting-up instruction stays on
         // screen over a lesson that has already started.
         this.context.bus.emit('ar:animal-placed', { animalId: this.content });
@@ -3200,39 +3261,100 @@ export class Game implements Disposable {
    * agreed for some time.** `sceneScaleForDistance` was added for «يتم ضبط
    * المشهد حسب الحجم المناسب للمكان» and could multiply the scene by two and a
    * half on a tap that missed the desk, which is how a genie a metre up came to
-   * float at two and a half. The fit is now clamped to a nudge — see
-   * `LEAST_FIT` and `MOST_FIT` — so the two are telling the same story again.
-   * `dev:tuning-changed` is where the size gets calibrated, once, for all
-   * placements.
+   * float at two and a half. So how far it may go is said there, for each kind
+   * of scene, and what the phone can see of the place has the last word: see
+   * `fitToThePlace`.
    */
   private async placeOn(hit: SurfaceHit): Promise<void> {
     const stage = this.stage;
     if (!this.surfaces || !(stage instanceof ARStage)) return;
 
-    this.placed = true;
     this.reticle?.hide();
-    // **Fitted to the spot before it lands on it**, so the scene arrives at the
-    // right size rather than appearing and then resizing in front of the child.
-    // A guess only, and only while nobody has had an opinion: see
-    // `sceneScaleForDistance` and `sceneScaleTouched`.
-    if (!this.sceneScaleTouched) {
-      const { ar } = this.context.config;
-      const fitted = sceneScaleForDistance(hit.distance, {
-        min: ar.minPlacementDistance,
-        max: ar.maxPlacementDistance,
-      });
-      this.logger.info('scene fitted to the surface', {
-        distance: hit.distance.toFixed(2),
-        scale: fitted.toFixed(2),
-      });
-      this.setSceneScale(fitted, false);
-    }
-    this.revealStudio();
-    stage.followAnchor(this.anchorPose.fromArray(hit.matrix));
+    this.putDown(stage, this.anchorPose.fromArray(hit.matrix), hit.distance);
 
     const anchored = await this.surfaces.anchorTo(hit);
     this.logger.info('scene placed', { distance: hit.distance.toFixed(2), anchored });
     this.context.bus.emit('ar:animal-placed', { animalId: this.content });
+  }
+
+  /**
+   * Stands the scene in front of whoever is holding the phone, when there is no
+   * surface to stand it on.
+   *
+   * **Where the phone points.** It went to the spot the session began facing,
+   * on the floor, which is where nobody was looking by then: a child tapped a
+   * glass table and was told «وضعته أمامك» about something behind them. Never
+   * above their eyes, or a tap at the ceiling hangs it there.
+   */
+  private placeAhead(stage: ARStage): void {
+    const camera = this.renderer?.viewCamera;
+    if (!camera) return;
+    const distance = this.context.config.ar.fallbackPlacementDistance;
+    const ahead = camera.getWorldDirection(new Vector3());
+    ahead.y = Math.min(0, ahead.y);
+    ahead.setLength(distance).add(camera.getWorldPosition(new Vector3()));
+    this.putDown(stage, this.anchorPose.makeTranslation(ahead), distance);
+  }
+
+  /** The scene, sized for the spot, standing on it and facing the child. */
+  private putDown(stage: ARStage, pose: Matrix4, distance: number): void {
+    this.placed = true;
+    // Sized before it lands, so that it arrives right rather than appearing and
+    // then resizing in front of the child.
+    this.fitToThePlace(pose, distance);
+    stage.followAnchor(pose);
+    // After it, because both are turned towards the child from the new spot. A
+    // scene moved to the other side of the table used to keep facing the old one.
+    this.setTheDogRight();
+    this.stageIntro();
+    this.revealStudio();
+  }
+
+  /**
+   * Chooses the scene's size for the spot, from how far it is and how much of
+   * the place the phone can see.
+   *
+   * A guess only, and only while nobody has had an opinion: see `chosenScale`.
+   */
+  private fitToThePlace(pose: Matrix4, distance: number): void {
+    const camera = this.renderer?.viewCamera;
+    if (!camera) return;
+    const { ar } = this.context.config;
+    const limits = { min: ar.minPlacementDistance, max: ar.maxPlacementDistance };
+    const chosen = this.chosenScale.get(this.sceneKind);
+    const spot = new Vector3().setFromMatrixPosition(pose);
+
+    let scale: number;
+    if (this.content === 'animal') {
+      const place = {
+        camera,
+        spot,
+        distance,
+        limits,
+        dogHeight: this.definition?.heightMeters ?? DOG_HEIGHT_IF_UNKNOWN,
+      };
+      const guess = fitDogScene(place);
+      scale = guess.scene;
+      this.introPlace =
+        chosen === undefined
+          ? guess
+          : fitDogScene({ ...place, chosen: { scene: chosen, show: this.introPlace.show } });
+    } else if (this.content === 'party') {
+      // Two metres of dance floor already. It keeps the dog's narrow band.
+      scale = sceneScaleForDistance(distance, limits);
+    } else {
+      scale = sceneScaleForLetters(camera, spot, distance, limits);
+    }
+    this.fittedScale = scale;
+    if (chosen !== undefined) return;
+
+    this.logger.info('scene fitted to the place', {
+      distance: distance.toFixed(2),
+      scale: scale.toFixed(2),
+    });
+    // Announced like the other two, so that the panel's slider is where the
+    // scene is: its next touch used to pull the scene back to a stale number.
+    this.context.bus.emit('ar:scene-scale', { value: scale, guess: true });
   }
 
   /**

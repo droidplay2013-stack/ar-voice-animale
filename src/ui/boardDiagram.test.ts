@@ -110,7 +110,7 @@ describe('the drawing and the bench', () => {
       refusedBecause: undefined,
       monitor: monitor(['R 400 56 520'], 7),
       start: () => Promise.resolve(true),
-      read: () => ({ level: 0.4, clap: false, snap: false, blow: 0, whistle: 0 }),
+      read: () => ({ level: 0.4, clap: false, tongue: false, blow: 0, whistle: 0 }),
       release: () => {},
       stop: () => {},
       dispose: () => {},

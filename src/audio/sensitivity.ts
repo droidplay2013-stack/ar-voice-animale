@@ -70,7 +70,7 @@ export function writeSensitivity(value: number, to: PreferenceStore | undefined 
 const SILENT: RoomSound = Object.freeze({
   level: 0,
   clap: false,
-  snap: false,
+  tongue: false,
   blow: 0,
   whistle: 0,
 });
@@ -95,19 +95,20 @@ export function gate(sound: RoomSound, sensitivity: number, into: Mutable<RoomSo
   if (sensitivity <= 0) return SILENT;
 
   const floor = (1 - Math.min(1, sensitivity)) * MAX_GATE;
-  const open = sound.level >= floor;
   const span = Math.max(0.001, 1 - floor);
   const scale = (value: number): number =>
     Math.min(1, Math.max(0, (value - floor) / span));
 
+  // **Not judged by `level`, which counts only a voice.** It was, and since a
+  // clap, a whistle and a breath are none of them voices, moving this dial at
+  // all switched the three of them off. Each is now held against its own size.
+  const open = (sound.loud ?? sound.level) >= floor;
+  const struck = (sound.force ?? sound.loud ?? sound.level) >= floor;
   into.level = scale(sound.level);
   into.blow = open ? scale(sound.blow) : 0;
   into.whistle = open ? scale(sound.whistle) : 0;
-  // A hit is an instant and carries no level of its own, so it is judged by the
-  // window it landed in. A clap that failed to clear the gate was a door, not a
-  // child.
-  into.clap = open && sound.clap;
-  into.snap = open && sound.snap;
+  into.clap = struck && sound.clap;
+  into.tongue = struck && sound.tongue;
   return into;
 }
 
@@ -116,5 +117,5 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** A target for {@link gate} to write into. */
 export function emptySound(): Mutable<RoomSound> {
-  return { level: 0, clap: false, snap: false, blow: 0, whistle: 0 };
+  return { level: 0, clap: false, tongue: false, blow: 0, whistle: 0 };
 }

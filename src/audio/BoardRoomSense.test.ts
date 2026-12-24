@@ -51,6 +51,22 @@ describe('a microphone on a board', () => {
     sense.dispose();
   });
 
+  it('keeps a clap until somebody asks, and hands it over once', async () => {
+    // The board says «clap» in one line of fifty a second and the bench looks
+    // eight times a second. Read off the latest line, five claps in six were
+    // understood and never lit the lamp — «التصفيق والفرقعة تميزها ضعيف».
+    const hand = new Hand();
+    const sense = new BoardRoomSense(silentLogger(), hand);
+    await sense.start();
+    for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
+    hand.say('R 150 18 900 90');
+    for (let i = 0; i < 9; i += 1) hand.say('R 8 3 14');
+
+    expect(sense.read().clap).toBe(true);
+    expect(sense.read().clap).toBe(false);
+    sense.dispose();
+  });
+
   it('goes silent when the board stops, rather than holding its last word', async () => {
     // A cable pulled mid-whistle. Holding the last reading would leave the dog
     // called for ever and the letter inflated with nobody breathing on it.
@@ -96,7 +112,7 @@ describe('a microphone on a board', () => {
     expect(sense.isOpen).toBe(false);
     expect(sense.refusedBecause).toBe('denied');
     // And it is silent, not undefined: `read` is called every frame regardless.
-    expect(sense.read()).toEqual({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 });
+    expect(sense.read()).toEqual({ level: 0, clap: false, tongue: false, blow: 0, whistle: 0 });
     sense.dispose();
   });
 
@@ -113,15 +129,9 @@ describe('a microphone on a board', () => {
     expect(sense.isOpen).toBe(true);
     expect(hand.closed).toBe(false);
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
-    // A snap is the quiet hit, not the bright one and not the brief one: a
-    // fingertip moves a fraction of the air two palms do. See `CLAP_JUMP`.
-    hand.say('R 20 18 70');
-    let snap = false;
-    for (let i = 0; i < 4; i += 1) {
-      hand.say('R 8 3 14');
-      snap = snap || sense.read().snap;
-    }
-    expect(snap).toBe(true);
+    hand.say('R 90 18 400 60');
+    for (let i = 0; i < 4; i += 1) hand.say('R 8 3 14');
+    expect(sense.read().clap).toBe(true);
     sense.dispose();
   });
 
@@ -159,18 +169,18 @@ describe('the board in software', () => {
     const sense = new BoardRoomSense(silentLogger(), new FakeTransport(), () => Date.now());
     await sense.start();
 
-    const seen = { clap: false, snap: false, whistle: false, blow: false };
+    const seen = { clap: false, tongue: false, whistle: false, blow: false };
     // The scripted room is about nine seconds long.
     for (let tick = 0; tick < 500; tick += 1) {
       vi.advanceTimersByTime(20);
       const sound = sense.read();
       if (sound.clap) seen.clap = true;
-      if (sound.snap) seen.snap = true;
+      if (sound.tongue) seen.tongue = true;
       if (sound.whistle > 0.2) seen.whistle = true;
       if (sound.blow > 0.2) seen.blow = true;
     }
 
-    expect(seen).toEqual({ clap: true, snap: true, whistle: true, blow: true });
+    expect(seen).toEqual({ clap: true, tongue: true, whistle: true, blow: true });
     sense.dispose();
     vi.useRealTimers();
   });

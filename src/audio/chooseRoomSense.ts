@@ -18,7 +18,7 @@ import { SerialTransport } from './SerialTransport';
  * FFT the game was built on.
  *
  * Neither is mysterious, and neither is worth chasing. The FFT is the measured
- * instrument here: it has separated clap, snap, whistle and blow across every
+ * instrument here: it has separated clap, tongue click, whistle and blow across every
  * session of tuning this game has had. The board's arithmetic is a faithful
  * port of the sketch and a true demonstration — and a demonstration is what it
  * now is, on the start page, where it can be shown and watched without the

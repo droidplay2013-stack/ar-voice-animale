@@ -83,19 +83,28 @@ export function writeHearingEngine(
 }
 
 /**
- * The names shown to the adult, which are the engineering ones.
+ * The two engines in the order the switch shows them, the local one first.
  *
- * Asked for as «سمّه بشكل علمي». A setting that said «سريع» and «دقيق» would
- * be a guess dressed as a fact; these say what is actually running and where,
- * and anyone who wants to look either of them up can.
+ * «اجعل الاول التعرف المحلي … والثاني اجعله التعرف السحابي». Kept beside the
+ * labels and not in the page, so the order and the words are one decision.
+ */
+export const ENGINES: readonly HearingEngine[] = ['device', 'server'];
+
+/**
+ * The names shown to the adult, and what each one costs them.
  *
- * The wording is plain on purpose — «التعرف الآلي على الكلام يحتاج ان يكون
- * الطف». The old lines were clipped to the point of being notes to a colleague
- * («بلا نغمة، ويُكمل الجملة. يحتاج مفتاحاً واتّصالاً، ونحو ثانية.»); these are
- * whole sentences, and the second says *the child* finishes their sentence,
- * which is the thing an adult actually cares about. The key is gone from the
- * list: an adult choosing between two engines cannot act on it, and the game
- * falls back by itself when there is none.
+ * **The words are the owner's own, given sentence by sentence**, and only their
+ * spelling was tidied: a local recogniser that is free and quick and chimes on
+ * Android, and a cloud one that is silent, needs a subscription and answers a
+ * second later. Those four facts are what decide between them, so they are what
+ * the line says; anything longer had been read by nobody.
+ *
+ * **«المحلي» is the owner's word and not a technical claim.** Chrome records the
+ * audio and has Google's service read it, so this engine needs a connection as
+ * well. The switch said «على الجهاز» once, and then «تعرُّف المتصفّح» so as not
+ * to promise otherwise. The name is theirs to choose; what stops it misleading
+ * anybody is that the game says so itself when Google cannot be reached, and
+ * moves to the cloud where it can. See `createRecognizer`.
  *
  * Split in two because the switch shows both halves at different weights:
  * `where` is the thing an adult is choosing between, `name` is the engine that
@@ -105,27 +114,15 @@ export const ENGINE_LABELS: Readonly<
   Record<HearingEngine, { where: string; name: string; detail: string }>
 > = Object.freeze({
   device: {
-    // **It said «على الجهاز», and nothing about that was true.** Chrome does
-    // not recognise speech on the device: it records the audio, sends it to
-    // Google and reads the words back. So the label promised a thing that
-    // works offline, the detail said so outright, and the first person to try
-    // it without a route to Google got «لا يصل الإنترنت» on a connection that
-    // was fine. The honest distinction is not device-against-server — both are
-    // somebody's server — it is *whose*: the browser's own, or ours.
-    where: 'تعرُّف المتصفّح',
+    where: 'التعرّف المحلي',
     name: 'Web Speech API',
     detail:
-      'تعرُّف مجّاني مبنيّ في كروم. يرسل الصوت إلى غوغل، فيحتاج إنترنت، ويُصدر نغمة كلّما بدأ الاستماع، وقد يقطع الطفل عند أوّل سكتة.',
+      'خدمة للتعرّف على الكلام مبنيّة في كروم. مجّانية وسريعة، لكنّها تُصدر طنطنة عند بداية التعرّف ونهايته على أندرويد، وقد تقطع صوت اللاعب أحياناً.',
   },
   server: {
-    // **It said «خادم اللعبة», which names the wrong thing.** The game has no
-    // server of its own; it has a proxy to somebody else's, and a parent
-    // reading «our server» cannot tell what their child's voice reaches or why
-    // it costs anything. Named for what it is, and the detail says the one
-    // thing that decides between the two: Arabic.
-    where: 'خدمة ElevenLabs',
-    name: 'ElevenLabs Scribe',
+    where: 'التعرّف السحابي',
+    name: 'ElevenLabs',
     detail:
-      'يفهم العربية بدقّة أعلى. بلا نغمة، ويصبر حتى يُكمل الطفل جملته — لكنّه يحتاج إنترنت ونحو ثانية، وله تكلفة.',
+      'خدمة سحابية احترافية للتعرّف على الكلام، لا تُصدر طنطنة في بداية التعرّف ولا في نهايته. تحتاج إلى إنترنت واشتراك شهري، ويحدث معها تأخير بسيط: نحو ثانية واحدة.',
   },
 });

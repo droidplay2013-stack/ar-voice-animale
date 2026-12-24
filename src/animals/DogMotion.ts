@@ -176,11 +176,19 @@ export interface Destination {
   readonly stopDistance: number;
 }
 
-/** The same destination, pulled back into the area the animal may roam. */
+/**
+ * The same destination, pulled back until the animal *stands* inside the area
+ * it may roam.
+ *
+ * Measured where it stops and not at what it was sent towards. Pulling the
+ * child's own position back and then stopping short of that counted the gap
+ * twice, and a dog called from two metres away took one step and stood still.
+ */
 function withinReach(destination: Destination): Destination {
   const distance = Math.hypot(destination.x, destination.z);
-  if (distance <= MAX_ROAM) return destination;
-  const scale = MAX_ROAM / distance;
+  const furthest = MAX_ROAM + destination.stopDistance;
+  if (distance <= furthest) return destination;
+  const scale = furthest / distance;
   return { ...destination, x: destination.x * scale, z: destination.z * scale };
 }
 

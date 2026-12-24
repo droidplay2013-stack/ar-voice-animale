@@ -239,15 +239,15 @@ loud. What separates them is what they physically are.
 | Sound | What it is | What it does |
 | --- | --- | --- |
 | «آآآ» | **voiced** — a pitch with a comb of harmonics behind it | swells the letter |
-| a clap | an unvoiced transient **with a body** | makes it jump |
-| a snap | an unvoiced transient that is **all crack** | turns it right round |
+| a clap, or a finger snap | one unvoiced transient | makes it jump |
+| two clicks of the tongue | **two** sharp transients within half a second | turns it right round |
 | a whistle | **one pure tone**, high, with no family | lifts it and holds it up |
 | a blow | unvoiced noise that **lasts** | scatters the dust |
 
 A whistle is the purest sound a person makes without an instrument, and that
 is exactly what identifies it: one peak, with almost nothing either side. It
 is not a voice, because a voice is a *comb* — a fundamental and a dozen
-harmonics. It is not a snap, which is bright but spread across the whole top
+harmonics. It is not a strike, which may be bright but is spread across the whole top
 end rather than gathered into one bin. And it is not breath, which has no tone
 at all.
 
@@ -260,17 +260,15 @@ lesson.
 
 Three questions, asked in order. **Is there a pitch?** separates the shout
 from the other three. **Did it last?** separates the blow from the two bangs.
-**How bright is it?** separates the snap from the clap: two palms move air, so
-a clap is a thump with a crack over it and carries real low and mid energy,
-while a snap is skin slapping a palm after the nail lets go — almost no air
-moves and nearly all of what arrives is crack. One transient is therefore
-always exactly one of the two, never both and never neither.
+**Was it one sharp strike or two?** separates the clap from the tongue. A
+finger snap used to be a third kind and could not be told from a clap on real
+recordings, so it is one: see [HARDWARE.md](HARDWARE.md).
 
-The snap turns the letter a full circle about its upright. It is the only
+The tongue turns the letter a full circle about its upright. It is the only
 moment in the game where a child sees that the letter has a **back**: it is
 fourteen quads stacked along its own depth and it is not a billboard, so it
 keeps the heading the scene was placed at and spends the rest of its life face
-on. A snap is crisp, deliberate and over in an instant, which is the right
+on. Two clicks are crisp, deliberate and over in an instant, which is the right
 gesture to ask a solid object to turn with.
 
 One measurement decides the first split: is there a pitch in this frame?

@@ -220,8 +220,8 @@ export interface GameEvents {
   'voice:availability': { available: boolean };
   /** The child is blowing at the phone: 0 to 1, continuous. */
   'audio:blow': { strength: number };
-  /** A finger snap: one crisp, bright transient. */
-  'audio:snap': Record<string, never>;
+  /** The tongue clicked twice, quickly. A finger snap is a clap: `audio:beat`. */
+  'audio:tongue': Record<string, never>;
   /** A whistle: a single pure tone, held. 0 to 1. */
   'audio:whistle': { strength: number };
   /** The child told the animal to do something, and it was understood. */
@@ -253,8 +253,18 @@ export interface GameEvents {
    * are deliberately not three settings: an adult who nudges the slider and a
    * child who pinches are talking about the same scene, and whichever acted
    * last is what is on the table.
+   *
+   * `guess` marks the third: nobody chose it, so nothing remembers it, and the
+   * next tap is free to guess again.
    */
-  'ar:scene-scale': { value: number };
+  'ar:scene-scale': { value: number; guess?: true };
+  /**
+   * Back to the size the game chose for the place, from the panel's «إرجاع».
+   *
+   * Asked for rather than sent as a number, because only the game knows it: one
+   * is the designed size, and on a desk that is a dog twice too big for it.
+   */
+  'ar:scene-refit': Record<string, never>;
   /**
    * An adult tool was opened, and names itself.
    *

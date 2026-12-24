@@ -13,6 +13,7 @@ import {
 } from 'three';
 import { filterForARMovement } from './textureQuality';
 import type { Disposable } from '@/core/Disposable';
+import { LETTER_HEIGHT, LETTER_MAX_WIDTH } from './letterSize';
 import { rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
 
 /**
@@ -118,9 +119,9 @@ const JUMP_SPEED = 0.8;
 /** Stronger than the real thing, so the hop is quick enough to read as one. */
 const GRAVITY = 3.2;
 /**
- * How long one turn takes, for a finger snap.
+ * How long one turn takes, for a click of the tongue.
  *
- * Short. A snap is an instant, and the answer to it should be over before the
+ * Short. A click is an instant, and the answer to it should be over before the
  * child wonders whether it worked — but not so fast that the letter's depth
  * goes by unseen, which is the whole reason for turning it at all.
  */
@@ -148,7 +149,7 @@ const HOVER_CHASE = 5;
  *
  * Twenty degrees. Enough to be unmistakable at arm's length, and short of the
  * angle where a fourteen-layer letter starts showing its edge and reads as the
- * snap's turn instead.
+ * click's turn instead.
  */
 const LEAN_ANGLE = 0.35;
 /**
@@ -202,7 +203,7 @@ export class GlyphGem implements Disposable {
    */
   private roomLight = 1;
 
-  /** Seconds left of the snap's turn. */
+  /** Seconds left of the click's turn. */
   private spinLeft = 0;
   /** Where the whistle wants the letter, and where it currently is. */
   private hoverWanted = 0;
@@ -216,8 +217,8 @@ export class GlyphGem implements Disposable {
   private clock = 0;
 
   constructor(options: GlyphGemOptions = {}) {
-    this.height = options.height ?? 0.19;
-    this.maxWidth = options.maxWidth ?? 0.26;
+    this.height = options.height ?? LETTER_HEIGHT;
+    this.maxWidth = options.maxWidth ?? LETTER_MAX_WIDTH;
     this.resolution = options.resolution ?? 256;
 
     this.material = new ShaderMaterial({
@@ -449,16 +450,16 @@ export class GlyphGem implements Disposable {
    * having both.
    */
   /**
-   * One turn about the upright, for a finger snap.
+   * One turn about the upright, for a click of the tongue.
    *
    * The letter is **not** a billboard — it is fourteen quads stacked along its
    * own depth, and it keeps whatever heading the scene was placed at. Turning
    * it edge-on and round therefore shows the thickness it actually has. This
    * is the only moment in the game where a child sees the letter is a solid
-   * thing rather than a picture standing up, and a snap — crisp, deliberate,
+   * thing rather than a picture standing up, and a click — crisp, deliberate,
    * over in an instant — is the right gesture to ask for it with.
    *
-   * Ignored while one is already running: a child snapping repeatedly should
+   * Ignored while one is already running: a child clicking repeatedly should
    * see the turn finish, not a letter juddering between restarts.
    */
   /**

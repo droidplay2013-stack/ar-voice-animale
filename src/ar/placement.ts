@@ -1,3 +1,5 @@
+import { Matrix4, Vector4, type Camera, type Vector3 } from 'three';
+
 /**
  * The arithmetic of putting a scene on a real surface.
  *
@@ -117,7 +119,16 @@ const FOLLOW = 0.66;
  * function, clamp included, an honest ratio.
  */
 const MOST_FIT = 1.25;
-const LEAST_FIT = 1 / MOST_FIT;
+
+/**
+ * The same end for a genie and a letter, who may follow the distance further.
+ *
+ * The band above is about the dog: an animal has a size everybody knows, and
+ * one that doubles is a pony. A letter has no size to betray. Held to the dog's
+ * quarter, on a floor three metres off it was a speck: «في باقي الفقرات
+ * التموضع يكون احيانا صغير جدا».
+ */
+export const MOST_LETTER_FIT = 2;
 
 /**
  * A first guess at how big the scene should stand, from how far away it is.
@@ -133,6 +144,7 @@ const LEAST_FIT = 1 / MOST_FIT;
 export function sceneScaleForDistance(
   distance: number,
   limits?: { readonly min: number; readonly max: number },
+  most = MOST_FIT,
 ): number {
   if (!Number.isFinite(distance) || distance <= 0) return 1;
   // Held inside the placeable range before anything is computed, so a hit the
@@ -147,5 +159,95 @@ export function sceneScaleForDistance(
   // the range is about where a surface may be tapped at all — five metres is a
   // real floor across a real room, and refusing it would be refusing the tap.
   // It is only the size that must not run away with it.
-  return Math.min(MOST_FIT, Math.max(LEAST_FIT, ratio ** FOLLOW));
+  return Math.min(most, Math.max(1 / most, ratio ** FOLLOW));
+}
+
+/** Reused, so asking what the phone can see allocates nothing. */
+const LENS = new Matrix4();
+const FOOT = new Vector4();
+const RISE = new Vector4();
+
+/**
+ * The spot, and one metre straight up from it, as the lens sees them.
+ *
+ * A point `h` metres above the spot is `FOOT + h * RISE`. It is drawn at `x / w`
+ * and `y / w`, and its `w` is how far in front of the phone it is.
+ */
+function look(camera: Camera, spot: Vector3): void {
+  LENS.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  FOOT.set(spot.x, spot.y, spot.z, 1).applyMatrix4(LENS);
+  RISE.set(0, 1, 0, 0).applyMatrix4(LENS);
+}
+
+/**
+ * How high above a spot something may stand before it passes a given height in
+ * the picture, in metres.
+ *
+ * `share` is counted the way the screen is: 0 is its middle and 1 its top edge.
+ * The answer is in the room rather than on the glass, because that is what a
+ * scene standing in the room has to be told.
+ *
+ * **The question every fixed height forgot to ask.** A phone pointed at a desk
+ * an arm's length away sees about a third of a metre above it, and at a floor
+ * two metres off it sees well over a metre. Any one number is wrong for one of
+ * them.
+ */
+export function roomAbove(camera: Camera, spot: Vector3, share: number): number {
+  look(camera, spot);
+  // `(foot.y + h * rise.y) / (foot.w + h * rise.w) = share`, solved for `h`.
+  const climb = RISE.y - share * RISE.w;
+  // Looking nearly straight up, going higher never gets there.
+  if (climb <= 0) return Infinity;
+  return Math.max(0, (share * FOOT.w - FOOT.y) / climb);
+}
+
+/**
+ * How many metres across the picture is, level with something standing so high
+ * above the spot.
+ *
+ * Level with it and not with the spot: what floats above a table is nearer to a
+ * phone looking down on it than the table is, and on an upright phone that is
+ * the difference between a whole genie and half of one.
+ */
+export function roomAcross(camera: Camera, spot: Vector3, height: number): number {
+  look(camera, spot);
+  const away = Math.max(0, FOOT.w + height * RISE.w);
+  return (2 * away) / (camera.projectionMatrix.elements[0] as number);
+}
+
+/** How high a genie and a letter hover in the letters' scenes, more or less. */
+const LETTERS_HOVER = 0.15;
+/**
+ * What the letters' scenes need across, in metres at the designed size: the
+ * question, which is a genie and a letter, and then the answer, when a picture
+ * of the word comes to stand beside them.
+ *
+ * Both are twice the longer side, because the tapped spot is in the middle of
+ * the picture. The second is what the preview frames for the same scene.
+ */
+const QUESTION_WIDTH = 0.6;
+const ANSWER_WIDTH = 0.72;
+
+/**
+ * How big a genie and a letter should stand where they were put.
+ *
+ * On a desk, the size they were designed at. On a floor across the room they
+ * grow for as long as everything still to come fits in the picture. And the
+ * genie is never cut in half by the edge of an upright phone.
+ */
+export function sceneScaleForLetters(
+  camera: Camera,
+  spot: Vector3,
+  distance: number,
+  limits?: PlacementLimits,
+): number {
+  const across = roomAcross(camera, spot, LETTERS_HOVER);
+  const grown = Math.min(
+    sceneScaleForDistance(distance, limits, MOST_LETTER_FIT),
+    across / ANSWER_WIDTH,
+  );
+  return Math.min(
+    Math.max(sceneScaleForDistance(distance, limits), grown),
+    across / QUESTION_WIDTH,
+  );
 }

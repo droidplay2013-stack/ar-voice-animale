@@ -26,7 +26,7 @@ describe('the noises the dog answers, on screen', () => {
     const { legend, resources } = mount();
     const text = legend.textContent ?? '';
 
-    for (const noise of ['صفير', 'تصفيقة', 'فرقعة', 'نفخة']) {
+    for (const noise of ['صفير', 'تصفيقة', 'فرقعة لسان', 'نفخة']) {
       expect(text, `«${noise}» is missing`).toContain(noise);
     }
     // And the consequence, which is the half that makes it worth reading.
@@ -37,7 +37,7 @@ describe('the noises the dog answers, on screen', () => {
   });
 
   it('says the two strikes do the same thing, on one row', () => {
-    // A clap and a snap now both lay the dog down, and the half-second wait
+    // A clap and the tongue now both lay the dog down, and the half-second wait
     // that used to tell one clap from two is gone. Two rows with the same
     // consequence would read as two different tricks and send a child looking
     // for the difference between them.

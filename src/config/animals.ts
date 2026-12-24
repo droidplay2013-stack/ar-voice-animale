@@ -150,9 +150,9 @@ export const ANIMALS: readonly AnimalDefinition[] = Object.freeze([
     },
     sounds: {
       [AnimalSound.Bark]: [
-        'assets/animals/dog/audio/bark-1.mp3',
-        'assets/animals/dog/audio/bark-2.mp3',
-        'assets/animals/dog/audio/bark-3.mp3',
+        'assets/animals/dog/audio/bark-1.sound',
+        'assets/animals/dog/audio/bark-2.sound',
+        'assets/animals/dog/audio/bark-3.sound',
       ],
     },
     // The model ships no bark animation, so the mouth movement is generated

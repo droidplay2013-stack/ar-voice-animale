@@ -101,7 +101,9 @@ for (const job of JOBS) {
   // The binary geometry buffer is already compact; copy it verbatim.
   for (const buffer of gltf.buffers ?? []) {
     if (!buffer.uri || buffer.uri.startsWith('data:')) continue;
-    const outputUri = job.outputGltf.replace(/\.gltf$/, '.bin');
+    // Not `.bin`: download managers take any file with that ending away from
+    // the page and hand back nothing. See `src/config/downloadManagers.test.ts`.
+    const outputUri = job.outputGltf.replace(/\.gltf$/, '.geometry');
     copyFileSync(join(sourceDir, buffer.uri), join(targetDir, outputUri));
     before += readFileSync(join(sourceDir, buffer.uri)).byteLength;
     after += readFileSync(join(targetDir, outputUri)).byteLength;

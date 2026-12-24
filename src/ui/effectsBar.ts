@@ -143,23 +143,23 @@ export function createEffectsBar(
   );
   heldDial(whistle, resources, (strength) => context.bus.emit('audio:whistle', { strength }));
 
-  // A tap, like the clap, because a snap is an instant too. The one thing it
+  // A tap, like the clap, because a click is an instant too. The one thing it
   // shows that nothing else does: the letter has a back. It is fourteen layers
   // deep and spends the rest of its life face on.
-  const snap = el(
+  const tongue = el(
     'button',
     {
-      className: 'effect effect--snap',
-      attrs: { type: 'button', 'aria-label': 'فرقع ليدور الحرف' },
+      className: 'effect effect--tongue',
+      attrs: { type: 'button', 'aria-label': 'فرقع بلسانك مرّتين ليدور الحرف' },
     },
     [
-      el('span', { className: 'effect__icon', text: '🤌' }),
-      el('span', { className: 'effect__label', text: 'فرقعة' }),
+      el('span', { className: 'effect__icon', text: '👅' }),
+      el('span', { className: 'effect__label', text: 'فرقعة اللسان' }),
     ],
   );
-  const onSnap = (): void => context.bus.emit('audio:snap', {});
-  snap.addEventListener('click', onSnap);
-  resources.addFn(() => snap.removeEventListener('click', onSnap));
+  const onTongue = (): void => context.bus.emit('audio:tongue', {});
+  tongue.addEventListener('click', onTongue);
+  resources.addFn(() => tongue.removeEventListener('click', onTongue));
 
   // because breath lasts: the dust scatters for as long as it is held and
   // settles the moment it is let go.
@@ -180,7 +180,7 @@ export function createEffectsBar(
   return el('nav', { className: 'effects', attrs: { 'aria-label': 'مؤثرات' } }, [
     shout,
     clap,
-    snap,
+    tongue,
     whistle,
     blow,
   ]);

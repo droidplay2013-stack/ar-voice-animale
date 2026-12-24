@@ -46,6 +46,18 @@ describe('how big the whole scene stands', () => {
     expect(readSceneScale(store)).toBeCloseTo(1.8);
   });
 
+  it('keeps the dog’s size and the letters’ size apart', () => {
+    // One shared number carried the small desk dog into the letter quiz.
+    const kept = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    };
+    writeSceneScale(0.5, store, 'dog');
+    expect(readSceneScale(store, 'dog')).toBe(0.5);
+    expect(readSceneScale(store, 'letters')).toBe(1);
+  });
+
   it('refuses a size there is nothing to see at', () => {
     // A seven-centimetre genie at a fifth is a speck under the resolution the
     // dust is drawn at; at four times it is taller than the gap between a

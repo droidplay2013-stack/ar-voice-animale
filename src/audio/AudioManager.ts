@@ -29,6 +29,9 @@ export interface PlayOptions {
  * waveform, which is what keeps a mouth movement in sync with the sound instead
  * of merely near it.
  */
+/** How late a sound's own `ended` may be before it is taken as lost. */
+const LATE_MS = 1000;
+
 export interface Playback {
   /** Loudness right now, roughly 0..1. Always 0 without `analyse: true`. */
   readonly level: number;
@@ -39,7 +42,11 @@ class AnalysedPlayback implements Playback {
   private ended = false;
   private readonly samples: Uint8Array<ArrayBuffer>;
 
-  constructor(private readonly analyser: AnalyserNode | undefined) {
+  constructor(
+    private readonly analyser: AnalyserNode | undefined,
+    /** When, on the page's clock, it must be over whatever anybody reported. */
+    private readonly overBy: number,
+  ) {
     // Allocated once: reading the envelope every frame must not create garbage.
     this.samples = new Uint8Array(new ArrayBuffer(analyser?.fftSize ?? 0));
   }
@@ -48,8 +55,15 @@ class AnalysedPlayback implements Playback {
     this.ended = true;
   }
 
+  /**
+   * Over when the source says so, or when it could not still be playing.
+   *
+   * A phone call suspends the audio under a sound that has started, and its
+   * `ended` event then never comes. Whoever is waiting on it — the dog ignores
+   * the room while it barks — would wait for the rest of the session.
+   */
   get finished(): boolean {
-    return this.ended;
+    return this.ended || performance.now() > this.overBy;
   }
 
   get level(): number {
@@ -159,8 +173,10 @@ export class AudioManager implements Disposable {
     }
     gain.connect(this.master);
 
-    const playback = new AnalysedPlayback(analyser);
-    source.start(context.currentTime + Math.max(options.delaySeconds ?? 0, 0));
+    const delay = Math.max(options.delaySeconds ?? 0, 0);
+    const seconds = delay + buffer.duration / source.playbackRate.value;
+    const playback = new AnalysedPlayback(analyser, performance.now() + seconds * 1000 + LATE_MS);
+    source.start(context.currentTime + delay);
     source.onended = () => {
       playback.markEnded();
       source.disconnect();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ArduinoLoop, SAMPLES } from './arduinoLoop';
+import { ArduinoLoop, READS } from './arduinoLoop';
 import { digitise, TrimPot } from './ArduinoTransport';
 import { BoardEar, parseReading } from './boardReadings';
 
@@ -48,7 +48,7 @@ function noise(seed: number): () => number {
 
 interface Heard {
   readonly clap: number;
-  readonly snap: number;
+  readonly tongue: number;
   readonly whistle: number;
   readonly blow: number;
   readonly loudest: number;
@@ -60,10 +60,10 @@ function hear(windows: number, gen: (t: number) => number): Heard {
   const pot = new TrimPot();
   const loop = new ArduinoLoop();
   const ear = new BoardEar();
-  const counts = new Int16Array(SAMPLES);
+  const counts = new Int16Array(READS);
   const lines: string[] = [];
   let clap = 0;
-  let snap = 0;
+  let tongue = 0;
   let whistle = 0;
   let blow = 0;
   let loudest = 0;
@@ -79,12 +79,12 @@ function hear(windows: number, gen: (t: number) => number): Heard {
     if (!reading) continue;
     const sound = ear.hear(reading);
     if (sound.clap) clap += 1;
-    if (sound.snap) snap += 1;
+    if (sound.tongue) tongue += 1;
     if (sound.whistle > 0) whistle += 1;
     if (sound.blow > 0) blow += 1;
     if (sound.level > loudest) loudest = sound.level;
   }
-  return { clap, snap, whistle, blow, loudest, lines };
+  return { clap, tongue, whistle, blow, loudest, lines };
 }
 
 /** The room, always there under everything. */
@@ -150,7 +150,7 @@ describe('what the simulated board hears, from a waveform', () => {
     const heard = hear(40, room());
 
     expect(heard.loudest).toBe(0);
-    expect(heard.clap + heard.snap + heard.whistle + heard.blow).toBe(0);
+    expect(heard.clap + heard.tongue + heard.whistle + heard.blow).toBe(0);
   });
 
   it('gives the judgement numbers it can actually divide', () => {
@@ -160,72 +160,51 @@ describe('what the simulated board hears, from a waveform', () => {
     const heard = hear(40, hit(thump, 2.5, 0.8, 0.9));
     const levels = heard.lines.map((line) => parseReading(line)?.level ?? 0);
 
-    // Measured at 39 with the pot, and at 5 without it — and `ArduinoLoop`
+    // Measured at 19 with the pot, and at 5 without it — and `ArduinoLoop`
     // truncates to integers, so five counts is one significant figure.
-    expect(Math.max(...levels)).toBeGreaterThan(30);
+    expect(Math.max(...levels)).toBeGreaterThan(15);
   });
 
   it('hears a clap once, at arm’s length and across a room', () => {
     for (const amplitude of [0.4, 0.9]) {
       const heard = hear(40, hit(thump, 2.5, 0.8, amplitude));
-      expect(heard.clap + heard.snap, `amplitude ${amplitude}`).toBe(1);
+      expect(heard.clap + heard.tongue, `amplitude ${amplitude}`).toBe(1);
       expect(heard.whistle + heard.blow, `amplitude ${amplitude}`).toBe(0);
     }
   });
 
-  it('hears a snap as a snap, by how little air a fingertip moves', () => {
-    // **A snap at 0.9 was what this test used to ask for, and 0.9 is a clap.**
-    // The old rule read shape and did not care how loud the thing was, so the
-    // test could hand it a fingertip with the force of two palms and expect the
-    // right answer. The rule now reads loudness, because loudness is the one
-    // thing that actually separates them (see `CLAP_JUMP`), so the test has to
-    // hand it a snap's strength as well as a snap's shape.
-    const heard = hear(40, hit(crack, 1.0, 0.3, 0.25));
-
-    expect(heard.snap).toBe(1);
-    expect(heard.clap).toBe(0);
-  });
-
-  it('cannot tell a soft clap from a hard snap, and says so', () => {
-    // **The limit, written down rather than hidden.** Two palms meeting gently
-    // and a fingertip cracking hard put the same amount of air in the room, and
-    // the board is given three numbers at ten thousand samples a second: the
-    // brightness that would separate them is above its Nyquist and gone. What
-    // it can always tell is that *something was struck*, and that is what this
-    // asserts. A wrong lamp is a wrong lamp; a silent board is a child
-    // concluding the game is broken.
-    for (const shape of [thump, crack]) {
-      const heard = hear(40, hit(shape, 1.8, 0.5, 0.3));
-      expect(heard.clap + heard.snap).toBe(1);
+  it('hears a finger snap as a clap, near or far', () => {
+    for (const amplitude of [0.25, 0.4, 0.8]) {
+      const heard = hear(60, hit(crack, 3, 1, amplitude));
+      expect([heard.clap, heard.tongue], `amplitude ${amplitude}`).toEqual([1, 0]);
     }
   });
 
-  it('calls a far-off snap a clap rather than dropping it', () => {
-    // **The measured boundary, and it is a probability rather than a line.** A
-    // snap at mid-distance lands on a crest of 9.4 to 10.2 against the clap's
-    // 7.8 to 8.9, so `SNAP_CREST` at 9.0 separates them — but the room's hiss
-    // joins the window's RMS and moves the crest by enough, often enough, that
-    // some of those snaps come out the clap side. Run thirty times, this
-    // assertion holds and the strict one does not.
-    //
-    // It is the right failure of the two available. The wrong lamp says the
-    // board heard something and read it generously; a dropped hit says the
-    // board is broken, and a child would stop trying.
-    const heard = hear(40, hit(crack, 1.0, 0.3, 0.4));
+  it('hears two quick clicks as the tongue, and two quick claps as two claps', () => {
+    const twice = (shape: (t: number) => number) => {
+      const one = hit(shape, 6, 2, 0.4);
+      const two = hit(shape, 6, 2, 0.4, 9);
+      return (t: number) => (t < 0.45 ? one(t) : two(t - 0.25));
+    };
+    const tongue = hear(70, twice(band(4000, 6000)));
+    expect([tongue.clap, tongue.tongue]).toEqual([0, 1]);
+    const hands = hear(70, twice(thump));
+    expect([hands.clap, hands.tongue]).toEqual([2, 0]);
+  });
 
-    expect(heard.clap + heard.snap).toBe(1);
-    expect(heard.whistle + heard.blow).toBe(0);
+  it('does not take a knock on a table for hands', () => {
+    const heard = hear(60, hit(band(80, 400), 30, 10, 0.6));
+    expect(heard.clap + heard.tongue).toBe(0);
   });
 
   it('still hears a quiet hit, because a peak survives what an RMS does not', () => {
-    // A hit at a sixth of full scale — a soft clap across a room — has a window
-    // RMS of about thirteen counts, which is the room's own order of magnitude.
-    // Its *peak* is over a hundred against the room's sixteen, and that is the
-    // number the hit is found by. See `HIT_PEAK_FLOOR`.
+    // A hit at a quarter of full scale — a soft clap across a room — has a window
+    // RMS on the room's own order of magnitude. Its *peak* towers over the
+    // room's, and that is the number the hit is found by.
     for (const shape of [thump, crack]) {
-      const heard = hear(40, hit(shape, 1.5, 0.5, 0.15));
+      const heard = hear(60, hit(shape, 3, 1, 0.25));
 
-      expect(heard.clap + heard.snap).toBe(1);
+      expect(heard.clap + heard.tongue).toBe(1);
       // And nothing sustained: a hit is not a blow, however it is found.
       expect(heard.whistle + heard.blow).toBe(0);
     }
@@ -237,7 +216,7 @@ describe('what the simulated board hears, from a waveform', () => {
 
     expect(heard.whistle).toBeGreaterThan(25);
     expect(heard.blow).toBe(0);
-    expect(heard.clap + heard.snap).toBe(0);
+    expect(heard.clap + heard.tongue).toBe(0);
   });
 
   it('hears the blow a child actually makes, right at the microphone', () => {
@@ -262,7 +241,7 @@ describe('what the simulated board hears, from a waveform', () => {
     // so, with one window of slack for the arithmetic and none for a gap.
     expect(heard.blow).toBeGreaterThanOrEqual(26);
     expect(heard.whistle).toBe(0);
-    expect(heard.clap + heard.snap).toBe(0);
+    expect(heard.clap + heard.tongue).toBe(0);
   });
 
   it('hears hissy breath as breath too, further from the mouth', () => {
@@ -313,7 +292,7 @@ describe('what the simulated board hears, from a waveform', () => {
     );
 
     expect(heard.clap).toBe(0);
-    expect(heard.snap).toBe(0);
+    expect(heard.tongue).toBe(0);
     expect(heard.whistle).toBe(0);
     expect(heard.blow).toBe(0);
   });

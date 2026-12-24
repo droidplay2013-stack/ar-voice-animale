@@ -4,6 +4,7 @@ import type { Disposable } from '@/core/Disposable';
 import type { Logger } from '@/core/Logger';
 import { GuideCharacter, type GuideExpression } from './GuideCharacter';
 import { LetterDust } from './LetterDust';
+import { OPENING_LETTER_HEIGHT, OPENING_MAX_WIDTH } from './letterSize';
 
 export interface IntroLine {
   readonly text: string;
@@ -70,6 +71,39 @@ interface Beat {
  */
 export const GUIDE_LOCAL_HEIGHT = 0.52;
 
+/** How high the letter's middle hangs inside the show, a little under his face. */
+export const LETTER_LOCAL_HEIGHT = 0.46;
+
+/** How far he reaches either side of his middle, hands and all, in show units. */
+const GUIDE_REACH = 0.08;
+
+/** How far an ordinary letter does. The widest reaches a little further. */
+const LETTER_REACH = 0.09;
+
+/**
+ * How far in front of the letter he floats: a little behind it.
+ *
+ * He stood eight centimetres nearer to the child than the letter he was showing
+ * them, and it showed: «يبدو المساعد اقرب الي من السديم والحرف … اجعل المساعد
+ * بجانب السديم يعني ابعدها قليلا».
+ */
+const GUIDE_DEPTH = -0.04;
+
+/**
+ * And how big his face is, in show units. Smaller than the letter beside it: a
+ * face bigger than everything around it looks nearer wherever it stands.
+ */
+const GUIDE_RADIUS = 0.05;
+
+/**
+ * How many grains this show's dust has.
+ *
+ * More than any other mode's, because its cloud is more than twice as wide and
+ * the same handful spread over it was mostly gaps: «اجعل السديم في فقرة الكلب
+ * يكون اكثر كثافة … بدون التاثير على باقي الفقرات».
+ */
+const DUST_COUNT = 18_000;
+
 export class IntroShow implements Disposable {
   readonly object3D = new Group();
 
@@ -92,14 +126,15 @@ export class IntroShow implements Disposable {
     // empty space between them: the separation is what makes it read as
     // presenting something rather than wearing it.
     this.guide = new GuideCharacter({
-      center: options.guideCenter ?? new Vector3(-0.3, GUIDE_LOCAL_HEIGHT, 0.08),
+      center: options.guideCenter ?? new Vector3(-0.3, GUIDE_LOCAL_HEIGHT, GUIDE_DEPTH),
+      radius: GUIDE_RADIUS,
       sparkleCount: options.guideSparkles ?? 110,
     });
     this.dust = new LetterDust({
-      center: options.dustCenter ?? new Vector3(0.17, 0.46, 0),
-      ...(options.dustCount !== undefined ? { count: options.dustCount } : {}),
-      letterHeight: options.letterHeight ?? 0.27,
-      maxWidth: options.stageWidth ?? 0.34,
+      center: options.dustCenter ?? new Vector3(0.17, LETTER_LOCAL_HEIGHT, 0),
+      count: options.dustCount ?? DUST_COUNT,
+      letterHeight: options.letterHeight ?? OPENING_LETTER_HEIGHT,
+      maxWidth: options.stageWidth ?? OPENING_MAX_WIDTH,
     });
 
     this.object3D.add(this.guide.object3D, this.dust.object3D);
@@ -161,10 +196,20 @@ export class IntroShow implements Disposable {
     // roughly centred. Pinning each to its own fraction of the frame width —
     // which is what this used to do — drives them to opposite edges as the
     // window widens and opens a hole in the middle of the composition.
-    const spread = clamp(halfWidth * 0.42, 0.26, 0.36);
+    //
+    // The near end is the letter quiz's own. The letter is a third smaller than
+    // it was, so the two no longer need more room than that — and an upright
+    // phone at a desk has no more to give.
+    const spread = clamp(halfWidth * 0.42, 0.22, 0.36);
 
-    this.guide.setCenter(new Vector3(-spread, GUIDE_LOCAL_HEIGHT, 0.08));
-    this.dust.setCenter(new Vector3(spread * 0.55, 0.46, 0));
+    const letterAt = spread * 0.55;
+
+    // Moved over together until both ends are as far from the middle, because
+    // he stands further out than the letter does. Hung unevenly, he was the one
+    // an upright phone cut in half.
+    const over = (spread + GUIDE_REACH - (letterAt + LETTER_REACH)) / 2;
+    this.guide.setCenter(new Vector3(over - spread, GUIDE_LOCAL_HEIGHT, GUIDE_DEPTH));
+    this.dust.setCenter(new Vector3(over + letterAt, LETTER_LOCAL_HEIGHT, 0));
   }
 
   play(request: IntroRequest): void {

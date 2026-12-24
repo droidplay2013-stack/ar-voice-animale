@@ -62,7 +62,7 @@ describe('the simulator’s signal chain, drawn', () => {
     const chain = createSignalChain();
     const under = chain.element.querySelectorAll('.chain__under')[3] as HTMLElement;
 
-    expect(under.textContent).toBe('R level zcr peak');
+    expect(under.textContent).toBe('R level zcr peak edge');
 
     chain.show(monitor(['R 8 3 14', 'R 401 56 519']));
     expect(under.textContent).toBe('R 401 56 519');
@@ -75,7 +75,7 @@ describe('the simulator’s signal chain, drawn', () => {
     chain.show(monitor(['R 401 56 519']));
     chain.clear();
 
-    expect(under.textContent).toBe('R level zcr peak');
+    expect(under.textContent).toBe('R level zcr peak edge');
     expect(chain.element.classList.contains('chain--live')).toBe(false);
   });
 

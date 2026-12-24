@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brightness, looksLikeWhistle } from './spectrumShape';
+import { looksLikeWhistle } from './spectrumShape';
 
 const BINS = 512;
 /** 1024-point FFT at 44.1 kHz — what `MicLevel` actually asks for. */
@@ -31,43 +31,6 @@ const voice = (spacing = 10): Float32Array =>
 // accidental "harmonics" in half to five-sixths of all frames. The period is
 // read in the time domain now; see `periodicity.ts`, whose fixtures are
 // waveforms, which cannot be shaped to flatter a rule.
-
-describe('telling a snap from a clap', () => {
-  // Both are unvoiced transients a few hundredths of a second long. Nothing
-  // about loudness or pitch separates them; the body does. Two palms move air,
-  // so a clap is a thump with a crack on top. A snap is skin slapping a palm
-  // after the nail lets go — almost no air moves, and nearly all of what
-  // arrives is crack.
-  it('calls a snap bright', () => {
-    const snap = spectrum((i) => (i > 50 ? -12 : -70));
-    expect(brightness(snap, BIN_HZ, scratch())).toBeGreaterThan(0.8);
-  });
-
-  it('does not call a clap bright', () => {
-    // A thump underneath, and a crack over it that is real but much quieter.
-    const clap = spectrum((i) => (i < 20 ? -8 : -26));
-    expect(brightness(clap, BIN_HZ, scratch())).toBeLessThan(0.5);
-  });
-
-  it('does not call a voice bright', () => {
-    // A real voice loses energy steadily as the harmonics climb, and its
-    // formants sit below two kilohertz. The plain fixture above gives every
-    // harmonic the same height, which no throat does, and lands exactly on the
-    // boundary as a result.
-    //
-    // Strictly this path cannot be reached — the snap-or-clap question is only
-    // asked of sound already found to be unvoiced — but a voice that did slip
-    // through must not come out as a snap.
-    const real = spectrum((i) => (i % 10 === 0 && i > 8 && i < 90 ? -5 - i * 0.5 : -80));
-    expect(brightness(real, BIN_HZ, scratch())).toBeLessThan(0.5);
-  });
-
-  it('answers zero rather than throwing on nothing', () => {
-    expect(brightness(new Float32Array(0), BIN_HZ, scratch())).toBe(0);
-    expect(brightness(spectrum(() => -20), 0, scratch())).toBe(0);
-  });
-});
-
 
 describe('telling a whistle from everything else', () => {
   // A whistle is the purest sound a person makes without an instrument: one

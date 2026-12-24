@@ -234,8 +234,8 @@ describe('IntroShow', () => {
 
       for (const halfWidth of [0.3, 0.44, 0.9, 1.8]) {
         show.layout(halfWidth);
-        // The guide's halo reaches ~0.16 m; the stage's text ~0.14 m.
-        const gap = stageX(show) - 0.14 - (guideX(show) + 0.16);
+        // Hands and all he reaches 0.08; an ordinary letter 0.09.
+        const gap = stageX(show) - 0.09 - (guideX(show) + 0.08);
         expect(gap, `half-width ${halfWidth}`).toBeGreaterThan(0.05);
       }
       show.dispose();

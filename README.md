@@ -31,7 +31,7 @@ Five modes, reached from one start page:
 | **المهمّات** | **Not built.** The row says «قريباً» and is styled as pending on purpose. |
 
 After any correct answer the shape stays and is played with by sound alone:
-**clap, shout, whistle, blow, snap.** Nothing moves on to the next round until
+**clap, shout, whistle, blow, click your tongue twice.** Nothing moves on to the next round until
 the child presses **التالي** — the playing is half the point.
 
 ## How it hears, and how it speaks
@@ -77,7 +77,7 @@ Anthropic key the guide falls back to scripted lines and everything still works.
 | The dog: loading, real-world scaling, clip slicing, barking, audio-driven jaw | ✅ |
 | Talking to the dog in Arabic — 13 commands, matched locally | ✅ |
 | Letter quizzes, Arabic and English, answered out loud | ✅ |
-| Sound play: clap, shout, blow, snap, whistle | ✅ |
+| Sound play: clap, shout, blow, double tongue click, whistle | ✅ |
 | The guide's studio: asks for a shape, draws it in dust, rewards it in gemstone | ✅ |
 | Music party: beat analysis, dance floor, dust as notes | ✅ |
 | Two speech engines, switched from the start page | ✅ |
@@ -127,9 +127,9 @@ child cannot tell which answered except by how the sentences read. Set
 
 The child answers out loud. Both letter quizzes listen for the spoken letter
 and accept it when they recognise it; the dog listens for its thirteen
-commands; and five sound effects — a clap, a shout, a blow, a finger-snap and a
-whistle — are told apart by the *shape* of the sound rather than by loudness
-alone, so a snap and a clap do different things. Tapping still works
+commands; and five sound effects — a clap, a shout, a blow, a double click of the
+tongue and a whistle — are told apart by the *shape* of the sound rather than by loudness
+alone, so a tongue click and a clap do different things. Tapping still works
 everywhere: speaking is a second way in, never the only one.
 
 On Android the microphone cannot be shared, so recognition and the sound

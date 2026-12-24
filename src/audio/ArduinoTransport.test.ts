@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogLevel, Logger, MemorySink } from '@/core/Logger';
 import { ArduinoTransport, type SampleSource } from './ArduinoTransport';
 import { BoardRoomSense } from './BoardRoomSense';
-import { ADC_MAX, ADC_MIDPOINT, SAMPLES } from './arduinoLoop';
+import { ADC_MAX, ADC_MIDPOINT, READS } from './arduinoLoop';
 import { BoardEar, parseReading } from './boardReadings';
 
 /** A microphone that hands back whatever it is told to, at a rate it is told. */
@@ -90,8 +90,8 @@ describe('the board that is not there', () => {
     // every reading quantised to one significant figure.
     //
     // A quiet sine, a twentieth of full scale: straight onto the ADC that is an
-    // RMS near eighteen counts, and through the preamp near a hundred and
-    // forty. Nothing between those is ambiguous.
+    // RMS near eighteen counts, and through the preamp near
+    // seventy. Nothing between those is ambiguous.
     const board = new ArduinoTransport(logger(), new Tape(48000, singing(1400, 48000, 0.05)));
     const lines: string[] = [];
     await board.open((line) => lines.push(line));
@@ -100,7 +100,7 @@ describe('the board that is not there', () => {
 
     const reading = parseReading(lines[0] ?? '');
     expect(reading).toBeDefined();
-    expect(reading!.level).toBeGreaterThan(100);
+    expect(reading!.level).toBeGreaterThan(50);
   });
 
   it('keeps a microphone louder than the ADC inside the ADC', async () => {
@@ -261,8 +261,8 @@ describe('the board that is not there', () => {
     expect(asked.length).toBeGreaterThan(0);
     // 20 ms at 48 kHz. Not `fftSize`, which is longer than a window.
     for (const count of asked) expect(count).toBe(960);
-    // And it decimates that to the board's 200 regardless.
-    expect(SAMPLES).toBe(200);
+    // And it decimates that to the board's 400 regardless.
+    expect(READS).toBe(400);
     void board.close();
   });
 });

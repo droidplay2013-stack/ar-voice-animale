@@ -67,13 +67,12 @@ export const DEMO_ROOM: readonly Scene[] = Object.freeze([
   // A second of room. `R level zcr peak`.
   { reading: 'R 8 3 14', windows: 50 },
   // A clap: brief, so its peak towers over its own RMS, and not bright.
-  { reading: 'R 150 18 900', windows: 2 },
+  { reading: 'R 150 18 900 90', windows: 1 },
   { reading: 'R 8 3 14', windows: 40 },
-  // A snap: a hit, clearly — five times the room's peak — but a fraction of
-  // the air two palms move, which is what `CLAP_JUMP` reads. It is *not*
-  // brighter in the window's crossing count, and its shape is not the giveaway
-  // either: both were tried on this question and neither can answer it.
-  { reading: 'R 20 18 70', windows: 2 },
+  // The tongue, twice: as brief as the clap, and more than twice as bright.
+  { reading: 'R 90 90 400 130', windows: 1 },
+  { reading: 'R 8 3 14', windows: 11 },
+  { reading: 'R 90 90 400 130', windows: 1 },
   { reading: 'R 8 3 14', windows: 40 },
   // A whistle, held: in the band, and barely wandering.
   { reading: 'R 400 56 520', windows: 60 },

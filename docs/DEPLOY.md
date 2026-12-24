@@ -33,9 +33,10 @@ Someone with the account has to do these; they involve a login.
    | Name | Value | Why |
    |---|---|---|
    | `ELEVENLABS_API_KEY` | the new key | Hearing with no tone, and no sentence cut at the first pause. |
+   | `ELEVENLABS_API_KEY_BACKUP` | a key from a second account, if there is one | Taken up by itself when the first runs out of credit. |
    | `ANTHROPIC_API_KEY` | a Console key, if there is one | The genie answers what the local matcher could not place. Without it he uses scripted lines and everything still works. |
 
-   Both are server-side. **Never give either a `VITE_` prefix** — Vite inlines
+   All are server-side. **Never give any of them a `VITE_` prefix** — Vite inlines
    every `VITE_*` variable into the public JavaScript, so that would publish the
    key to anyone who opens the page.
 

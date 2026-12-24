@@ -11,7 +11,7 @@ import type { RoomSound } from './MicLevel';
 const room = (level: number, extra: Partial<RoomSound> = {}): RoomSound => ({
   level,
   clap: false,
-  snap: false,
+  tongue: false,
   blow: 0,
   whistle: 0,
   ...extra,
@@ -29,12 +29,12 @@ describe('the sensitivity gate', () => {
   const into = emptySound();
 
   it('silences everything when it is muted', () => {
-    const loud = room(1, { clap: true, snap: true, blow: 1, whistle: 1 });
+    const loud = room(1, { clap: true, tongue: true, blow: 1, whistle: 1 });
     const heard = gate(loud, 0, into);
 
     expect(heard.level).toBe(0);
     expect(heard.clap).toBe(false);
-    expect(heard.snap).toBe(false);
+    expect(heard.tongue).toBe(false);
     expect(heard.blow).toBe(0);
     expect(heard.whistle).toBe(0);
   });
@@ -86,16 +86,28 @@ describe('the sensitivity gate', () => {
     // A door closing in another room is a clap by every shape test there is.
     // What separates it from a child's hands is that the room was quiet — so
     // this is the gate as an adult who has met that door sets it.
-    const distant = room(0.1, { clap: true, snap: true });
+    const distant = room(0.1, { clap: true, tongue: true });
     const heard = gate(distant, 0.5, into);
 
     expect(heard.clap).toBe(false);
-    expect(heard.snap).toBe(false);
+    expect(heard.tongue).toBe(false);
   });
 
   it('lets a hit through once the room is loud enough for it', () => {
     const near = room(0.8, { clap: true });
     expect(gate(near, DEFAULT_SENSITIVITY, into).clap).toBe(true);
+  });
+
+  it('does not switch claps, whistles and breath off when it is turned down a little', () => {
+    // None of the three is a voice, so `level` stays at zero through all of
+    // them — and it was `level` they were judged by. One notch below full and
+    // the child could clap for ever.
+    const clap = room(0, { clap: true, force: 0.5, loud: 0.9 });
+    expect(gate(clap, 0.8, into).clap).toBe(true);
+    const breath = room(0, { blow: 1, loud: 0.6 });
+    expect(gate(breath, 0.8, into).blow).toBeGreaterThan(0.5);
+    // Turned well down, a faint knock-about strike is what it is there to stop.
+    expect(gate(room(0, { clap: true, force: 0.1, loud: 0.9 }), 0.5, into).clap).toBe(false);
   });
 
   it('demands more as the setting goes down', () => {
@@ -124,14 +136,14 @@ describe('remembering the sensitivity', () => {
     // Not merely "roughly unchanged": the same numbers, so nothing that was
     // tuned against the raw reading has to be tuned again.
     const target = emptySound();
-    const loud = room(0.42, { blow: 0.33, whistle: 0.77, clap: true, snap: true });
+    const loud = room(0.42, { blow: 0.33, whistle: 0.77, clap: true, tongue: true });
     const heard = gate(loud, DEFAULT_SENSITIVITY, target);
 
     expect(heard.level).toBeCloseTo(0.42, 10);
     expect(heard.blow).toBeCloseTo(0.33, 10);
     expect(heard.whistle).toBeCloseTo(0.77, 10);
     expect(heard.clap).toBe(true);
-    expect(heard.snap).toBe(true);
+    expect(heard.tongue).toBe(true);
 
     // Including the quietest sound the FFT reports at all, which earlier
     // defaults erased.

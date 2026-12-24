@@ -55,8 +55,24 @@ describe('choosing how the game hears, from the start page', () => {
     expect(cards(root)).toHaveLength(2);
     // Named in engineering terms rather than «سريع» and «دقيق», which would be
     // a guess dressed as a fact.
-    expect(card(root, 'server').textContent).toContain('Scribe');
+    expect(card(root, 'server').textContent).toContain('ElevenLabs');
     expect(card(root, 'device').textContent).toContain('Web Speech API');
+    screen.dispose();
+  });
+
+  it('puts the local engine first, and starts the highlight under it', () => {
+    // Two facts that only mean anything together. The highlight is one pane that
+    // rests under the first choice and slides to the second, so a stylesheet
+    // still naming the old second choice lights up the engine that is *off*.
+    const { root, screen } = mount();
+    expect(cards(root).map((each) => each.getAttribute('data-engine'))).toEqual([
+      'device',
+      'server',
+    ]);
+
+    const css = readFileSync(join(process.cwd(), 'src/ui/styles/main.css'), 'utf8');
+    const slides = [...css.matchAll(/^\.asr__choices\[data-live='(\w+)'\]::before/gm)];
+    expect(slides.map((rule) => rule[1])).toEqual(['server']);
     screen.dispose();
   });
 

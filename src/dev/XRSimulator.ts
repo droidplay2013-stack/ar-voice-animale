@@ -36,15 +36,21 @@ const WALK_SPEED = 1.6;
 /** Radians of turn per pixel dragged. */
 const LOOK_SPEED = 0.0032;
 /**
- * Horizontal field of view, degrees — roughly a phone's rear camera.
+ * Field of view along the **longer** side of the picture, degrees — roughly a
+ * phone's rear camera.
  *
- * Horizontal, not vertical, because that is what a real camera holds constant:
- * the sensor and lens do not change when the device is turned. Fixing the
+ * The longer side, because that is what a real camera holds constant: the
+ * sensor and lens do not change when the device is turned. Fixing the
  * *vertical* angle instead quietly widens the view on a laptop's wide window,
  * and a too-wide view is exactly what makes a room read as a doll's house seen
  * from above — everything small, far away, and lower than it should be.
+ *
+ * Fixing the *horizontal* one, which is what this did, is the same mistake for
+ * an upright window: a phone held upright sees 32 degrees across, not 65. So
+ * everything here looked half the size it is on the phone, and a genie the
+ * phone cuts in half at the edge of the screen had room to spare.
  */
-const HORIZONTAL_FIELD_OF_VIEW = 65;
+const LONG_FIELD_OF_VIEW = 65;
 const MAX_PITCH = Math.PI / 2 - 0.02;
 /**
  * Where the simulated phone points to begin with.
@@ -391,11 +397,11 @@ class SimulatedXRSession extends EventTarget {
       this.camera.aspect = aspect;
       this.camera.near = depthNear;
       this.camera.far = depthFar;
-      // Derive the vertical angle from the fixed horizontal one, the way a
-      // lens does. A wide window then shows more to the sides, not more of
-      // everything shrunk to fit.
-      const horizontal = MathUtils.degToRad(HORIZONTAL_FIELD_OF_VIEW);
-      this.camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(horizontal / 2) / aspect));
+      // Derive the vertical angle from the fixed long one, the way a lens does.
+      // A wide window then shows more to the sides, not more of everything
+      // shrunk to fit; an upright one shows the whole height and little across.
+      const half = Math.tan(MathUtils.degToRad(LONG_FIELD_OF_VIEW) / 2);
+      this.camera.fov = MathUtils.radToDeg(2 * Math.atan(half / Math.max(aspect, 1)));
       this.camera.updateProjectionMatrix();
     }
 

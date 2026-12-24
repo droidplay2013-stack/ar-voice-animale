@@ -25,7 +25,7 @@ const standIn = (over: Partial<RoomSense> & { monitor?: RoomSense['monitor'] } =
   stopped: 0,
   disposed: 0,
   start: () => Promise.resolve(true),
-  read: () => ({ level: 0, clap: false, snap: false, blow: 0, whistle: 0 }),
+  read: () => ({ level: 0, clap: false, tongue: false, blow: 0, whistle: 0 }),
   release: () => {},
   stop(this: { stopped: number }): void {
     this.stopped += 1;
@@ -80,7 +80,7 @@ describe('the bench on the start page', () => {
 
     expect(lamps(bench).map((lamp) => lamp.textContent)).toEqual([
       'تصفيق',
-      'فرقعة',
+      'فرقعة اللسان',
       'صفير',
       'نفخ',
     ]);
@@ -154,7 +154,7 @@ describe('the bench on the start page', () => {
     expect(ears.disposed).toBeGreaterThan(0);
   });
 
-  it('writes out the number the clap-or-snap line is drawn on', async () => {
+  it('writes out what the last strike measured, and what it was called', async () => {
     // **The reason this is on screen at all.** Which side of that line a hit
     // falls on depends on the room, the microphone and the hands, and a
     // synthesised waveform knows none of the three. Shown, it can be checked
@@ -162,8 +162,8 @@ describe('the bench on the start page', () => {
     // number, snap once, read it again.
     const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 150 18 900'], count: 9 },
-      read: () => ({ level: 0.6, clap: true, snap: false, blow: 0, whistle: 0 }),
-      lastStrike: { jump: 12.4, peak: 900, ringing: 0, said: 'clap' },
+      read: () => ({ level: 0.6, clap: true, tongue: false, blow: 0, whistle: 0 }),
+      lastStrike: { jump: 12.4, peak: 900, ringing: 0, bright: 0.7, was: 'clap' },
     });
     const bench = createBoardBench(logger(), {
       makeBoard: () => ears as unknown as RoomSense,
@@ -182,7 +182,7 @@ describe('the bench on the start page', () => {
     // threshold next to it cannot be checked by the person reading it.
     const hint = bench.element.querySelector('.bench__hint') as HTMLElement;
     expect(hint.hasAttribute('hidden')).toBe(false);
-    expect(hint.textContent).toContain('٦٫٥');
+    expect(hint.textContent).toContain('طرقتان سريعتان');
     bench.stop();
     // And it goes away with the trial, rather than hanging about as a fact
     // about a board that is no longer running.
@@ -197,7 +197,7 @@ describe('the bench on the start page', () => {
     // printed now, live, while the breath is still being made.
     const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 180 21 240'], count: 31 },
-      read: () => ({ level: 0.5, clap: false, snap: false, blow: 0.5, whistle: 0 }),
+      read: () => ({ level: 0.5, clap: false, tongue: false, blow: 0.5, whistle: 0 }),
       lastSustain: { crossings: 21.4, wander: 0.93, said: 'blow' },
     });
     const bench = createBoardBench(logger(), {
@@ -225,7 +225,7 @@ describe('the bench on the start page', () => {
   it('shows the board\u2019s own lines once it is running', async () => {
     const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 400 56 520'], count: 42 },
-      read: () => ({ level: 0.5, clap: false, snap: false, blow: 0, whistle: 0.8 }),
+      read: () => ({ level: 0.5, clap: false, tongue: false, blow: 0, whistle: 0.8 }),
     });
     const bench = createBoardBench(logger(), {
       makeBoard: () => ears as unknown as RoomSense,

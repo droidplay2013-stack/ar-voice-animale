@@ -109,6 +109,25 @@ describe('AudioManager', () => {
     expect(playback?.level).toBe(0);
   });
 
+  it('gives up on a sound whose end is never reported', async () => {
+    // A phone call suspends the audio mid-bark and `ended` never fires. The dog
+    // ignores the room while it barks, so it stayed deaf from then on.
+    installFakeAudio();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    try {
+      const audio = new AudioManager(silentLogger());
+      await audio.preload(['assets/bark.mp3']);
+      const playback = audio.play('assets/bark.mp3', { analyse: true });
+
+      clock.mockReturnValue(1000 + 500);
+      expect(playback?.finished, 'cut off while it was still playing').toBe(false);
+      clock.mockReturnValue(1000 + 5000);
+      expect(playback?.finished).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('schedules a delayed sound on the audio clock, not on the frame loop', async () => {
     const { source, context } = installFakeAudio();
     (context as unknown as { currentTime: number }).currentTime = 10;

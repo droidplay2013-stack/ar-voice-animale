@@ -25,7 +25,7 @@ import { getAnimalDefinition } from '@/config/animals';
  * it is the only kind of check that could have caught this.
  */
 const MODEL = 'public/assets/animals/dog/dog.gltf';
-const BUFFER = 'public/assets/animals/dog/dog.bin';
+const BUFFER = 'public/assets/animals/dog/dog.geometry';
 const BODY_BONE = 'COG_jnt.5_3';
 
 /** Height of the dog's body at `seconds`, in the model's own units. */

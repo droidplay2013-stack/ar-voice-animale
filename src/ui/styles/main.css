@@ -1936,9 +1936,9 @@ body {
   transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* The list is `['server', 'device']` and the page is right-to-left, so server
-   is the right-hand half and the thumb starts there. */
-.asr__choices[data-live='device']::before {
+/* The local engine is first and the page is right-to-left, so it is the
+   right-hand half and the thumb starts there. See `ENGINES`. */
+.asr__choices[data-live='server']::before {
   transform: translateX(-100%);
 }
 
@@ -2596,7 +2596,13 @@ body {
     padding: 5px 6px 6px;
   }
 
+  /* The last three lines and not six. At six it reached down over the line the
+     genie is speaking, and the word it covered was the one to be said. */
   .board__stream {
+    display: flex;
+    align-items: flex-end;
+    max-height: 4.35em;
+    overflow: hidden;
     font-size: 0.52rem;
   }
 }

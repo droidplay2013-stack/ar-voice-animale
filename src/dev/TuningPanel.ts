@@ -191,7 +191,6 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
   reset.textContent = 'إرجاع';
   const onReset = (): void => {
     Object.assign(tuning, DEFAULTS);
-    bus.emit('ar:scene-scale', { value: DEFAULTS.scene });
     for (const [index, control] of CONTROLS.entries()) {
       const row = body.children[index] as HTMLElement | undefined;
       const slider = row?.querySelector('input');
@@ -200,6 +199,8 @@ export function mountTuningPanel(bus: GameEventBus, root: HTMLElement = document
       if (value) value.textContent = tuning[control.key].toFixed(2);
     }
     publish();
+    // Last, so that the size it answers with is what the slider is left showing.
+    bus.emit('ar:scene-refit', {});
   };
   reset.addEventListener('click', onReset);
   resources.addFn(() => reset.removeEventListener('click', onReset));

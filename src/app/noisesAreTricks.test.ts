@@ -14,7 +14,7 @@ describe('the noises a child makes at a dog', () => {
     // يتدحرج».** Asked for in those words, so that is what these assert: a
     // whistle calls it over, either strike lays it down, a breath rolls it.
     expect(ANSWER).toMatch(/startedWhistling[\s\S]*?CommandAction\.Come/);
-    expect(ANSWER).toMatch(/sound\.clap[\s\S]*?sound\.snap[\s\S]*?CommandAction\.LieDown/);
+    expect(ANSWER).toMatch(/sound\.clap[\s\S]*?sound\.tongue[\s\S]*?CommandAction\.LieDown/);
     expect(ANSWER).toMatch(/startedBlowing[\s\S]*?CommandAction\.RollOver/);
   });
 
@@ -68,7 +68,7 @@ describe('the noises a child makes at a dog', () => {
     expect(ANSWER).toContain('this.whistleOnset.started(sound.whistle)');
     expect(ANSWER).toContain('this.blowOnset.started(sound.blow)');
     expect(ANSWER).toContain('sound.clap && !this.wasClapping');
-    expect(ANSWER).toContain('sound.snap && !this.wasSnapping');
+    expect(ANSWER).toContain('sound.tongue && !this.wasClicking');
     // Two thresholds for each of the two sustained noises, because one
     // threshold crossed four times on the way up is four orders.
     for (const noise of ['WHISTLE', 'BLOW']) {
@@ -94,7 +94,8 @@ describe('the noises a child makes at a dog', () => {
 
   it('does not take its own bark for a clap', () => {
     expect(ANSWER).toContain('this.cannotHearNoises()');
-    expect(GAME).toMatch(/this\.animalTalking \|\| this\.barks\.length > 0/);
+    expect(GAME).toContain('const speaking = this.animalTalking || this.barks.length > 0;');
+    expect(GAME).toContain('this.ownVoice.masks(speaking, now)');
   });
 
   it('lets a trick finish before it starts another', () => {
@@ -112,21 +113,21 @@ describe('the noises a child makes at a dog', () => {
     expect(ignored.slice(0, ignored.indexOf('return;'))).toContain('this.wasClapping = sound.clap');
   });
 
-  it('takes the microphone in dog mode only when the server does the hearing', () => {
-    // Android refuses to let `SpeechRecognition` and `getUserMedia` hold the
-    // microphone together, and the dog's whole point is being spoken to. Two
-    // `getUserMedia` streams are ordinary, and that is all Scribe is.
+  it('hears the noises whichever engine hears the words', () => {
+    // «لماذا تطلب تفعيل التعرف السحابي ؟ اجعل الكلب يستجيب للمؤثرات الموجودة
+    // سواء بالتعرف السحابي او الكروم». Nothing may stand between the dog and
+    // the microphone when his mode opens…
     const open = GAME.slice(GAME.indexOf('private openMicrophone'));
-    const guard = open.slice(0, open.indexOf('const room ='));
-    expect(guard).toContain("content === 'animal'");
-    expect(guard).toContain('noisesCanShareMicrophone()');
-    // **And the gate is about the phone, not about noises.** A board hears the
-    // room over a cable, so it has no device to contend for — gating it on the
-    // speech engine would make choosing a board change the setting and nothing
-    // else, which is the opposite of what the board is for.
-    expect(guard).toContain('if (!noisesCanShareMicrophone()) return;');
-    // And it is asked again once that answer is this mode's, not last mode's.
-    const start = GAME.slice(GAME.indexOf('await chooseRecognition(this.context.logger);'));
-    expect(start.slice(0, 400)).toContain('this.openMicrophone(content);');
+    const body = open.slice(0, open.indexOf('\n  }\n'));
+    expect(body).toContain("content !== 'animal' &&");
+    expect(body.match(/^ {6}return;$/gm) ?? []).toHaveLength(1);
+    expect(body).toContain('turns.open()');
+    // …and the words borrow it only while they are being heard.
+    const ears = GAME.slice(GAME.indexOf('private startAnimalCommands'));
+    expect(ears).toContain('this.turns?.wordsAreHeard(listening, performance.now());');
+    expect(ears).toContain('if (this.obey(result.alternatives)) this.giveTheNoisesTheirTurn();');
+    expect(GAME).toContain('this.turns?.hearsTheTone(now) === true');
+    // And the genie does not talk over a child who has just pressed.
+    expect(GAME).toContain('if (mustTakeTurns(this.animalEars) && this.animalEars?.isListening) return;');
   });
 });

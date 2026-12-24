@@ -3,10 +3,10 @@ import type { BoardRefusal, BoardTransport } from './BoardTransport';
 import {
   BoardEar,
   parseReading,
-  type StrikeReport,
   type SustainReport,
 } from './boardReadings';
 import type { RoomSound } from './MicLevel';
+import type { Strike } from './strikes';
 import type { BoardMonitor, RoomSense } from './RoomSense';
 
 /**
@@ -14,7 +14,7 @@ import type { BoardMonitor, RoomSense } from './RoomSense';
  *
  * **What it buys, and it is not novelty.** On Android the browser will not give
  * `SpeechRecognition` and `getUserMedia` the microphone at the same time. That
- * is why the dog's whistle, clap and snap work only while the server is doing
+ * is why the dog's whistle, clap and tongue click work only while the server is doing
  * the hearing — with the on-device engine the effects are simply off, and the
  * code says so in `openMicrophone`. A microphone that is not the phone's ends
  * the competition: the board hears the room, the phone hears the child, and
@@ -32,6 +32,9 @@ export class BoardRoomSense implements RoomSense {
   private readonly tail: string[] = [];
   private lines = 0;
   private latest: RoomSound = SILENCE;
+  /** Strikes heard and not yet asked about. See `read`. */
+  private clapped = false;
+  private tongue = false;
   private open = false;
   private lastHeardAt = 0;
   private refusal: BoardRefusal;
@@ -58,7 +61,7 @@ export class BoardRoomSense implements RoomSense {
     return this.ear.lastSustain;
   }
 
-  get lastStrike(): StrikeReport | undefined {
+  get lastStrike(): Strike | undefined {
     return this.ear.lastStrike;
   }
 
@@ -102,7 +105,14 @@ export class BoardRoomSense implements RoomSense {
   read(): RoomSound {
     if (!this.open) return SILENCE;
     if (this.now() - this.lastHeardAt > STALE_MS) return SILENCE;
-    return this.latest;
+    // **A strike waits to be collected.** The board speaks fifty times a second
+    // and answers a clap in one line; the bench looks eight times a second. Read
+    // straight off the latest line, five claps in six were understood by the
+    // board and never reached the lamp.
+    const { clapped, tongue } = this;
+    this.clapped = false;
+    this.tongue = false;
+    return { ...this.latest, clap: clapped, tongue };
   }
 
   /**
@@ -126,12 +136,16 @@ export class BoardRoomSense implements RoomSense {
     this.transport.release();
     this.open = false;
     this.latest = SILENCE;
+    this.clapped = false;
+    this.tongue = false;
   }
 
   stop(): void {
     void this.transport.close();
     this.open = false;
     this.latest = SILENCE;
+    this.clapped = false;
+    this.tongue = false;
     // Or a board that has been unplugged goes on showing its last six lines,
     // which is the one thing a monitor must never do.
     this.tail.length = 0;
@@ -152,6 +166,8 @@ export class BoardRoomSense implements RoomSense {
 
     this.lastHeardAt = this.now();
     this.latest = this.ear.hear(reading);
+    if (this.latest.clap) this.clapped = true;
+    if (this.latest.tongue) this.tongue = true;
 
     // Kept only after it parsed, so the monitor shows the board's protocol and
     // not whatever noise arrived on the wire — a banner on screen would suggest
@@ -183,7 +199,7 @@ const STALE_MS = 100;
 const SILENCE: RoomSound = Object.freeze({
   level: 0,
   clap: false,
-  snap: false,
+  tongue: false,
   blow: 0,
   whistle: 0,
 });

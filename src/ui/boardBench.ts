@@ -11,7 +11,7 @@ const REFRESH_MS = 125;
 /** The four effects, in the order the bench shows them. */
 const EFFECTS = [
   { key: 'clap', label: 'تصفيق' },
-  { key: 'snap', label: 'فرقعة' },
+  { key: 'tongue', label: 'فرقعة اللسان' },
   { key: 'whistle', label: 'صفير' },
   { key: 'blow', label: 'نفخ' },
 ] as const;
@@ -98,19 +98,16 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   /**
    * The last strike's own numbers, written out.
    *
-   * **A threshold nobody can see is a threshold nobody can correct.** Whether a
-   * hit is called a clap or a snap comes down to how far its peak towered over
-   * the room's, and the right place to draw that line depends on the room, the
-   * microphone and the hands — none of which a synthesised waveform knows. So
-   * the measurement is shown: clap once, snap once, and the two numbers are on
-   * the screen to be compared with what was actually done in front of it.
+   * **A judgement nobody can see is one nobody can correct.** So a sound that
+   * lit no lamp says why not, in words, with the two numbers it was judged on.
    */
   const strikeLine = el('p', { className: 'bench__strike' });
   strikeLine.hidden = true;
   const hintLine = el('p', {
     className: 'bench__hint',
     text:
-      'التصفيق من ٦٫٥ مرّات فأكثر، والفرقعة أقلّ من ذلك. ' +
+      'التصفيق: صفقة واحدة أو فرقعة أصابع. ' +
+      'فرقعة اللسان: طرقتان سريعتان باللسان. ' +
       'والنفخ تذبذُبه بين ٠٫١٧ و١٫٥٠ — فوق ذلك يُحسب كلاماً.',
   });
   hintLine.hidden = true;
@@ -179,7 +176,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   const tick = (): void => {
     if (!ears) return;
     const sound = ears.read();
-    const now = [sound.clap, sound.snap, sound.whistle > 0, sound.blow > 0];
+    const now = [sound.clap, sound.tongue, sound.whistle > 0, sound.blow > 0];
 
     for (let i = 0; i < lamps.length; i++) {
       // A clap is one window long — about 20 ms — so a lamp that followed the
@@ -210,18 +207,20 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     }
 
     const strike = ears.lastStrike;
-    if (strike && strike !== shownStrike) {
+    if (strike && (strike !== shownStrike || sound.tongue)) {
       shownStrike = strike;
-      const said =
-        strike.said === 'clap' ? 'تصفيق' : strike.said === 'snap' ? 'فرقعة' : 'صوت طويل، ليس طرقة';
-      // **«أعلى من الغرفة بـ ١٢٫٤ مرّة» meant nothing to anybody**, which is
-      // fair: «الغرفة» was my own shorthand for the sound level just before the
-      // strike, and a reader has no reason to guess that. The number is now
-      // introduced as what it is — how many times louder — and the line it is
-      // judged against is printed beside it, so the verdict can be checked
-      // rather than taken on trust.
+      const said = sound.tongue
+        ? 'فرقعة لسان'
+        : strike.was === 'clap'
+          ? 'تصفيق'
+          : strike.was === 'click'
+            ? 'طرقة حادّة: كرّرها بسرعة لتصير فرقعة لسان، وإلّا فهي تصفيق'
+            : strike.was === 'dull'
+              ? 'صوت مكتوم كطرق الباب، لا يُحسب'
+              : 'صوت طويل، ليس طرقة';
       strikeLine.textContent =
-        `آخر صوت قويّ: أقوى من الصوت الذي قبله بـ ${strike.jump.toFixed(1)} مرّة — ${said}`;
+        `آخر صوت قويّ: أقوى من الصوت الذي قبله بـ ${strike.jump.toFixed(1)} مرّة، ` +
+        `وحِدّته ${strike.bright.toFixed(1)} — ${said}`;
       strikeLine.hidden = false;
     }
 

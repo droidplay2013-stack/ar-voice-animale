@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENGINE_LABELS } from '@/voice/hearingPreference';
+import { ENGINES, ENGINE_LABELS } from '@/voice/hearingPreference';
 import { SOURCE_LABELS, type RoomSenseSource } from '@/audio/roomSensePreference';
 import { createSourceIcon } from './sourceIcon';
 
@@ -44,26 +44,28 @@ describe('the drawing beside each sound source', () => {
 });
 
 describe('what the two hearing engines are called', () => {
-  it('does not call somebody else’s service «the game’s server»', () => {
-    // The game has no server of its own; it has a proxy to one. A parent
-    // reading «our server» cannot tell what their child's voice reaches, nor
-    // why it costs anything.
-    expect(ENGINE_LABELS.server.where).not.toMatch(/خادم اللعبة/);
-    expect(ENGINE_LABELS.server.where).toContain('ElevenLabs');
+  it('calls them local and cloud, in that order, and names the service', () => {
+    // «اجعل الاول التعرف المحلي … والثاني اجعله التعرف السحابي مع ذكر اسم
+    // الخدمة». The words are the owner's, so they are held as words.
+    expect(ENGINES).toEqual(['device', 'server']);
+    expect(ENGINE_LABELS.device.where).toBe('التعرّف المحلي');
+    expect(ENGINE_LABELS.device.name).toBe('Web Speech API');
+    expect(ENGINE_LABELS.server.where).toBe('التعرّف السحابي');
+    expect(ENGINE_LABELS.server.name).toBe('ElevenLabs');
   });
 
-  it('says the one thing that decides between them', () => {
-    // Arabic. It is why the paid one exists, and it was nowhere on the screen.
-    expect(ENGINE_LABELS.server.detail).toMatch(/العربية/);
-    // And the cost, which a parent is entitled to before choosing it.
-    expect(ENGINE_LABELS.server.detail).toMatch(/تكلفة/);
+  it('says of the local one that it is free and quick, and that it chimes', () => {
+    for (const fact of ['كروم', 'مجّانية', 'سريعة', 'طنطنة', 'أندرويد', 'تقطع صوت اللاعب']) {
+      expect(ENGINE_LABELS.device.detail, `«${fact}» is missing`).toContain(fact);
+    }
   });
 
-  it('does not promise the browser works on the device', () => {
-    // Chrome records and sends to Google. The label said «على الجهاز» once and
-    // the first person offline got «لا يصل الإنترنت» on a fine connection.
-    expect(ENGINE_LABELS.device.where).not.toMatch(/على الجهاز/);
-    expect(ENGINE_LABELS.device.detail).toMatch(/غوغل|إنترنت/);
+  it('says of the cloud one that it is silent, and what it costs', () => {
+    // The connection, the subscription and the second of waiting: what somebody
+    // is entitled to know before choosing it.
+    for (const fact of ['سحابية', 'لا تُصدر طنطنة', 'إنترنت', 'اشتراك شهري', 'ثانية']) {
+      expect(ENGINE_LABELS.server.detail, `«${fact}» is missing`).toContain(fact);
+    }
   });
 
   it('leaves every source row with words as well as a picture', () => {

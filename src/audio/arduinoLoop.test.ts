@@ -3,16 +3,16 @@ import {
   ADC_MIDPOINT,
   ArduinoLoop,
   DEAD_BAND,
-  SAMPLES,
-  SAMPLE_MICROS,
+  READS,
+  READ_MICROS,
 } from './arduinoLoop';
 import { BoardEar, parseReading } from './boardReadings';
 
 /** Seconds per sample, at the board's pace. */
-const DT = SAMPLE_MICROS / 1_000_000;
+const DT = READ_MICROS / 1_000_000;
 
 /** A window of ADC counts holding one tone, optionally off-centre. */
-function tone(hz: number, amplitude: number, bias = ADC_MIDPOINT, count = SAMPLES): number[] {
+function tone(hz: number, amplitude: number, bias = ADC_MIDPOINT, count = READS): number[] {
   const counts: number[] = [];
   for (let i = 0; i < count; i++) {
     counts.push(Math.round(bias + amplitude * Math.sin(2 * Math.PI * hz * i * DT)));
@@ -21,7 +21,7 @@ function tone(hz: number, amplitude: number, bias = ADC_MIDPOINT, count = SAMPLE
 }
 
 /** A quiet room: a couple of counts of noise, no more. */
-function quiet(bias = ADC_MIDPOINT, count = SAMPLES): number[] {
+function quiet(bias = ADC_MIDPOINT, count = READS): number[] {
   const counts: number[] = [];
   for (let i = 0; i < count; i++) counts.push(bias + ((i % 3) - 1));
   return counts;
@@ -66,8 +66,8 @@ describe('the sketch loop, ported', () => {
     expect(level).toBeLessThan(135);
   });
 
-  it('counts a snap as nearly twice as bright as a whistle', () => {
-    // 2.6 kHz is 52 cycles, so 104 crossings — and `SNAP_CROSSINGS` is 60.
+  it('counts a 2.6 kHz crack at nearly twice as many crossings as a whistle', () => {
+    // 2.6 kHz is 52 cycles, so 104 crossings.
     const board = new ArduinoLoop();
     const { zcr } = parse(board.window(tone(2600, 180)));
 
@@ -75,12 +75,22 @@ describe('the sketch loop, ported', () => {
     expect(zcr).toBeLessThanOrEqual(106);
   });
 
+  it('measures how bright a sound is, thump to click', () => {
+    // The step from one reading to the next, over the reading: for a sine at
+    // `f` that is 2 sin(pi f / 20000), whatever its loudness.
+    const board = new ArduinoLoop();
+    for (const hz of [500, 1700, 5000]) {
+      const { edge, level } = parse(board.window(tone(hz, 300)));
+      expect(edge! / level, `${hz} Hz`).toBeCloseTo(2 * Math.sin((Math.PI * hz) / 20000), 1);
+    }
+  });
+
   it('gives a brief crack a peak that towers over its own RMS', () => {
-    // `HIT_CREST` is 3, and this is the shape that passes it: 2 ms of sound in
+    // 2 ms of sound in
     // a 20 ms window. A syllable fills the window and sits near 1.5.
     const board = new ArduinoLoop();
     const counts = quiet();
-    const crack = tone(2600, 430, ADC_MIDPOINT, 20);
+    const crack = tone(2600, 430, ADC_MIDPOINT, 40);
     for (let i = 0; i < crack.length; i++) counts[i] = crack[i]!;
 
     const { level, peak } = parse(board.window(counts));

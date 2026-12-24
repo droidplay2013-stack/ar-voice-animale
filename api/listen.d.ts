@@ -17,9 +17,10 @@ export interface ListenResult {
 
 export declare function withinRateLimit(address: string, now?: number): boolean;
 
-/** Whether the configured key actually works, asked of the service and cached. */
+/** Whether any configured key works and has credit left, asked and cached. */
 export declare function keyWorks(options?: {
   apiKey?: string;
+  apiKeys?: readonly string[];
   now?: number;
   fresh?: boolean;
   fetch?: typeof fetch;
@@ -27,13 +28,24 @@ export declare function keyWorks(options?: {
 
 export declare function forgetReadiness(): void;
 
+/** Forgets which keys were turned away. For the tests. */
+export declare function forgetRefusals(): void;
+
 /** The validated `lang` query a request carried, if any. */
 export declare function languageFrom(url: unknown): string | undefined;
 
 export declare function handleListen(
   audio: Uint8Array | undefined,
   type: string | undefined,
-  options?: { apiKey?: string; model?: string; language?: string; fetch?: typeof fetch },
+  options?: {
+    apiKey?: string;
+    /** The game's own key first, then the spare. Wins over `apiKey`. */
+    apiKeys?: readonly string[];
+    model?: string;
+    language?: string;
+    now?: number;
+    fetch?: typeof fetch;
+  },
 ): Promise<{ status: number; body: ListenResult | { error: string; detail?: string } }>;
 
 /**

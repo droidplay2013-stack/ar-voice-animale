@@ -8,6 +8,7 @@ import { GlyphHologram, type HologramMotion } from '@/fx/GlyphHologram';
 import { GlyphShadow } from '@/fx/GlyphShadow';
 import { GuideCharacter } from '@/fx/GuideCharacter';
 import { LetterDust } from '@/fx/LetterDust';
+import { LETTER_HEIGHT, LETTER_MAX_WIDTH } from '@/fx/letterSize';
 import { MoodBurst } from '@/fx/MoodBurst';
 
 /**
@@ -185,10 +186,15 @@ export class LetterQuizSession implements Disposable {
 
     this.guide = this.resources.add(new GuideCharacter({ radius: 0.035 }));
     this.dust = this.resources.add(
-      new LetterDust({ idleRadius: 0.15, letterHeight: 0.19, maxWidth: 0.26, grainSize: 2.9 }),
+      new LetterDust({
+        idleRadius: 0.15,
+        letterHeight: LETTER_HEIGHT,
+        maxWidth: LETTER_MAX_WIDTH,
+        grainSize: 2.9,
+      }),
     );
     this.dust.setSurfaceHeight(0);
-    this.gem = this.resources.add(new GlyphGem({ height: 0.19, maxWidth: 0.26 }));
+    this.gem = this.resources.add(new GlyphGem());
     this.gemShadow = this.resources.add(new GlyphShadow());
     this.picture = this.resources.add(new GlyphHologram({ height: 0.21 }));
     this.cheers = this.resources.add(new MoodBurst(CHEERS));
@@ -424,7 +430,7 @@ export class LetterQuizSession implements Disposable {
     return this.gem.hoverHeight;
   }
 
-  /** A snap: the answered letter turns once, showing it has a back. */
+  /** The tongue, clicked twice: the answered letter turns once, showing it has a back. */
   twirl(): void {
     if (!this.gem.isShowing) return;
     this.gem.twirl();

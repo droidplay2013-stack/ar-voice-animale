@@ -30,11 +30,11 @@ export interface SignalChainView {
  */
 export function createSignalChain(): SignalChainView {
   const stages = [
-    { key: 'ear', icon: '🎤', name: 'صوت الطفل', under: 'تصفيق · فرقعة · صفير · نفخ' },
+    { key: 'ear', icon: '🎤', name: 'صوت الطفل', under: 'تصفيق · فرقعة لسان · صفير · نفخ' },
     { key: 'adc', icon: 'ADC', name: 'تحويل رقمي', under: 'يحوّل الصوت أرقاماً' },
     { key: 'loop', icon: 'loop()', name: 'حساب الأردوينو', under: 'يقرّر أيّ مؤثّر' },
-    { key: 'line', icon: '—', name: 'سطر اللوحة', under: 'R level zcr peak' },
-    { key: 'game', icon: '🪄', name: 'فوفو', under: 'يتحرّك ويتفاعل' },
+    { key: 'line', icon: '—', name: 'سطر اللوحة', under: 'R level zcr peak edge' },
+    { key: 'game', icon: '🧞', name: 'فوفو', under: 'يتحرّك ويتفاعل' },
   ] as const;
 
   const boxes = stages.map(({ icon, name, under }, i) =>
@@ -55,7 +55,7 @@ export function createSignalChain(): SignalChainView {
   );
 
   // The fourth box carries the line itself once one arrives, in place of the
-  // `R level zcr peak` shape it starts as.
+  // `R level zcr peak edge` shape it starts as.
   const lineUnder = boxes[3]!.querySelector('.chain__under') as HTMLElement;
 
   const row = el('div', { className: 'chain__row', attrs: { dir: 'ltr' } });
@@ -70,7 +70,7 @@ export function createSignalChain(): SignalChainView {
   // anybody who wants it, and in docs/HARDWARE.md for anybody who wants more.
   const steps = [
     'الميكروفون يسمع الصوت ويحوّله أرقاماً. هذا كلّ عمله — لا يفهم شيئاً.',
-    'الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة؟ صفير؟ نفخ؟',
+    'الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة لسان؟ صفير؟ نفخ؟',
     'القرار يصل فوفو، فيتحرّك ويتفاعل مع الطفل.',
   ].map((text, i) =>
     el('li', { className: 'chain__step' }, [
@@ -94,7 +94,7 @@ export function createSignalChain(): SignalChainView {
 
   const clear = (): void => {
     element.classList.remove('chain--live');
-    lineUnder.textContent = 'R level zcr peak';
+    lineUnder.textContent = 'R level zcr peak edge';
   };
 
   const show = (monitor: BoardMonitor | undefined): void => {
@@ -111,7 +111,7 @@ export function createSignalChain(): SignalChainView {
     element.classList.add('chain--live');
     lineUnder.textContent = reading
       ? `R ${reading.level} ${reading.zcr} ${reading.peak}`
-      : (last ?? 'R level zcr peak');
+      : (last ?? 'R level zcr peak edge');
   };
 
   return { element, show, clear };

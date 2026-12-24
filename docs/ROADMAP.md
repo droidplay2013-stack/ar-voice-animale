@@ -66,7 +66,7 @@ rather than left describing a design that was not built.
 **Reactions are sound, not touch.** Phase 6 said "tap reactions". The phones
 this targets have no depth camera, so a child cannot touch a letter or a dog in
 any sense the device can detect — a tap is a tap on glass. The interaction is
-sound instead: a clap, a shout, a blow, a finger-snap, a whistle. See
+sound instead: a clap, a shout, a blow, a double click of the tongue, a whistle. See
 [EFFECTS.md](EFFECTS.md).
 
 ## Known follow-ups

@@ -6,6 +6,7 @@ import { GlyphGem } from '@/fx/GlyphGem';
 import { GuideCharacter } from '@/fx/GuideCharacter';
 import { GlyphShadow } from '@/fx/GlyphShadow';
 import { LetterDust } from '@/fx/LetterDust';
+import { LETTER_HEIGHT, LETTER_MAX_WIDTH } from '@/fx/letterSize';
 import { GUIDE_LINES } from '@/config/guideLines';
 import type { GuideBrain, GuideTurn } from './GuideBrain';
 
@@ -97,7 +98,7 @@ const ADMIRE_SECONDS = 3.6;
  * first — a hop, a turn, and a breath across the drawing it has just finished
  * — and then stops and leaves the toys to the child.
  *
- * Cancelled by the child's own first clap, snap, whistle or breath, which is
+ * Cancelled by the child's own first clap, click, whistle or breath, which is
  * the whole point of it: the demonstration is an offer, and the moment it is
  * taken up it is in the way.
  */
@@ -164,8 +165,8 @@ export class DrawingSession implements Disposable {
     this.dust = new LetterDust({
       // Small enough to rest on a desk without spilling off it.
       idleRadius: 0.15,
-      letterHeight: 0.19,
-      maxWidth: 0.26,
+      letterHeight: LETTER_HEIGHT,
+      maxWidth: LETTER_MAX_WIDTH,
       // Grains are drawn in pixels at one metre, so a scene watched from under a
       // metre needs a fraction of the size one watched from two metres did — but
       // not so fine that a letter turns into a haze at arm's length.
@@ -176,7 +177,7 @@ export class DrawingSession implements Disposable {
     this.dust.setSurfaceHeight(0);
 
     // The shape the child asked for, as an actual object rather than a glow.
-    this.gem = new GlyphGem({ height: 0.19, maxWidth: 0.26 });
+    this.gem = new GlyphGem();
     // Its shadow is the glyph's own silhouette, not a disc: a round smudge under
     // a letter says "something is here", where the letter's own shape says
     // "*this* is here", which is the difference the eye is looking for.
@@ -221,7 +222,7 @@ export class DrawingSession implements Disposable {
     this.guide.setExpression('excited');
   }
 
-  /** A snap: the drawn shape turns once, showing it has a back. */
+  /** The tongue, clicked twice: the drawn shape turns once, showing it has a back. */
   twirl(): void {
     this.showOff = -1;
     this.spin();
@@ -411,7 +412,7 @@ export class DrawingSession implements Disposable {
    */
   layout(halfWidth: number): void {
     this.lastHalfWidth = halfWidth;
-    // Wide enough that a drawn letter — a quarter of a metre across — never
+    // Wide enough that a drawn letter, swollen by a shout, never
     // grows into the genie standing beside it, and tight enough that both still
     // sit on one small desk.
     const spread = clamp(halfWidth * 0.48, 0.19, 0.26) * this.spreadScale;

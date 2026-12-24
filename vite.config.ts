@@ -91,7 +91,12 @@ type Handler = (request: unknown, response: unknown) => Promise<void>;
  * different key keeps working.
  */
 function loadServerKeys(mode: string): void {
-  const SERVER_ONLY = ['ANTHROPIC_API_KEY', 'ELEVENLABS_API_KEY', 'SCRIBE_MODEL'];
+  const SERVER_ONLY = [
+    'ANTHROPIC_API_KEY',
+    'ELEVENLABS_API_KEY',
+    'ELEVENLABS_API_KEY_BACKUP',
+    'SCRIBE_MODEL',
+  ];
   const env = loadEnv(mode, process.cwd(), '');
   for (const name of SERVER_ONLY) {
     const value = env[name];

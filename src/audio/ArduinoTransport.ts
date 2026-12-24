@@ -1,7 +1,8 @@
 import type { Logger } from '@/core/Logger';
-import { ADC_MAX, ADC_MIDPOINT, ArduinoLoop, SAMPLES, WINDOW_MICROS } from './arduinoLoop';
+import { ADC_MAX, ADC_MIDPOINT, ArduinoLoop, READS, WINDOW_MICROS } from './arduinoLoop';
 import type { BoardRefusal, BoardTransport } from './BoardTransport';
 import { MicLevel } from './MicLevel';
+import type { SampleTape } from './SampleTape';
 
 /** How much of the ADC's range one full-scale sample swings. */
 const FULL_SCALE = 511;
@@ -9,25 +10,14 @@ const FULL_SCALE = 511;
 /**
  * The quietest sound the pot is set for, as a sample amplitude.
  *
- * **This single number is the whole calibration, and it was measured.** It caps
- * the gain at `FILL / MIN_TOP`, about eight times, and eight is what makes all
- * four effects come out right. Swept against six synthesised noises:
- *
- * ```
- *   max gain   quiet room          hits                 the four
- *     1188x    b=35 — a blow!      snap read as clap    broken
- *       48x    b=34 — a blow!      snap read as clap    broken
- *       19x    b=25 — a blow!      snap crest 10.0      broken
- *        8x    silent              clap 7.8 / snap 9.4  all correct
- *        3x    silent              nothing under a0.9   deaf
- * ```
- *
- * Turned up past this the room's own hiss clears the sketch's ±2 dead band, and
- * forty windows of amplified hiss is a sustained, unsteady, mid-band sound —
- * which is the definition of a blow. **A silent room blew out the candle.** Too
- * far down and a clap at arm's length never reaches the ADC at all.
+ * **The ceiling on the gain, and both sides of it were measured.** Turned up
+ * past eight, a silent room's hiss clears the sketch's dead band and forty
+ * windows of it read as a breath. At eight that was fine and claps were not:
+ * on recordings, a clap near the microphone hit the end of the ADC's range,
+ * its own echo then stood as high as it did, and four in ten were thrown away
+ * as sounds that never finished. At four, half of those came back.
  */
-const MAX_GAIN = 8;
+const MAX_GAIN = 4;
 
 /**
  * How fast the setting may move, per 20 ms window — **in both directions**.
@@ -136,9 +126,9 @@ export class TrimPot {
 /**
  * One window of a microphone, as a 10-bit ADC would have reported it.
  *
- * **Decimated to the board's 200 samples, nearest neighbour.** Not an
- * approximation taken for cheapness: 10 kHz with no anti-alias filter is
- * exactly what a KY-038 into an Uno is, aliasing above 5 kHz included. Using
+ * **Decimated to the board's 400 readings, nearest neighbour.** Not an
+ * approximation taken for cheapness: 20 kHz with no anti-alias filter is
+ * exactly what a KY-038 into an Uno is, aliasing above 10 kHz included. Using
  * all 960 samples the browser offers would be a *better* measurement than the
  * board makes, which is the wrong target.
  *
@@ -156,8 +146,8 @@ export function digitise(
 ): Int16Array | undefined {
   if (!samples || samples.length === 0) return undefined;
 
-  const step = samples.length / SAMPLES;
-  for (let i = 0; i < SAMPLES; i++) {
+  const step = samples.length / READS;
+  for (let i = 0; i < READS; i++) {
     const value = samples[Math.min(samples.length - 1, Math.round(i * step))] ?? 0;
     const count = Math.round(ADC_MIDPOINT + value * FULL_SCALE);
     into[i] = count < 0 ? 0 : count > ADC_MAX ? ADC_MAX : count;
@@ -184,6 +174,8 @@ export interface SampleSource {
   readonly sampleRate: number | undefined;
   start(): Promise<boolean>;
   rawWindow(count: number): Float32Array | undefined;
+  /** An unbroken recording, where the source can keep one. See `SampleTape`. */
+  recorder?(seconds: number): SampleTape | undefined;
   release(): void;
   dispose(): void;
   readonly refusedBecause: BoardRefusal;
@@ -218,7 +210,7 @@ export class ArduinoTransport implements BoardTransport {
   readonly label = 'أردوينو محاكى';
 
   private readonly board = new ArduinoLoop();
-  private readonly counts = new Int16Array(SAMPLES);
+  private readonly counts = new Int16Array(READS);
   /** The module's preamp. Without it the readings have one significant figure. */
   private readonly pot = new TrimPot();
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -253,9 +245,14 @@ export class ArduinoTransport implements BoardTransport {
       if (settling) this.board.settle(settling);
     }
 
-    this.timer = setInterval(() => {
-      const counts = this.read();
+    // Off the tape, so a timer that a busy page fires late loses no windows.
+    const tape = this.microphone.recorder?.(WINDOW_MICROS / 1_000_000);
+    const report = (counts: Int16Array | undefined): void => {
       if (counts) onLine(this.board.window(counts));
+    };
+    this.timer = setInterval(() => {
+      if (tape) tape.drain((window) => report(this.convert(window)));
+      else report(this.read());
     }, this.intervalMs);
 
     this.logger.info('the room will be heard through the board arithmetic', {
@@ -297,7 +294,10 @@ export class ArduinoTransport implements BoardTransport {
     const rate = this.microphone.sampleRate;
     if (!rate) return undefined;
     const samples = this.microphone.rawWindow(windowSpan(rate));
-    if (!samples) return undefined;
+    return samples && this.convert(samples);
+  }
+
+  private convert(samples: Float32Array): Int16Array | undefined {
     // Through the pot first: the module has a preamp, and without it every
     // reading arrives with one significant figure. See `TrimPot`.
     return digitise(this.pot.apply(samples), this.counts);

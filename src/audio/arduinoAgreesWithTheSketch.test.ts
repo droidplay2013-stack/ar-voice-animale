@@ -5,6 +5,8 @@ import {
   ADC_MIDPOINT,
   DEAD_BAND,
   MIDPOINT_MEMORY,
+  READ_MICROS,
+  READS,
   SAMPLES,
   SAMPLE_MICROS,
   WINDOW_MICROS,
@@ -44,6 +46,10 @@ describe('the port and the sketch', () => {
     // third place the same figure has to agree.
     expect(WINDOW_MICROS / 1_000_000).toBe(WINDOW_SECONDS);
     expect(SAMPLES).toBe(WINDOW_MICROS / SAMPLE_MICROS);
+    expect(READ_MICROS).toBe(defined('READ_MICROS'));
+    expect(READS).toBe(2 * SAMPLES);
+    // The crossings skip the odd readings, on both sides.
+    expect(SKETCH).toContain('if (i & 1) continue;');
   });
 
   it('track the bias with the same weights, in the same fixed point', () => {
@@ -63,13 +69,13 @@ describe('the port and the sketch', () => {
     expect(SKETCH).toContain(`deviation > ${DEAD_BAND} ? 1 : (deviation < -${DEAD_BAND} ? -1 : 0)`);
   });
 
-  it('report the same three numbers, in the same order', () => {
-    // `R level crossings peak`. The parser upstream reads them positionally, so
+  it('report the same four numbers, in the same order', () => {
+    // `R level crossings peak edge`. The parser upstream reads them positionally, so
     // swapping two would be silent: the game would judge brightness by loudness.
     const printed = SKETCH.slice(SKETCH.indexOf("Serial.print('R')"));
-    const order = [...printed.matchAll(/Serial\.printl?n?\((level|crossings|peak)\)/g)].map(
+    const order = [...printed.matchAll(/Serial\.printl?n?\((level|crossings|peak|edge)\)/g)].map(
       (match) => match[1],
     );
-    expect(order).toEqual(['level', 'crossings', 'peak']);
+    expect(order).toEqual(['level', 'crossings', 'peak', 'edge']);
   });
 });

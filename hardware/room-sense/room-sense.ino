@@ -3,11 +3,12 @@
  *
  * Sends one line every 20 ms:
  *
- *     R <level> <zcr> <peak>
+ *     R <level> <zcr> <peak> <edge>
  *
  *   level  RMS of the window, 0..1023
  *   zcr    times the signal crossed its own midpoint in the window
  *   peak   largest deviation from the midpoint in the window, 0..1023
+ *   edge   RMS of the steps between one reading and the next, 0..1023
  *
  * ---------------------------------------------------------------------------
  * WHAT THIS SKETCH DELIBERATELY DOES NOT DO
@@ -19,24 +20,23 @@
  * So the judgement lives in src/audio/boardReadings.ts, where a test can feed
  * it a made-up stream, and this file stays a sensor.
  *
- * The division also means the board is interchangeable. The same three numbers
+ * The division also means the board is interchangeable. The same four numbers
  * from any board, over any transport, drive the same game.
  *
  * ---------------------------------------------------------------------------
- * WHY THESE THREE NUMBERS
+ * WHY THESE FOUR NUMBERS
  *
  * The phone's own microphone separates the four noises with an FFT, which an
- * ATmega328P cannot do at audio rates. These three carry the same information
+ * ATmega328P cannot do at audio rates. These four carry the same information
  * in cruder form:
  *
- *   level + peak  A clap lasts a millisecond or two inside a 20 ms window, so
- *                 its peak towers over its own RMS. A shouted syllable fills
- *                 the window. That ratio is how the game tells a hit from
- *                 speech, and without it the first loud word fires a trick.
- *   zcr           How often the waveform crosses the middle stands in for
- *                 brightness: a finger snap's crack crosses far more often
- *                 than the body of two palms meeting. Its steadiness from one
- *                 window to the next stands in for pitch, which is what
+ *   peak          A strike is a peak that towers over the windows before it and
+ *                 is gone a moment later. A shouted syllable is still going.
+ *   edge / level  Brightness. Near 0 for a knock on a table, about 0.6 for a
+ *                 clap, about 1.5 for a click of the tongue. Two bright strikes
+ *                 in quick succession are the tongue; any other is a clap.
+ *   zcr           How often the waveform crosses the middle. Its steadiness
+ *                 from one window to the next stands in for pitch, which is what
  *                 separates a whistle (very nearly a sine, so its count barely
  *                 moves) from a blow (turbulence, so it wanders).
  *
@@ -69,12 +69,12 @@
  * output and genuinely exercises the ADC path, the window timing and the
  * protocol. What it cannot exercise is the crossing count: a DC level moved by
  * hand crosses the midpoint zero times a window, so the two effects that
- * depend on `zcr` — the snap and the whistle — are invisible to it.
+ * depend on `zcr` and `edge` — the whistle and the tongue — are invisible to it.
  *
  * Generating the waveform in software removes the sensor from the question
  * entirely and leaves the whole chain testable with no hardware at all. The
- * scene cycles: quiet, a whistle, a clap, a snap, a blow. Watch the serial
- * monitor and the three numbers should tell them apart exactly as the game
+ * scene cycles: quiet, a whistle, a clap, two tongue clicks, a blow. Watch the
+ * serial monitor and the four numbers should tell them apart exactly as the game
  * does — and if they do not, the fault is here and not in the wiring.
  */
 #define SIMULATE 0
@@ -94,6 +94,17 @@ static const unsigned long WINDOW_MICROS = 20000UL;
  */
 static const unsigned long SAMPLE_MICROS = 100UL;
 static const int SAMPLES = (int)(WINDOW_MICROS / SAMPLE_MICROS);
+
+/*
+ * The pin is read twice for every sample the crossings are counted on.
+ *
+ * A tongue click sits around 5 kHz, the very edge of what 10 kHz can see. A
+ * conversion takes about 19 us at the prescaler below, which leaves about 30 us
+ * for the arithmetic. NOT YET RUN ON A REAL UNO: if it cannot keep up, windows
+ * will come slower than fifty a second, which a serial monitor shows at once.
+ */
+static const unsigned long READ_MICROS = 50UL;
+static const int READS = (int)(WINDOW_MICROS / READ_MICROS);
 
 /*
  * The midpoint, tracked rather than assumed.
@@ -128,7 +139,7 @@ void setup() {
  * A room, in software: five scenes of a second and a half each.
  *
  * The amplitudes and frequencies are chosen to be what the real thing is, not
- * what makes the test pass — a snap is a brief, bright crack, a clap is a brief
+ * what makes the test pass — a tongue click is a brief, bright crack, a clap is a brief
  * thump with a body, breath is broadband noise, a whistle is nearly a sine.
  */
 static unsigned long simulationStart = 0;
@@ -141,7 +152,7 @@ static int simulatedSample(int indexInWindow) {
 
   /* Sample index since the sketch started, for a continuous phase. */
   float t = (float)(elapsed % 1000UL) / 1000.0f +
-            (float)indexInWindow * (float)SAMPLE_MICROS / 1000000.0f;
+            (float)indexInWindow * (float)READ_MICROS / 1000000.0f;
 
   switch (scene) {
     case 0: /* quiet: just the noise floor */
@@ -160,9 +171,9 @@ static int simulatedSample(int indexInWindow) {
       return 512 + (int)(value * 420.0f * decay);
     }
 
-    case 3: { /* a snap: a 1 ms crack, bright */
-      if (inScene > 1) return 512 + (int)random(-3, 4);
-      float value = sin(2.0f * 3.14159265f * 2600.0f * t);
+    case 3: { /* the tongue, twice: two 4 ms cracks a quarter of a second apart */
+      if (inScene > 4 && (inScene < 250 || inScene > 254)) return 512 + (int)random(-3, 4);
+      float value = sin(2.0f * 3.14159265f * 4600.0f * t);
       return 512 + (int)(value * 430.0f);
     }
 
@@ -180,21 +191,24 @@ void loop() {
   int peak = 0;
   int crossings = 0;
   int previousSign = 0;
+  unsigned long sumSteps = 0;
+  int previousRaw = -1;
 
-  for (int i = 0; i < SAMPLES; i++) {
+  for (int i = 0; i < READS; i++) {
     while ((long)(micros() - nextSample) < 0) { /* hold the pace */ }
-    nextSample += SAMPLE_MICROS;
+    nextSample += READ_MICROS;
 
 #if SIMULATE
     int raw = simulatedSample(i);
 #else
     int raw = analogRead(MIC_PIN);
 #endif
+    long step = previousRaw < 0 ? 0 : (long)raw - previousRaw;
+    previousRaw = raw;
+    sumSteps += (unsigned long)(step * step);
+
     long centre = midpoint >> 6;
     int deviation = raw - (int)centre;
-
-    /* Track the bias slowly, so a loud passage does not drag it along. */
-    midpoint = (midpoint * 1023 + ((long)raw << 6)) / 1024;
 
     int magnitude = deviation < 0 ? -deviation : deviation;
     if (magnitude > peak) peak = magnitude;
@@ -203,8 +217,13 @@ void loop() {
     /*
      * A crossing, with a small dead band around the middle. Without it the
      * noise floor crosses on nearly every sample and silence reports as the
-     * brightest sound in the room — which the game would read as a snap.
+     * brightest sound in the room — which the game would read as a tongue click.
      */
+    if (i & 1) continue; /* the bias and the crossings go at 10 kHz */
+
+    /* Track the bias slowly, so a loud passage does not drag it along. */
+    midpoint = (midpoint * 1023 + ((long)raw << 6)) / 1024;
+
     int sign = deviation > 2 ? 1 : (deviation < -2 ? -1 : 0);
     if (sign != 0) {
       if (previousSign != 0 && sign != previousSign) crossings++;
@@ -212,8 +231,9 @@ void loop() {
     }
   }
 
-  unsigned long meanSquare = sumSquares / (unsigned long)SAMPLES;
+  unsigned long meanSquare = sumSquares / (unsigned long)READS;
   int level = (int)sqrt((double)meanSquare);
+  int edge = (int)sqrt((double)(sumSteps / (unsigned long)READS));
 
   Serial.print('R');
   Serial.print(' ');
@@ -221,5 +241,7 @@ void loop() {
   Serial.print(' ');
   Serial.print(crossings);
   Serial.print(' ');
-  Serial.println(peak);
+  Serial.print(peak);
+  Serial.print(' ');
+  Serial.println(edge);
 }
