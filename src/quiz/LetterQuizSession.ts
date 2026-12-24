@@ -97,6 +97,12 @@ export interface QuizSessionOptions {
 /** How many letters to put in front of the child. */
 const CHOICES = 4;
 
+/** Seconds the won letter takes to open out of the dust. */
+const ARRIVE_SECONDS = 1;
+
+/** How fast it steps aside for its picture, per second. */
+const STEP_ASIDE = 3.5;
+
 /** Seconds the correct letter is admired before the word arrives. */
 const CELEBRATE_SECONDS = 2.6;
 
@@ -160,6 +166,10 @@ export class LetterQuizSession implements Disposable {
   private spreadScale = 1;
   private readonly guideCentre = new Vector3();
   private readonly dustCentre = new Vector3();
+  /** Reused for the letter's shadow, which follows it from side to side. */
+  private readonly shade = new Vector3();
+  /** Where the letter is walking to. */
+  private readonly gemPlace = new Vector3();
 
   private phase: QuizPhase = 'idle';
   /** Set once the word is up, cleared when the child moves on. */
@@ -296,8 +306,8 @@ export class LetterQuizSession implements Disposable {
     // named it, so showing it any earlier would be answering the question.
     if (this.gem.cut(this.asked.letter)) this.gemShadow.cut(this.gem.raster);
     this.gem.setJewel(this.answered);
-    this.gem.show(0.6);
-    this.gemShadow.show(0.6);
+    this.gem.show(ARRIVE_SECONDS);
+    this.gemShadow.show(ARRIVE_SECONDS);
     this.timer = CELEBRATE_SECONDS;
   }
 
@@ -410,14 +420,14 @@ export class LetterQuizSession implements Disposable {
     this.guide.setWind(strength);
     // **And the letter tips over.** Even with the genie leaning, a breath and
     // a whistle were two sustained holds with nothing between them that
-    // touched the thing the child is actually looking at. The whistle lifts
-    // the letter, this tips it: different axes, so neither reads as the other.
+    // touched the thing the child is actually looking at. The whistle dances
+    // the letter, this tips it, so neither reads as the other.
     this.gem.lean(this.gem.isShowing ? strength : 0);
   }
 
-  /** A whistle: the letter rises and stays up while it lasts. */
+  /** A whistle: the letter dances and changes colour while it lasts. */
   setWhistle(strength: number): void {
-    this.gem.hover(this.gem.isShowing ? strength : 0);
+    this.gem.dance(this.gem.isShowing ? strength : 0);
   }
 
   /** How far a breath is tipping the reward over, 0 to 1. */
@@ -425,9 +435,9 @@ export class LetterQuizSession implements Disposable {
     return this.gem.shapeLean;
   }
 
-  /** How high a whistle is holding the reward, for tests and the panel. */
-  get shapeHover(): number {
-    return this.gem.hoverHeight;
+  /** How much the reward is dancing to a whistle, for tests and the panel. */
+  get shapeDance(): number {
+    return this.gem.danceAmount;
   }
 
   /** The tongue, clicked twice: the answered letter turns once, showing it has a back. */
@@ -471,9 +481,14 @@ export class LetterQuizSession implements Disposable {
     this.guide.setCenter(this.guideCentre.set(-spread, height, 0.02));
     this.dust.setCenter(this.dustCentre.set(spread * 0.55, height, 0));
     this.gem.object3D.position.copy(this.dustCentre);
+    this.gemPlace.copy(this.dustCentre);
     this.gemShadow.placeUnder(this.dustCentre);
     this.picture.object3D.position.copy(this.dustCentre);
-    if (this.phase === 'word' || this.phase === 'ready') this.partThePair();
+    if (this.phase === 'word' || this.phase === 'ready') {
+      this.partThePair();
+      // The room changed size, so everything is simply where it belongs.
+      this.gem.object3D.position.copy(this.gemPlace);
+    }
   }
 
   update(delta: number, camera?: Camera): void {
@@ -489,6 +504,8 @@ export class LetterQuizSession implements Disposable {
     this.guide.update(delta, camera);
     this.dust.update(delta);
     this.gem.update(delta);
+    this.gem.object3D.position.lerp(this.gemPlace, 1 - Math.exp(-STEP_ASIDE * delta));
+    this.gemShadow.placeUnder(this.shade.copy(this.gem.object3D.position).setX(this.gem.object3D.position.x + this.gem.sway));
     this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell, this.gem.solidity);
     this.gemShadow.update(delta);
     this.picture.update(delta, camera);
@@ -535,8 +552,8 @@ export class LetterQuizSession implements Disposable {
    */
   private partThePair(): void {
     const letterX = this.dustCentre.x - PAIR_GAP * LETTER_SHARE;
-    this.gem.object3D.position.set(letterX, this.dustCentre.y, this.dustCentre.z);
-    this.gemShadow.placeUnder(this.gem.object3D.position);
+    // Walked to, in `update`: it used to be there from one frame to the next.
+    this.gemPlace.set(letterX, this.dustCentre.y, this.dustCentre.z);
     this.picture.object3D.position.set(
       this.dustCentre.x + PAIR_GAP * (1 - LETTER_SHARE),
       this.dustCentre.y,
@@ -550,6 +567,7 @@ export class LetterQuizSession implements Disposable {
   private ask(): void {
     // Back to one thing in the middle: the letter appears where the dust is.
     this.gem.object3D.position.copy(this.dustCentre);
+    this.gemPlace.copy(this.dustCentre);
     this.gemShadow.placeUnder(this.dustCentre);
     this.picture.object3D.position.copy(this.dustCentre);
     this.dust.setCenter(this.dustCentre);

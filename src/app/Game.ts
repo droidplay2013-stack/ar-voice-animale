@@ -99,6 +99,7 @@ import { parseCommand } from '@/commands/LocalCommandParser';
 import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { Onset } from '@/audio/onset';
 import { OwnVoice } from '@/audio/ownVoice';
+import { HeldSound, PlayersNoises } from '@/audio/playersNoises';
 import { mustTakeTurns } from '@/voice/sharesMicrophone';
 import { MicrophoneTurns } from '@/audio/MicrophoneTurns';
 import { CommandAction } from '@/commands/Command';
@@ -409,6 +410,17 @@ export class Game implements Disposable {
   private readonly blowOnset = new Onset(BLOW_ON, BLOW_OFF);
   /** The phone's own voice, which its microphone hears back. */
   private readonly ownVoice = new OwnVoice();
+  /** The letter modes' noises, without the genie's own voice among them. */
+  private readonly players = new PlayersNoises();
+  private readonly heldShout = new HeldSound((volume) =>
+    this.context.bus.emit('audio:level', { volume, bass: volume }),
+  );
+  private readonly heldWhistle = new HeldSound((strength) =>
+    this.context.bus.emit('audio:whistle', { strength }),
+  );
+  private readonly heldBreath = new HeldSound((strength) =>
+    this.context.bus.emit('audio:blow', { strength }),
+  );
   /** The dog braced against a child's breath. */
   private windBuffet: WindBuffet | undefined;
   private intro: IntroShow | undefined;
@@ -1618,7 +1630,11 @@ export class Game implements Disposable {
 
   private publishRoomSound(): void {
     const room = this.room;
-    if (!room?.isOpen) return;
+    const talking = (this.english ?? this.studio)?.isTalking === true;
+    if (!room?.isOpen) {
+      this.players.hear(undefined, talking, performance.now());
+      return;
+    }
     this.publishBoardLines(room);
     // Whichever of the two modes is running. They are different sessions with
     // different phase names, but the question asked of them is the same one:
@@ -1666,24 +1682,29 @@ export class Game implements Disposable {
       level: sound.level,
       blow: Math.max(sound.blow, sound.whistle),
     });
+    // The meter above shows the room as it is. What acts on the letter is only
+    // what the player did: see `PlayersNoises`.
+    const made = this.players.hear(sound, talking, performance.now());
     // Blowing is allowed at any time — it hides the letter rather than
     // revealing it, so there is nothing to protect during the question.
-    this.context.bus.emit('audio:blow', { strength: sound.blow });
+    this.heldBreath.now(made.blow);
     // And the dog braces against it, as the genie does. Straight in rather
     // than through a listener, because this is where the number already is
     // and a second subscriber would only arrive a frame later.
-    this.windBuffet?.setWind(sound.blow);
+    this.windBuffet?.setWind(made.blow);
 
+    // Told that it is over even when the turn has passed, or a shout cut short
+    // by the next question would leave the letter swollen.
+    this.heldShout.now(playable ? made.level : 0);
+    this.heldWhistle.now(playable ? made.whistle : 0);
     if (!playable) return;
     // Through the bus rather than straight into the session, so the microphone
     // and the two buttons arrive by the same road and nothing downstream can
     // tell which of them a child used.
-    this.context.bus.emit('audio:level', { volume: sound.level, bass: sound.level });
-    if (sound.clap) {
+    if (made.clap) {
       this.context.bus.emit('audio:beat', { intensity: 1, timeMs: performance.now() });
     }
-    if (sound.tongue) this.context.bus.emit('audio:tongue', {});
-    this.context.bus.emit('audio:whistle', { strength: sound.whistle });
+    if (made.tongue) this.context.bus.emit('audio:tongue', {});
   }
 
   /**

@@ -101,7 +101,7 @@ const MIN_SCALE = 60;
  * 16, and one sound's brightness is a different figure at each. Drawn from the
  * same recordings of real hands and tongues.
  */
-const STRIKE_LINES = { dull: 0.32, tongue: 1.1, quiet: 20 };
+const STRIKE_LINES = { dull: 0.32, hands: 0.5, quiet: 20 };
 
 /** The band a whistle lives in, as crossings per window: about 800 Hz to 4 kHz. */
 const WHISTLE_MIN_CROSSINGS = 32;
@@ -204,7 +204,17 @@ const SUSTAIN_WINDOWS = 4;
  * the first to the last. Asking for five in a row costs real breath 100 ms and
  * costs speech all nine.
  */
-const BLOW_HOLD = 5;
+const BLOW_HOLD = 12;
+
+/**
+ * The level a breath begins to count at, in ADC counts, and where it is full.
+ *
+ * The quiet room is five and a voice is a hundred and fifty. Anything over six
+ * used to do, which is breathing out beside the sensor and not blowing at it.
+ */
+const BLOW_FROM = 40;
+const BLOW_FULL = 150;
+const BLOW_LEAST = 0.25;
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
@@ -290,11 +300,14 @@ export class BoardEar {
         // Wandering by about its own size: turbulence, which is breath. No
         // lower bound on the count — see `WANDER_SHARE`; the blow a child makes
         // at the microphone is almost all below 200 Hz and had none.
-        if (this.turbulent >= BLOW_HOLD) blow = loudness;
+        if (this.turbulent >= BLOW_HOLD && level >= BLOW_FROM) {
+          const hard = Math.log(level / BLOW_FROM) / Math.log(BLOW_FULL / BLOW_FROM);
+          blow = Math.min(1, BLOW_LEAST + (1 - BLOW_LEAST) * hard);
+        }
         // «waiting» and not «blow» until the run is long enough: the line would
         // otherwise claim a blow the lamp is still refusing, which is the one
         // thing a readout must never do.
-        said = this.turbulent >= BLOW_HOLD ? 'blow' : 'waiting';
+        said = blow > 0 ? 'blow' : 'waiting';
       } else {
         this.turbulent = 0;
         said = 'talking';

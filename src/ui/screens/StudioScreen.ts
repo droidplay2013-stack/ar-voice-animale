@@ -225,7 +225,7 @@ export class StudioScreen implements Screen {
       // drawing*. «الشكل» was the first fix and was half wrong: two of the
       // three modes here draw a letter, and a letter is not a shape. «معه»
       // covers both without naming either, and each verb is attached to it.
-      text: 'تفاعل معه الآن! صفّق له · صفّر · انفخ عليه · اصرخ',
+      text: 'تفاعل معه الآن! صفّق له مرّة · صفّر · انفخ عليه · اصرخ',
     });
     // The way on, and the same button the quiz uses, for the same reason: the
     // seconds after a shape appears are the only ones where the clap, the pop

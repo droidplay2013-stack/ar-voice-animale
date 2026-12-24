@@ -332,7 +332,7 @@ export class EnglishScreen implements Screen {
     // buttons and leaves with them.
     const play = el('p', {
       className: 'hud__caption effects__hint',
-      text: 'الحرف لك! صفّق · صفّر · انفخ · اصرخ',
+      text: 'الحرف لك! صفّق مرّة · صفّر · انفخ · اصرخ',
     });
 
     // Shown only once there is a shape to play with: during the question the

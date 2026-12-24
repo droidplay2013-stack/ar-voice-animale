@@ -239,10 +239,10 @@ loud. What separates them is what they physically are.
 | Sound | What it is | What it does |
 | --- | --- | --- |
 | «آآآ» | **voiced** — a pitch with a comb of harmonics behind it | swells the letter |
-| a clap, or a finger snap | one unvoiced transient | makes it jump |
-| two clicks of the tongue | **two** sharp transients within half a second | turns it right round |
-| a whistle | **one pure tone**, high, with no family | lifts it and holds it up |
-| a blow | unvoiced noise that **lasts** | scatters the dust |
+| a clap, or a finger snap | one unvoiced transient | makes it jump, and land with a squash |
+| two clicks of the tongue | **two** sharp transients within half a second | spins it round twice, like a top |
+| a whistle | **one pure tone**, high, with no family | dances it from side to side, changing colour |
+| a blow | unvoiced noise that **lasts**, well above the room | tips it over and scatters the dust |
 
 A whistle is the purest sound a person makes without an instrument, and that
 is exactly what identifies it: one peak, with almost nothing either side. It
@@ -254,8 +254,8 @@ at all.
 Two things had to be said explicitly for it. A whistle has no harmonic comb,
 so the voicing test already calls it unvoiced — which meant it was unvoiced
 *and* sustained, the definition of breath here, and whistling scattered the
-dust instead of lifting the letter. And it needs a frequency floor: a fridge is
-a pure low tone, and without one it would hold the letter in the air all
+dust instead of dancing the letter. And it needs a frequency floor: a fridge is
+a pure low tone, and without one it would keep the letter dancing all
 lesson.
 
 Three questions, asked in order. **Is there a pitch?** separates the shout
@@ -264,7 +264,12 @@ from the other three. **Did it last?** separates the blow from the two bangs.
 finger snap used to be a third kind and could not be told from a clap on real
 recordings, so it is one: see [HARDWARE.md](HARDWARE.md).
 
-The tongue turns the letter a full circle about its upright. It is the only
+No two sounds share a movement: the whistle used to lift the letter, which beside
+the clap's jump was the same thing twice. And none of them acts while the genie is
+speaking, or in the first moments after the microphone opens: his own praise came
+back through the speaker as a shout, a clap and a breath (`playersNoises.ts`).
+
+The tongue spins the letter about its upright. It is the only
 moment in the game where a child sees that the letter has a **back**: it is
 fourteen quads stacked along its own depth and it is not a billboard, so it
 keeps the heading the scene was placed at and spends the rest of its life face
@@ -274,7 +279,7 @@ gesture to ask a solid object to turn with.
 One measurement decides the first split: is there a pitch in this frame?
 `blowDetector` already answers it, so the swell asks for *voiced* sound, and
 the clap and the blow both insist on the opposite. The second split is
-duration: breath has to have lasted about a fifth of a second before it counts,
+duration: breath has to have lasted about a third of a second before it counts,
 which is longer than any clap and shorter than any blow.
 
 The analyser's own `smoothingTimeConstant` is set to **zero** for this. Its

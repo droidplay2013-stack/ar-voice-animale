@@ -69,7 +69,7 @@ export const DEMO_ROOM: readonly Scene[] = Object.freeze([
   // A clap: brief, so its peak towers over its own RMS, and not bright.
   { reading: 'R 150 18 900 90', windows: 1 },
   { reading: 'R 8 3 14', windows: 40 },
-  // The tongue, twice: as brief as the clap, and more than twice as bright.
+  // The tongue, twice: as brief as the clap, and there are two of them.
   { reading: 'R 90 90 400 130', windows: 1 },
   { reading: 'R 8 3 14', windows: 11 },
   { reading: 'R 90 90 400 130', windows: 1 },
@@ -84,5 +84,9 @@ export const DEMO_ROOM: readonly Scene[] = Object.freeze([
   { reading: 'R 400 95 520', windows: 3 },
   { reading: 'R 400 61 520', windows: 3 },
   { reading: 'R 400 79 520', windows: 3 },
+  { reading: 'R 400 48 520', windows: 3 },
+  { reading: 'R 400 90 520', windows: 3 },
+  { reading: 'R 400 57 520', windows: 3 },
+  { reading: 'R 400 84 520', windows: 3 },
   { reading: 'R 8 3 14', windows: 50 },
 ]);

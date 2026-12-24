@@ -3,12 +3,15 @@
  *
  * **«تصفيق» is one strike, «فرقعة اللسان» is two.** The game used to ask for a
  * clap and a finger snap and to tell them apart, and on recordings of real
- * people it could not: a finger snap came out as a clap three times in four on
- * the board and one time in three on the phone. They are the same event — skin
- * meeting skin — at two sizes. So the finger snap now *is* a clap, and the
- * other effect is two tongue clicks in quick succession, which differ from a
- * clap in three ways instead of one: there are two of them, they come close
- * together, and they are far brighter.
+ * people it could not. So the finger snap *is* a clap, and the other effect is
+ * two tongue clicks in quick succession.
+ *
+ * **The rhythm decides, and the brightness no longer does.** The pair was also
+ * required to be bright, a line drawn on one kind of very sharp click. The click
+ * people make every day is as dull as a clap, so it was never heard, while two
+ * finger snaps passed. Neither pitch, nor length, nor spread separates an
+ * everyday click from hands; two in half a second does. The price is stated
+ * plainly: two quick finger snaps are the same thing to this ear.
  *
  * Shared by both ears. `MicLevel` and `BoardEar` measure a window differently —
  * one from the full signal, one from what an ATmega can add up at 10 kHz — but
@@ -35,8 +38,8 @@ export interface StrikeWindow {
 export interface StrikeLines {
   /** Duller than this is a knock, a door or a dropped toy. Nobody's hands. */
   readonly dull: number;
-  /** Two strikes whose average is at least this bright are a tongue. */
-  readonly tongue: number;
+  /** Duller than this is two palms for certain, and need not wait for a partner. */
+  readonly hands: number;
   /** The quietest peak that can be a strike at all, in the ear's own unit. */
   readonly quiet: number;
 }
@@ -50,7 +53,7 @@ export interface Strike {
   readonly ringing: number;
   /** See `StrikeWindow.edge`. Zero when the ear could not measure it. */
   readonly bright: number;
-  /** `click` is one bright strike: half of a tongue's pair, or a finger snap. */
+  /** `click` may be half of a tongue's pair; alone, it is a clap. */
   readonly was: 'clap' | 'click' | 'dull' | 'long';
 }
 
@@ -88,13 +91,10 @@ const RING_ALLOWED = 2;
  *
  * On forty-seven people clicking their tongues the second click followed the
  * first by 0.24 s, and by under half a second nineteen times in twenty. The
- * cost is that a finger snap, which is as bright as half a tongue, is announced
- * as a clap only once this has passed.
+ * cost is that a lone strike is announced as a clap only once this has passed,
+ * unless it is dull enough to be palms for certain.
  */
 const PAIR_WINDOWS = 24;
-
-/** How much duller than the line a first strike may be and still be waited for. */
-const HOPE = 0.25;
 
 export class StrikeEar {
   /** The peaks, level and edge of the room with nobody striking anything. */
@@ -110,7 +110,8 @@ export class StrikeEar {
   private readonly before: number[] = [];
   private now = 0;
   private struckAt = 0;
-  private held: { bright: number; at: number } | undefined;
+  /** When the strike still waiting for a partner landed. */
+  private held: number | undefined;
   /** Until when further clicks belong to a tongue already answered. */
   private spent = -1;
   private owed = 0;
@@ -163,9 +164,9 @@ export class StrikeEar {
     this.before.push(window.peak);
     if (this.before.length > 3) this.before.shift();
 
-    // Nobody answered the first click, so it was a finger or a single tongue.
+    // Nobody answered the first strike, so it was a clap, a snap or one click.
     // Not while another strike is being weighed: that one may be the partner.
-    if (this.held && this.weighing === 0 && this.now - this.held.at > PAIR_WINDOWS) {
+    if (this.held !== undefined && this.weighing === 0 && this.now - this.held > PAIR_WINDOWS) {
       this.held = undefined;
       this.owed += 1;
     }
@@ -184,34 +185,31 @@ export class StrikeEar {
         ? 'long'
         : known && bright < this.lines.dull
           ? 'dull'
-          : bright >= this.lines.tongue - HOPE
+          : known && bright >= this.lines.hands
             ? 'click'
             : 'clap';
     this.last = { jump: this.jump, peak: this.loudest.peak, ringing: this.ringing, bright, was };
     if (was === 'long' || was === 'dull') return undefined;
 
+    // A child clicks four or five times, not two. The rest of the run is the
+    // same tongue, not a clap and not another turn.
+    if (this.struckAt <= this.spent) {
+      this.spent = this.struckAt + PAIR_WINDOWS;
+      return undefined;
+    }
+
     const first = this.held;
     this.held = undefined;
-    if (first && this.struckAt - first.at <= PAIR_WINDOWS) {
-      // The two are averaged rather than each being asked to pass alone: one
-      // person's clicks scatter around the line, and their average does not.
-      if ((first.bright + bright) / 2 >= this.lines.tongue) {
+    if (first !== undefined) {
+      if (was === 'click' && this.struckAt - first <= PAIR_WINDOWS) {
         this.spent = this.struckAt + PAIR_WINDOWS;
         return 'tongue';
       }
       this.owed += 1;
-    } else if (first) {
-      this.owed += 1;
     }
 
     if (was === 'click') {
-      // A child clicks four or five times, not two. The rest of the run is the
-      // same tongue, not a clap and not another turn.
-      if (this.struckAt <= this.spent) {
-        this.spent = this.struckAt + PAIR_WINDOWS;
-        return undefined;
-      }
-      this.held = { bright, at: this.struckAt };
+      this.held = this.struckAt;
       return undefined;
     }
     return 'clap';

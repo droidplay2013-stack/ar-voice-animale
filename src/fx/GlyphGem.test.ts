@@ -427,16 +427,16 @@ describe('the lean a breath asks for', () => {
     gem.dispose();
   });
 
-  it('leans on a different axis from the lift, so neither swallows the other', () => {
+  it('dances to a whistle while it leans to a breath, so neither swallows the other', () => {
     const gem = new GlyphGem();
 
-    gem.hover(1);
+    gem.dance(1);
     gem.lean(1);
     for (let i = 0; i < 60; i++) gem.update(1 / 60);
 
-    // A whistle lifts and a breath tips. Both at once must give both, or one
+    // A whistle dances and a breath tips. Both at once must give both, or one
     // of the two sustained effects is invisible whenever the other is running.
-    expect(gem.hoverHeight).toBeGreaterThan(0.05);
+    expect(gem.danceAmount).toBeGreaterThan(0.9);
     expect(Math.abs(tilt(gem))).toBeGreaterThan(0.2);
     gem.dispose();
   });
@@ -547,5 +547,83 @@ describe('the stone as something the rest of the scene can answer to', () => {
     // Both at their brightest at once — directly under the stroke, where the
     // glow is strongest of all.
     expect(halo + wash).toBeLessThan(0.6);
+  });
+});
+
+describe('one movement for each sound', () => {
+  /** What the letter did over two seconds, as the furthest it went each way. */
+  function moved(act: (gem: GlyphGem) => void) {
+    const gem = new GlyphGem();
+    const body = gem.object3D.getObjectByName('glyph-gem') as InstancedMesh;
+    const colour = (body.material as ShaderMaterial).uniforms['uCore']!.value as Color;
+    gem.show(0);
+    for (let i = 0; i < 5; i++) gem.update(1 / 60);
+    const was = { size: body.scale.x, colour: colour.getHex() };
+    act(gem);
+    const most = { up: 0, aside: 0, turned: 0, tipped: 0, grown: 0, recoloured: false };
+    for (let i = 0; i < 120; i++) {
+      gem.update(1 / 60);
+      most.up = Math.max(most.up, body.position.y);
+      most.aside = Math.max(most.aside, Math.abs(body.position.x));
+      most.turned = Math.max(most.turned, body.rotation.y);
+      most.tipped = Math.max(most.tipped, Math.abs(body.rotation.z));
+      most.grown = Math.max(most.grown, body.scale.y / was.size);
+      most.recoloured ||= colour.getHex() !== was.colour;
+    }
+    gem.dispose();
+    return most;
+  }
+
+  it('never answers two of them the same way', () => {
+    // «التصفير والتصفيق والفرقعة تقريبا يفعلان نفس الشي»: the clap hopped and the
+    // whistle lifted, which to a child is up and up.
+    const clap = moved((gem) => gem.jump());
+    const tongue = moved((gem) => gem.twirl());
+    const whistle = moved((gem) => gem.dance(1));
+    const breath = moved((gem) => gem.lean(1));
+    const shout = moved((gem) => gem.setExcitement(1));
+
+    expect(clap.up).toBeGreaterThan(0.08);
+    for (const other of [tongue, whistle, breath, shout]) expect(other.up).toBeLessThan(0.02);
+
+    expect(tongue.turned).toBeGreaterThan(Math.PI * 3);
+    for (const other of [clap, whistle, breath, shout]) expect(other.turned).toBe(0);
+
+    expect(whistle.aside).toBeGreaterThan(0.03);
+    expect(whistle.recoloured).toBe(true);
+    for (const other of [clap, tongue, breath, shout]) {
+      expect(other.aside).toBeLessThan(0.005);
+      expect(other.recoloured).toBe(false);
+    }
+
+    expect(breath.tipped).toBeGreaterThan(0.25);
+    expect(shout.grown).toBeGreaterThan(1.5);
+  });
+
+  it('gives the letter its own colour back when the tune ends', () => {
+    const gem = new GlyphGem();
+    gem.setJewel(2);
+    const body = gem.object3D.getObjectByName('glyph-gem') as InstancedMesh;
+    const colour = (body.material as ShaderMaterial).uniforms['uCore']!.value as Color;
+    const own = colour.getHex();
+    gem.dance(1);
+    for (let i = 0; i < 60; i++) gem.update(1 / 60);
+    gem.dance(0);
+    for (let i = 0; i < 180; i++) gem.update(1 / 60);
+    expect(colour.getHex()).toBe(own);
+    gem.dispose();
+  });
+
+  it('opens out as it arrives, and ends at its own size', () => {
+    const gem = new GlyphGem();
+    const body = gem.object3D.getObjectByName('glyph-gem') as InstancedMesh;
+    gem.update(1 / 60);
+    const whole = body.scale.x;
+    gem.show(1);
+    gem.update(1 / 60);
+    expect(body.scale.x).toBeLessThan(whole * 0.7);
+    for (let i = 0; i < 70; i++) gem.update(1 / 60);
+    expect(body.scale.x).toBeCloseTo(whole, 5);
+    gem.dispose();
   });
 });

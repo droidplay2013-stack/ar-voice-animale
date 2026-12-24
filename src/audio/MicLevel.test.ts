@@ -581,6 +581,52 @@ describe('MicLevel', () => {
     mic.dispose();
   });
 
+  it('does not take the ring of a click for a whistle', async () => {
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+    rig.sound('whistle');
+    fromQuiet(mic, rig);
+    // One pure tone for a twentieth of a second, which is how a tongue rings.
+    const rung = hold(mic, rig, 0.4, 3).whistle;
+    rig.feed(0.002);
+    expect(rung).toBeLessThan(0.02);
+    expect(hold(mic, rig, 0.4, 40).whistle).toBeGreaterThan(0.9);
+    mic.dispose();
+  });
+
+  it('does not grow the letter for the ring of a snap', async () => {
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+    rig.sound('voice');
+    fromQuiet(mic, rig);
+    expect(hold(mic, rig, 0.4, 2).level).toBeLessThan(0.02);
+    expect(hold(mic, rig, 0.4, 40).level).toBeGreaterThan(0.8);
+    mic.dispose();
+  });
+
+  it('needs a real blow, and answers a harder one with more', async () => {
+    // «النفخ حساس جدا يتفعل باقل هواء»: twice the room was enough, and any
+    // breath that counted at all counted as a gale.
+    const strengthOf = async (loudness: number): Promise<number> => {
+      const rig = installMicrophone();
+      const mic = new MicLevel(silent());
+      await mic.start();
+      rig.sound('wind');
+      fromQuiet(mic, rig);
+      const heard = hold(mic, rig, loudness, 50).blow;
+      mic.dispose();
+      return heard;
+    };
+
+    expect(await strengthOf(0.01)).toBeLessThan(0.02);
+    const gentle = await strengthOf(0.03);
+    expect(gentle).toBeGreaterThan(0.2);
+    expect(gentle).toBeLessThan(0.75);
+    expect(await strengthOf(0.2)).toBeGreaterThan(0.9);
+  });
+
   it('does not call a quiet room a blow', async () => {
     const rig = installMicrophone();
     const mic = new MicLevel(silent());

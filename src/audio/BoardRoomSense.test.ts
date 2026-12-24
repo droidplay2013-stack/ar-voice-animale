@@ -59,7 +59,7 @@ describe('a microphone on a board', () => {
     const sense = new BoardRoomSense(silentLogger(), hand);
     await sense.start();
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
-    hand.say('R 150 18 900 90');
+    hand.say('R 150 18 900 60');
     for (let i = 0; i < 9; i += 1) hand.say('R 8 3 14');
 
     expect(sense.read().clap).toBe(true);
@@ -129,7 +129,7 @@ describe('a microphone on a board', () => {
     expect(sense.isOpen).toBe(true);
     expect(hand.closed).toBe(false);
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
-    hand.say('R 90 18 400 60');
+    hand.say('R 90 18 400 36');
     for (let i = 0; i < 4; i += 1) hand.say('R 8 3 14');
     expect(sense.read().clap).toBe(true);
     sense.dispose();

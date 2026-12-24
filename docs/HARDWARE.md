@@ -194,25 +194,29 @@ simulated board called 73% of finger snaps claps, and heard nothing at all in 19
 of claps. The two are the same event, skin meeting skin, at two sizes.
 
 So they are one effect now, and the second effect is one the ear can separate: a
-**double click of the tongue**. It is sharper than a clap, and it is two.
+**double click of the tongue**. One strike is a clap; two within half a second
+are the tongue. The pair was also asked to be sharp, until the everyday click
+turned out to be as dull as a clap (0.73 to 0.91 against a clap's 0.72) and was
+never heard. No other feature separated the two either, so rhythm decides alone.
 [`strikes.ts`](../src/audio/strikes.ts) holds the rule, and both the board's path
 and the phone's use it. Measured on 40 finger snaps, 48 claps, 47 people clicking
 their tongues, a minute of speech and knocks on a door:
 
 | | simulated board | phone's microphone |
 |---|---|---|
-| a clap heard as a clap | 90% | 96% |
-| a finger snap heard as a clap | 98% | 99% |
-| a double tongue click heard as one | 89% | 92% |
-| false claps in a minute of speech | 2 | 10 |
+| a clap heard as a clap | 91% | 96% |
+| a finger snap heard as a clap | 99% | 99% |
+| a double tongue click heard as one | 99% | 99% |
+| false claps in a minute of speech | 4 | 10 |
 | knocks on a door taken for a clap | 1 | 0 |
 
 The lines were drawn on these same recordings, so a new room will do a little
 worse. Two known costs:
 
-- **Two quick finger snaps** are taken for the tongue about four times in ten.
-- **A lone finger snap answers about half a second late**, because it is sharp
-  enough to be the first half of a pair and is waited on.
+- **Two quick finger snaps are taken for the tongue**, and so are two quick claps
+  two times in three. A clap here means one strike, not applause.
+- **A lone strike answers about half a second late**, unless it is dull enough to
+  be palms for certain, because it may be the first half of a pair.
 
 ### The blow nobody could make, and the talking that counted as one
 
@@ -252,8 +256,9 @@ with three zones:
 
 That took speech from 47 false blows to nine, and the nine were the stretches
 where the last ten windows happened to land inside a single phoneme. Breath has
-no such stretches, so breath has to wander for **five windows in a row** before
-it is believed. That costs a real blow 100 ms and costs speech the last nine.
+no such stretches, so breath has to wander for **twelve windows in a row** before
+it is believed (it was five, and recorded speech still lit the lamp in most files),
+and be well above the room: breathing out beside the sensor is not a blow.
 
 ### The lamp that looked too rarely
 

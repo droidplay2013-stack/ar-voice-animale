@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { force, StrikeEar } from './strikes';
 
-const LINES = { dull: 0.4, tongue: 1.1, quiet: 0.004 };
+const LINES = { dull: 0.4, hands: 0.6, quiet: 0.004 };
 
 /** An ear that has heard a quiet room, and a hand to strike beside it. */
 function room() {
@@ -30,19 +30,22 @@ function run(...brights: number[]): string[] {
 }
 
 describe('one strike or two', () => {
-  it('calls a single strike a clap, whether hands or fingers made it', () => {
+  it('calls a single strike a clap, whether hands, fingers or a tongue made it', () => {
+    expect(run(0.5)).toEqual(['clap']);
     expect(run(0.7)).toEqual(['clap']);
     expect(run(1.5)).toEqual(['clap']);
   });
 
-  it('calls two bright strikes in quick succession the tongue, once', () => {
+  it('calls two strikes in quick succession the tongue, however bright', () => {
+    // An everyday click of the tongue measures 0.73 to 0.91, as dull as a clap:
+    // «فرقعة اللسان لا تكتشف». Asking for brightness is what kept it out.
+    expect(run(0.8, 0.73)).toEqual(['tongue']);
+    expect(run(0.91, 0.89)).toEqual(['tongue']);
     expect(run(1.6, 1.6)).toEqual(['tongue']);
-    // Averaged: a person's clicks scatter, and one fell just short.
-    expect(run(1.0, 1.5)).toEqual(['tongue']);
   });
 
-  it('keeps two quick claps as two claps', () => {
-    expect(run(0.7, 0.7)).toEqual(['clap', 'clap']);
+  it('keeps two dull claps as two claps', () => {
+    expect(run(0.5, 0.5)).toEqual(['clap', 'clap']);
   });
 
   it('answers a run of clicks once', () => {
@@ -58,9 +61,9 @@ describe('one strike or two', () => {
     expect(heard).toEqual(['clap', 'clap']);
   });
 
-  it('answers a clap at once, without waiting for a partner', () => {
+  it('answers what can only be palms at once, without waiting for a partner', () => {
     const { heard, window, quiet } = room();
-    window(0.5, 0.7);
+    window(0.5, 0.5);
     quiet(4);
     expect(heard).toEqual(['clap']);
   });

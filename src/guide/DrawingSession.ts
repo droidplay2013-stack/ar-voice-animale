@@ -150,6 +150,8 @@ export class DrawingSession implements Disposable {
   private lastHalfWidth = 0.46;
   private readonly guideCentre = new Vector3();
   private readonly dustCentre = new Vector3();
+  /** Reused for the letter's shadow, which follows it from side to side. */
+  private readonly shade = new Vector3();
   private readonly reachTarget = new Vector3();
 
   constructor(
@@ -234,10 +236,10 @@ export class DrawingSession implements Disposable {
     this.guide.setExpression('excited');
   }
 
-  /** A whistle: the shape rises and stays up while it lasts. */
+  /** A whistle: the shape dances and changes colour while it lasts. */
   setWhistle(strength: number): void {
     this.showOff = -1;
-    this.gem.hover(this.gem.isShowing ? strength : 0);
+    this.gem.dance(this.gem.isShowing ? strength : 0);
   }
 
   /**
@@ -259,14 +261,14 @@ export class DrawingSession implements Disposable {
     // **And the letter itself tips over.** The dust and the genie were already
     // leaning, and the child is looking at neither: with nothing happening to
     // the shape, a breath and a whistle read as the same sustained gesture.
-    // The whistle lifts, this tips — different axes, so neither can be taken
+    // The whistle dances it, this tips it, so neither can be taken
     // for the other.
     this.gem.lean(this.gem.isShowing ? strength : 0);
   }
 
-  /** How far a whistle is holding the shape up, for tests and the panel. */
-  get shapeHover(): number {
-    return this.gem.hoverHeight;
+  /** How much the shape is dancing to a whistle, for tests and the panel. */
+  get shapeDance(): number {
+    return this.gem.danceAmount;
   }
 
   /** How far through its turn the shape is, for tests and the panel. */
@@ -469,6 +471,7 @@ export class DrawingSession implements Disposable {
     this.gem.update(delta);
     // The shadow is told where the stone is *after* the stone has moved, so it
     // never lags a frame behind the thing casting it.
+    this.gemShadow.placeUnder(this.shade.copy(this.dustCentre).setX(this.dustCentre.x + this.gem.sway));
     this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell, this.gem.solidity);
     this.gemShadow.update(delta);
 

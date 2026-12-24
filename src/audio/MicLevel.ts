@@ -102,6 +102,17 @@ const HANDOVER_MS = 250;
 /** Quieter than this and a stray tone in the room is not a child whistling. */
 const WHISTLE_OVER_ROOM = 2.5;
 
+/**
+ * How long a pure tone has to last before it is a whistle.
+ *
+ * A click of the tongue rings with one tone too, for a hundredth of a second,
+ * and every click used to start the whistle's movement alongside its own.
+ */
+const WHISTLE_HOLD = 0.12;
+
+/** The same for a shout: a finger snap rings too, and grew the letter as it hopped it. */
+const VOICE_HOLD = 0.08;
+
 /** The window a strike is judged in. The board's own, so both ears share the rules. */
 const STRIKE_SECONDS = 0.02;
 
@@ -114,9 +125,10 @@ const TAPE_SAMPLES = 8192;
 /**
  * Where the lines sit at this ear's sampling rate. Drawn from recordings of
  * real people, not from synthesis: knocks on a door measure under 0.4 nineteen
- * times in twenty and claps over 0.5; claps centre on 0.7 and tongues on 1.65.
+ * times in twenty and claps over 0.5. An everyday click of the tongue starts
+ * at 0.73, so only what is duller than 0.6 is hands beyond doubt.
  */
-const STRIKE_LINES = { dull: 0.42, tongue: 1.15, quiet: 0.004 };
+const STRIKE_LINES = { dull: 0.42, hands: 0.6, quiet: 0.004 };
 /**
  * How long unvoiced noise has to last before it is breath rather than a bang.
  *
@@ -124,16 +136,19 @@ const STRIKE_LINES = { dull: 0.42, tongue: 1.15, quiet: 0.004 };
  * quarter. This is the only thing distinguishing them, since both are
  * turbulence with no pitch in them.
  */
-const BLOW_HOLD = 0.18;
+const BLOW_HOLD = 0.3;
 
 /**
- * Quieter than this and it is the room breathing, not a child.
+ * How far over the room a breath begins to count, and where it is a full one.
  *
- * Low, because a blow across a microphone that has already high-passed it is
- * much quieter at the page than it sounds in the room, and the pitch test is
- * what is actually keeping speech out — this only has to keep out silence.
+ * It was twice the room and all or nothing, so breathing out near the phone was
+ * a storm: «النفخ حساس جدا يتفعل باقل هواء». Now it takes a real blow to begin,
+ * and how hard decides how far, on a ratio scale as hearing is.
  */
-const BLOW_OVER_ROOM = 2;
+const BLOW_OVER_ROOM = 8;
+const BLOW_FULL_OVER_ROOM = 30;
+/** What the faintest breath that counts is worth, so that it can be seen at all. */
+const BLOW_LEAST = 0.2;
 /** How fast the blow reading rises and falls, per second. */
 const BLOW_ATTACK = 12;
 const BLOW_DECAY = 7;
@@ -179,6 +194,10 @@ export class MicLevel implements RoomSense, Disposable {
   private blowing = 0;
   /** Seconds of unbroken unvoiced noise, which is what makes it a blow. */
   private windHeld = 0;
+  /** Seconds one pure tone has lasted, for `WHISTLE_HOLD`. */
+  private whistleHeld = 0;
+  /** Seconds a voice has lasted, for `VOICE_HOLD`. */
+  private voiceHeld = 0;
   /** How steady the whistle is, 0 to 1. */
   private whistling = 0;
 
@@ -367,6 +386,8 @@ export class MicLevel implements RoomSense, Disposable {
     this.smoothed = 0;
     this.blowing = 0;
     this.windHeld = 0;
+    this.whistleHeld = 0;
+    this.voiceHeld = 0;
     this.whistling = 0;
     this.loud = 0;
     this.strikes.forget();
@@ -388,6 +409,8 @@ export class MicLevel implements RoomSense, Disposable {
     this.smoothed = 0;
     this.blowing = 0;
     this.windHeld = 0;
+    this.whistleHeld = 0;
+    this.voiceHeld = 0;
     this.whistling = 0;
     this.loud = 0;
     this.strikes.forget();
@@ -532,7 +555,13 @@ export class MicLevel implements RoomSense, Disposable {
     // A period is not: a pure tone repeats at every multiple of its own period,
     // so a whistle scores as high as any voice. Nothing in the period can tell
     // the two apart, so the exclusion is written here rather than hidden in it.
-    const loudness = voiced && !whistling ? measured : 0;
+    // Counted only while it is loud enough to matter: a room hums at a pitch, and
+    // that hum used to have served the wait before anybody made a sound.
+    this.voiceHeld =
+      voiced && !whistling && rms >= whistleFloor
+        ? Math.min(this.voiceHeld + delta, VOICE_HOLD * 1.5)
+        : Math.max(0, this.voiceHeld - 2 * delta);
+    const loudness = voiced && !whistling && this.voiceHeld >= VOICE_HOLD ? measured : 0;
 
     // Asymmetric, and the asymmetry is the whole feel of it: the letter must
     // leap the instant the child shouts and sink back slowly enough to look
@@ -557,8 +586,16 @@ export class MicLevel implements RoomSense, Disposable {
     // A whistle is unvoiced and sustained, which is the definition of breath
     // here — so without excluding it, whistling scattered the dust instead of
     // lifting the letter, and did both at once.
-    this.windHeld = !voiced && !whistling && rms >= blowFloor ? this.windHeld + delta : 0;
-    const wind = this.windHeld >= BLOW_HOLD ? 1 : 0;
+    // Drained rather than emptied by a frame that does not qualify: wind on a
+    // microphone gusts, and one lull or one accidental period in a long blow
+    // must not start the count again. Talking loses twice what it gains.
+    this.windHeld =
+      !voiced && !whistling && rms >= blowFloor
+        ? Math.min(this.windHeld + delta, BLOW_HOLD * 1.5)
+        : Math.max(0, this.windHeld - 2 * delta);
+    const hard = Math.log(rms / blowFloor) / Math.log(BLOW_FULL_OVER_ROOM / BLOW_OVER_ROOM);
+    const wind =
+      this.windHeld >= BLOW_HOLD ? Math.min(1, BLOW_LEAST + (1 - BLOW_LEAST) * hard) : 0;
     const blowChase = 1 - Math.exp(-(wind > this.blowing ? BLOW_ATTACK : BLOW_DECAY) * delta);
     this.blowing += (wind - this.blowing) * blowChase;
 
@@ -567,8 +604,12 @@ export class MicLevel implements RoomSense, Disposable {
     this.sound.tongue = tongue;
     this.sound.force = force(this.strikes.lastStrike?.jump ?? 0);
     this.sound.loud = this.loud;
-    const whistleChase = 1 - Math.exp(-(whistling > this.whistling ? 16 : 6) * delta);
-    this.whistling += (whistling - this.whistling) * whistleChase;
+    this.whistleHeld = whistling
+      ? Math.min(this.whistleHeld + delta, WHISTLE_HOLD * 1.5)
+      : Math.max(0, this.whistleHeld - 2 * delta);
+    const tune = this.whistleHeld >= WHISTLE_HOLD ? 1 : 0;
+    const whistleChase = 1 - Math.exp(-(tune > this.whistling ? 16 : 6) * delta);
+    this.whistling += (tune - this.whistling) * whistleChase;
 
     this.sound.blow = this.blowing;
     this.sound.whistle = this.whistling;

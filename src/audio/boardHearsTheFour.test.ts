@@ -228,9 +228,9 @@ describe('what the simulated board hears, from a waveform', () => {
     const heard = hear(40, () => near());
 
     // Of forty windows: ten go to filling the steadiness history, four to
-    // believing the sound is sustained, five more to believing the turbulence
-    // is breath and not a syllable — and **every one of the remaining
-    // twenty-seven must be a blow**, not merely most of them.
+    // believing the sound is sustained, twelve to believing the turbulence is
+    // breath and not a syllable — and **every one of the remaining twenty must
+    // be a blow**, not merely most of them.
     //
     // **The bar used to be «more than twenty» and that is what hid the fault.**
     // A blow at the mouth wanders right up against `WANDER_SHARE`, so with the
@@ -239,7 +239,7 @@ describe('what the simulated board hears, from a waveform', () => {
     // twenty-seven, which cleared the old bar and left the lamp flickering too
     // briefly to see. A blow is unbroken or it is not heard; the test now says
     // so, with one window of slack for the arithmetic and none for a gap.
-    expect(heard.blow).toBeGreaterThanOrEqual(26);
+    expect(heard.blow).toBeGreaterThanOrEqual(19);
     expect(heard.whistle).toBe(0);
     expect(heard.clap + heard.tongue).toBe(0);
   });
@@ -252,7 +252,7 @@ describe('what the simulated board hears, from a waveform', () => {
     const far = breathing(3000, 0.3);
     const heard = hear(40, () => far());
 
-    expect(heard.blow).toBeGreaterThan(20);
+    expect(heard.blow).toBeGreaterThan(14);
     expect(heard.whistle).toBe(0);
   });
 

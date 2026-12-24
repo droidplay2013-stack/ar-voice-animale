@@ -115,7 +115,7 @@ export function createEffectsBar(
 
   const clap = el(
     'button',
-    { className: 'effect effect--clap', attrs: { type: 'button', 'aria-label': 'صفّق ليقفز الشكل' } },
+    { className: 'effect effect--clap', attrs: { type: 'button', 'aria-label': 'صفّق مرّة واحدة ليقفز الشكل' } },
     [
       el('span', { className: 'effect__icon', text: '👏' }),
       el('span', { className: 'effect__label', text: 'صفّق' }),
@@ -128,13 +128,13 @@ export function createEffectsBar(
 
   // The stand-in for breath, for a device that will not give up a microphone —
   // and for showing the effect at all without one. A hold, like the shout,
-  // A hold, like the blow, because a whistle lasts — and the letter stays up
+  // A hold, like the blow, because a whistle lasts — and the letter dances
   // for as long as it does.
   const whistle = el(
     'button',
     {
       className: 'effect effect--whistle',
-      attrs: { type: 'button', 'aria-label': 'صفّر ليرتفع الحرف' },
+      attrs: { type: 'button', 'aria-label': 'صفّر ليرقص الحرف وتتغيّر ألوانه' },
     },
     [
       el('span', { className: 'effect__icon', text: '😗' }),
@@ -150,7 +150,7 @@ export function createEffectsBar(
     'button',
     {
       className: 'effect effect--tongue',
-      attrs: { type: 'button', 'aria-label': 'فرقع بلسانك مرّتين ليدور الحرف' },
+      attrs: { type: 'button', 'aria-label': 'فرقع بلسانك مرّتين ليلفّ الحرف كالدوّامة' },
     },
     [
       el('span', { className: 'effect__icon', text: '👅' }),
@@ -167,7 +167,7 @@ export function createEffectsBar(
     'button',
     {
       className: 'effect effect--blow',
-      attrs: { type: 'button', 'aria-label': 'انفخ ليتطاير الغبار' },
+      attrs: { type: 'button', 'aria-label': 'انفخ ليميل الحرف ويتطاير الغبار' },
     },
     [
       el('span', { className: 'effect__icon', text: '💨' }),

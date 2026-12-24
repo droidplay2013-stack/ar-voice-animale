@@ -119,23 +119,38 @@ const JUMP_SPEED = 0.8;
 /** Stronger than the real thing, so the hop is quick enough to read as one. */
 const GRAVITY = 3.2;
 /**
- * How long one turn takes, for a click of the tongue.
+ * How far the letter flattens when it lands, and how fast it recovers.
  *
- * Short. A click is an instant, and the answer to it should be over before the
- * child wonders whether it worked — but not so fast that the letter's depth
- * goes by unseen, which is the whole reason for turning it at all.
+ * A clap is a slap, so its answer ends in one: up, down, and a squash.
  */
-const SPIN_SECONDS = 0.7;
+const SQUASH = 0.28;
+const SQUASH_SECONDS = 0.32;
 /**
- * How high a full whistle carries the letter, in metres.
+ * The tongue's answer: a spin like a top's, one turn for each of the two clicks.
  *
- * Lower than the clap's peak, and deliberately: the hop is over in a moment
- * and a frame can afford it, while this is *held* — at thirteen centimetres
- * the letter sat with its top cut off for as long as the child kept whistling.
+ * Long enough that the letter's depth goes by seen, which is the reason for
+ * turning it at all.
  */
-const HOVER_HEIGHT = 0.075;
-/** How fast it rises and falls, per second. */
-const HOVER_CHASE = 5;
+const SPIN_SECONDS = 1.1;
+const SPIN_TURNS = 2;
+/**
+ * A whistle is a tune, so the letter dances to it and runs through colours.
+ *
+ * It used to lift the letter and hold it up, which beside the clap's hop was the
+ * same thing twice — «التصفير والتصفيق والفرقعة تقريبا يفعلان نفس الشي». Now no
+ * two of the five share a movement: a shout grows it, a clap jumps it, the
+ * tongue spins it, a breath tips it, and a whistle sways it from side to side in
+ * a slow figure of eight while its colour changes.
+ */
+const DANCE_SIDE = 0.045;
+const DANCE_RISE = 0.012;
+/** Sways per second, and colours per second. */
+const DANCE_PACE = 0.9;
+const DANCE_COLOURS = 1.6;
+/** How fast it takes up the tune and lets it go, per second. */
+const DANCE_CHASE = 5;
+/** The size the letter arrives at before it opens out to its own. */
+const ARRIVE_FROM = 0.55;
 /**
  * How far a full breath tips the letter over, in radians.
  *
@@ -160,6 +175,10 @@ const LEAN_ANGLE = 0.35;
  */
 const LEAN_CHASE = 6;
 const LEAN_RECOVER = 2.4;
+
+/** Reused while the colours change, so a dance allocates nothing. */
+const MIXED = new Color();
+const NEXT = new Color();
 
 export class GlyphGem implements Disposable {
   readonly object3D = new Group();
@@ -205,9 +224,15 @@ export class GlyphGem implements Disposable {
 
   /** Seconds left of the click's turn. */
   private spinLeft = 0;
-  /** Where the whistle wants the letter, and where it currently is. */
-  private hoverWanted = 0;
-  private hovering = 0;
+  /** How hard the whistle wants it to dance, how hard it is, and where in the tune. */
+  private danceWanted = 0;
+  private dancing = 0;
+  private danceClock = 0;
+  private jewel = 0;
+  private readonly core = new Color(JEWELS[0]!.core);
+  private readonly edge = new Color(JEWELS[0]!.edge);
+  /** Seconds left of the squash on landing. */
+  private squashLeft = 0;
   private leanWanted = 0;
   private leaning = 0;
   private lift = 0;
@@ -219,6 +244,8 @@ export class GlyphGem implements Disposable {
   constructor(options: GlyphGemOptions = {}) {
     this.height = options.height ?? LETTER_HEIGHT;
     this.maxWidth = options.maxWidth ?? LETTER_MAX_WIDTH;
+    this.core.setHex(options.core ?? JEWELS[0]!.core);
+    this.edge.setHex(options.edge ?? JEWELS[0]!.edge);
     this.resolution = options.resolution ?? 256;
 
     this.material = new ShaderMaterial({
@@ -400,12 +427,28 @@ export class GlyphGem implements Disposable {
 
   /** Cuts the next stone from a different mineral. */
   setJewel(index: number): void {
-    const jewel = JEWELS[((index % JEWELS.length) + JEWELS.length) % JEWELS.length]!;
-    (this.material.uniforms['uCore']!.value as Color).setHex(jewel.core);
-    (this.material.uniforms['uEdge']!.value as Color).setHex(jewel.edge);
+    this.jewel = ((index % JEWELS.length) + JEWELS.length) % JEWELS.length;
+    const jewel = JEWELS[this.jewel]!;
+    this.core.setHex(jewel.core);
+    this.edge.setHex(jewel.edge);
+    this.paint();
+  }
+
+  /** The stone's own colour, carried towards the next jewels while it dances. */
+  private paint(): void {
+    const core = (this.material.uniforms['uCore']!.value as Color).copy(this.core);
+    const edge = (this.material.uniforms['uEdge']!.value as Color).copy(this.edge);
+    if (this.dancing > 0) {
+      const along = this.danceClock * DANCE_COLOURS;
+      const from = JEWELS[(this.jewel + Math.floor(along)) % JEWELS.length]!;
+      const to = JEWELS[(this.jewel + Math.floor(along) + 1) % JEWELS.length]!;
+      const part = along % 1;
+      core.lerp(MIXED.setHex(from.core).lerp(NEXT.setHex(to.core), part), this.dancing);
+      edge.lerp(MIXED.setHex(from.edge).lerp(NEXT.setHex(to.edge), part), this.dancing);
+    }
     // The spill is the stone's own light, so it is the stone's own colour. A
     // violet letter throwing amber light would read as two objects.
-    (this.glowMaterial.uniforms['uTint']!.value as Color).setHex(jewel.edge);
+    (this.glowMaterial.uniforms['uTint']!.value as Color).copy(edge);
   }
 
   /**
@@ -450,7 +493,7 @@ export class GlyphGem implements Disposable {
    * having both.
    */
   /**
-   * One turn about the upright, for a click of the tongue.
+   * A spin about the upright, for the tongue clicked twice.
    *
    * The letter is **not** a billboard — it is fourteen quads stacked along its
    * own depth, and it keeps whatever heading the scene was placed at. Turning
@@ -463,18 +506,13 @@ export class GlyphGem implements Disposable {
    * see the turn finish, not a letter juddering between restarts.
    */
   /**
-   * Lifts the letter and holds it there, for as long as the whistle lasts.
-   *
-   * A whistle is the one sound here that is both sustained *and* deliberate —
-   * nobody whistles by accident — so it earns the one effect that persists
-   * while you do it. Rising is the obvious reading of a rising tone, and it
-   * leaves the hop and the turn alone to mean the two instants.
+   * Dances the letter from side to side, for as long as the whistle lasts.
    *
    * It rides on top of the hop rather than replacing it, so a clap during a
-   * whistle still reads as a clap.
+   * whistle still reads as a clap. See `DANCE_SIDE`.
    */
-  hover(strength: number): void {
-    this.hoverWanted = Math.min(1, Math.max(0, strength));
+  dance(strength: number): void {
+    this.danceWanted = Math.min(1, Math.max(0, strength));
   }
 
   twirl(): void {
@@ -533,12 +571,17 @@ export class GlyphGem implements Disposable {
     this.liftSpeed = Math.max(this.liftSpeed, JUMP_SPEED * Math.min(Math.max(strength, 0.2), 1.6));
   }
 
-  /** How high the stone is hopping right now, for its shadow to follow. */
-  /** How far a whistle is holding it up, for tests and the tuning panel. */
-  get hoverHeight(): number {
-    return this.hovering * HOVER_HEIGHT;
+  /** How much it is dancing to a whistle, 0 to 1. For tests and the panel. */
+  get danceAmount(): number {
+    return this.dancing;
   }
 
+  /** How far to the side the dance has carried it, for its shadow to follow. */
+  get sway(): number {
+    return this.dancing * Math.sin(this.danceClock * DANCE_PACE * Math.PI * 2) * DANCE_SIDE;
+  }
+
+  /** How high the stone is hopping right now, for its shadow to follow. */
   get liftHeight(): number {
     return this.lift;
   }
@@ -558,14 +601,15 @@ export class GlyphGem implements Disposable {
     this.clock += delta;
     this.material.uniforms['uTime']!.value = this.clock;
 
-    // The hop: thrown up, pulled down, and stopped dead at the ground rather
-    // than bouncing — a letter that bounces reads as rubber, not stone.
+    // The hop: thrown up, pulled down, and landing with a squash.
+    this.squashLeft = Math.max(0, this.squashLeft - delta);
     if (this.lift > 0 || this.liftSpeed > 0) {
       this.liftSpeed -= GRAVITY * delta;
       this.lift += this.liftSpeed * delta;
       if (this.lift <= 0) {
         this.lift = 0;
         this.liftSpeed = 0;
+        this.squashLeft = SQUASH_SECONDS;
       }
     }
 
@@ -575,16 +619,21 @@ export class GlyphGem implements Disposable {
       // Eased at both ends. A turn at a constant rate reads as a mechanism;
       // one that starts fast and settles reads as something that was flicked.
       const eased = through * through * (3 - 2 * through);
-      this.mesh.rotation.y = eased * Math.PI * 2;
+      this.mesh.rotation.y = eased * Math.PI * 2 * SPIN_TURNS;
       if (this.spinLeft === 0) this.mesh.rotation.y = 0;
     }
 
     // Chased, not snapped to, for the same reason the swell is: a whistle
     // that wavers must not make the letter stutter.
-    const hoverChase = 1 - Math.exp(-HOVER_CHASE * delta);
-    this.hovering += (this.hoverWanted - this.hovering) * hoverChase;
+    const danceChase = 1 - Math.exp(-DANCE_CHASE * delta);
+    const danced = this.dancing > 0;
+    this.dancing += (this.danceWanted - this.dancing) * danceChase;
+    if (this.danceWanted === 0 && this.dancing < 0.002) this.dancing = 0;
+    // From the middle each time, so a new whistle never starts with a jolt.
+    this.danceClock = this.dancing > 0 ? this.danceClock + delta : 0;
+    if (danced || this.dancing > 0) this.paint();
 
-    // The lean, on its own axis so it cannot be confused with the lift, and
+    // The lean, on its own axis so it cannot be confused with the dance, and
     // with its own asymmetric chase so letting go reads as recovery.
     const leanRate = this.leanWanted > this.leaning ? LEAN_CHASE : LEAN_RECOVER;
     this.leaning += (this.leanWanted - this.leaning) * (1 - Math.exp(-leanRate * delta));
@@ -594,7 +643,6 @@ export class GlyphGem implements Disposable {
     // does not make the letter flicker.
     const chase = Math.min(delta * EXCITEMENT_CHASE, 1);
     this.shownExcitement += (this.excitement - this.shownExcitement) * chase;
-    this.applyPose();
 
     if (this.visibility !== this.target) {
       const step = delta / Math.max(this.fadeSeconds, 0.01);
@@ -609,26 +657,37 @@ export class GlyphGem implements Disposable {
       this.glowMaterial.uniforms['uOpacity']!.value = this.visibility * this.roomLight;
       this.glow.visible = this.mesh.visible;
     }
+    this.applyPose();
   }
 
   /** Puts the mesh where its size and its hop say it should be. */
   private applyPose(): void {
-    const grown = this.quad * (1 + this.shownExcitement * EXCITEMENT_GROWTH);
-    this.mesh.scale.set(grown, grown, 1);
+    // It opens out as it fades in, quickly and then settling, so it arrives
+    // rather than being switched on. A stone not yet shown keeps its true size.
+    const arriving = this.visibility > 0 ? 1 - (1 - this.visibility) ** 3 : 1;
+    const arrived = ARRIVE_FROM + (1 - ARRIVE_FROM) * arriving;
+    const grown = this.quad * (1 + this.shownExcitement * EXCITEMENT_GROWTH) * arrived;
+    // Flat and wide for a moment after a landing.
+    const squash = Math.sin((this.squashLeft / SQUASH_SECONDS) * Math.PI) * SQUASH;
+    this.mesh.scale.set(grown * (1 + squash * 0.6), grown * (1 - squash), 1);
     // The rest offset centres the glyph on the mesh, and it scales with it or
     // the letter drifts sideways as it grows.
     const ratio = this.quad > 0 ? grown / this.quad : 1;
-    // The hop and the whistle **add**. A clap during a whistle should still
+    // The hop and the dance **add**. A clap during a whistle should still
     // read as a clap, not be swallowed by whichever effect wrote the position
     // last.
-    const raised = this.lift + this.hovering * HOVER_HEIGHT;
-    this.mesh.position.set(this.restX * ratio, this.restY * ratio + raised, 0);
+    const tune = this.danceClock * DANCE_PACE * Math.PI * 2;
+    // The squash is against the table, so the letter's foot stays where it was.
+    const raised =
+      this.lift + this.dancing * Math.sin(tune * 2) * DANCE_RISE - squash * this.height * 0.5;
+    const aside = this.restX * ratio + this.sway;
+    this.mesh.position.set(aside, this.restY * ratio + raised, 0);
     // The spill follows the stone exactly, only wider, and sits a few
     // millimetres behind it so the two never fight for the same pixel while
     // the child walks round the desk.
     const spread = grown * GLOW_SPREAD;
     this.glow.scale.set(spread, spread, 1);
-    this.glow.position.set(this.restX * ratio, this.restY * ratio + raised, -0.004);
+    this.glow.position.set(aside, this.restY * ratio + raised, -0.004);
     // The shader offsets in the mesh's own space, which the scale above then
     // multiplies. Divided out so the depth stays the metres it claims to be
     // however swollen the stone is.

@@ -106,9 +106,9 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   const hintLine = el('p', {
     className: 'bench__hint',
     text:
-      'التصفيق: صفقة واحدة أو فرقعة أصابع. ' +
+      'التصفيق: صفقة واحدة لا تصفيق متواصل، أو فرقعة إصبع واحدة. ' +
       'فرقعة اللسان: طرقتان سريعتان باللسان. ' +
-      'والنفخ تذبذُبه بين ٠٫١٧ و١٫٥٠ — فوق ذلك يُحسب كلاماً.',
+      'النفخ: نفخة واضحة قريبة، وتذبذُبها بين ٠٫١٧ و١٫٥٠ — فوق ذلك يُحسب كلاماً.',
   });
   hintLine.hidden = true;
   let shownStrike: unknown;
@@ -199,7 +199,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
               ? 'صوت ممدود، ليس صفيراً'
               : sustain.said === 'talking'
                 ? 'كلام'
-                : 'نفخ — أكمِل قليلاً';
+                : 'نفخ خفيف — انفخ أقوى أو أطول قليلاً';
       sustainLine.textContent =
         `آخر صوت ممتدّ: ${Math.round(sustain.crossings)} ذبذبة، ` +
         `تذبذُب ${sustain.wander.toFixed(2)} — ${said}`;
@@ -214,7 +214,7 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
         : strike.was === 'clap'
           ? 'تصفيق'
           : strike.was === 'click'
-            ? 'طرقة حادّة: كرّرها بسرعة لتصير فرقعة لسان، وإلّا فهي تصفيق'
+            ? 'طرقة واحدة، أي تصفيق. إن تكرّرت بسرعة فهي فرقعة لسان'
             : strike.was === 'dull'
               ? 'صوت مكتوم كطرق الباب، لا يُحسب'
               : 'صوت طويل، ليس طرقة';
