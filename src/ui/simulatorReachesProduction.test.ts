@@ -29,4 +29,13 @@ describe('the simulated room reaches the deployed site', () => {
     );
     expect(install).toContain('!(await supportsImmersiveAR())');
   });
+
+  it('takes the sizing panel with it', () => {
+    // «لماذا قائمة الاحجام غير موجودة؟ اليس الموقع مثل الكود الذي هنا؟»
+    const mount = main.slice(main.indexOf('await app.start()'));
+    expect(mount).toContain('mountTuningPanel(app.events');
+    expect(main, 'nothing in the boot may differ on the deployed site').not.toContain(
+      'if (import.meta.env.DEV)',
+    );
+  });
 });

@@ -176,8 +176,8 @@ const WHISTLE_OFF = 0.35;
  * single threshold is several orders on the way up. Asked for directly:
  * «النفخ يجعله يتدحرج».
  */
-const BLOW_ON = 0.5;
-const BLOW_OFF = 0.25;
+const BLOW_ON = 0.35;
+const BLOW_OFF = 0.15;
 
 const POSES_OFF_ITS_FEET: ReadonlySet<AnimalClip> = new Set([
   AnimalClip.Sit,
@@ -1231,7 +1231,7 @@ export class Game implements Disposable {
   }
 
   /**
-   * Applies the development tuning panel's sizes.
+   * Applies the sizing panel's sizes.
    *
    * Everything here is a multiple of the configured value, so a panel that is
    * never mounted changes nothing, and the numbers it produces can be copied
@@ -1650,13 +1650,11 @@ export class Game implements Disposable {
    * الفرقعة او التصفيق يجعله ينام، النفخ يجعله يتدحرج». So:
    *
    * - a whistle calls it over,
-   * - a clap (or a finger snap) **or** two clicks of the tongue put it to sleep,
+   * - a clap (or a finger snap) **or** two in a row put it to sleep,
    * - a breath rolls it, while the same breath leans its body.
    *
-   * **The half-second wait for a second clap is gone.** It existed only to
-   * tell one clap from two, and a clap and the tongue mean the same thing here, so
-   * there is nothing left to find out: the first strike acts at once, which is
-   * also what a child expects of a dog.
+   * One strike and two are told apart by the ear itself, for the letters. Both
+   * mean the same here, and each arrives as one answer, so it is one sleep.
    *
    * **Edge-latched, every one of them.** A whistle is held for a second or
    * more, a breath for longer still, a clap carries across several frames, and
@@ -1692,7 +1690,7 @@ export class Game implements Disposable {
       this.orderByNoise(CommandAction.Come);
       return;
     }
-    // A clap or the tongue lays it down — «الفرقعة او التصفيق يجعله ينام». Both
+    // A single strike or a double one lays it down — «الفرقعة او التصفيق يجعله ينام». Both
     // latches are advanced whichever of the two fired, so one heard inside
     // the same clap does not order a second sleep on top of the first.
     if ((sound.clap && !this.wasClapping) || (sound.tongue && !this.wasClicking)) {

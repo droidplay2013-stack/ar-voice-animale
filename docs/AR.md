@@ -310,14 +310,10 @@ running the dev server over HTTPS therefore keeps its real device — simulating
 over a working one would hide every bug the phone exists to find. `?xr=off`
 opts out on the laptop, to test the "no AR here" fallback.
 
-Guarded twice against reaching production, and the second guard is the one that
-matters:
-
-- The whole thing is behind `import.meta.env.DEV`.
-- `main.ts` tests `import.meta.env.DEV` **inline**, around the dynamic import,
-  so the bundler can prove the branch is dead. Gating on a runtime flag instead
-  leaves it unable to, and the simulator ships as a chunk that can never load —
-  measured at 4.6 kB of dead weight pretending to be absent.
+It reaches the deployed site on purpose: most people who open the link are on a
+desktop, and without it they would get «no AR here». `main.ts` asks the browser
+for a real device first and only then downloads the simulator, so a phone never
+fetches it. `src/ui/simulatorReachesProduction.test.ts` holds both facts.
 
 `ARStage` draws its reference room only for a session that says it is simulated
 (`session.isSimulated`), which a real session never does. The stage learns it
@@ -326,8 +322,8 @@ switched on by accident.
 
 ## Tuning sizes while looking at them
 
-`src/dev/TuningPanel.ts` mounts a collapsed **الأحجام ⚙** panel in the corner of
-development builds, with sliders for the animal, the guide, the letters and the
+`src/dev/TuningPanel.ts` mounts a collapsed **الأحجام ⚙** panel in the corner, on
+the laptop and on the deployed site alike, with sliders for the animal, the guide, the letters and the
 dust grain — each a multiple of the configured value, saved to `localStorage` so
 a reload does not throw the session's work away.
 

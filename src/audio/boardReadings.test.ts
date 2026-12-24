@@ -19,16 +19,14 @@ function settle(ear: BoardEar, reading = QUIET, count = 20): void {
 /**
  * Strikes once and lets the room come back, returning what was heard.
  *
- * **A verdict now arrives four windows after the strike, not on it.** The rule
- * that decides a hit is «did it finish?», and that question cannot be put to
- * the window the strike arrived in — see `TAIL_WINDOWS`. So every test of a hit
- * has to hand over the quiet that followed it as well, which is also the honest
- * shape of the evidence: a single reading never was enough to know.
+ * **A verdict arrives after the strike, not on it.** The ear asks whether it
+ * finished and whether another followed (`TAIL_WINDOWS`, `PAIR_WINDOWS`), so
+ * every test of a hit has to hand over the quiet that came after it as well.
  */
 function strike(ear: BoardEar, hit: BoardReading, after = QUIET) {
   let clap = false;
   let tongue = false;
-  for (const reading of [hit, after, after, after, after]) {
+  for (const reading of [hit, ...Array.from({ length: 30 }, () => after)]) {
     const sound = ear.hear(reading);
     clap = clap || sound.clap;
     tongue = tongue || sound.tongue;
@@ -97,7 +95,7 @@ describe('what the board hears', () => {
     settle(ear);
 
     let hits = 0;
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       // The strike, then the room, over and over: one hit's worth of noise.
       const answer = ear.hear(i === 0 ? { level: 150, zcr: 18, peak: 900 } : QUIET);
       if (answer.clap || answer.tongue) hits += 1;

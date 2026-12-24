@@ -1,4 +1,4 @@
-import { Group, Mesh, type Material } from 'three';
+import { Group, Mesh, Points, ShaderMaterial, Texture, type Material } from 'three';
 import type { Disposable } from '@/core/Disposable';
 import type { MusicPulse } from '@/audio/MusicAnalyser';
 import { SonicFloorEffect } from './sonic/SonicFloorEffect.js';
@@ -72,12 +72,21 @@ export class SonicFloor implements Disposable {
     // The ported effect has no `dispose` of its own — it was written for a page
     // that only ever tore down by navigating away. A mode the child leaves and
     // re-enters would leak a floor's worth of geometry every time.
+    //
+    // The sparks are `Points`, not a `Mesh`, and the spectrum is a texture held
+    // only by the shaders' uniforms: both were left behind on every visit, and
+    // the renderer now outlives the mode, so nothing else would collect them.
     this.object3D.traverse((node) => {
-      if (!(node instanceof Mesh)) return;
+      if (!(node instanceof Mesh || node instanceof Points)) return;
       node.geometry.dispose();
-      const material = node.material as Material | Material[];
-      if (Array.isArray(material)) material.forEach((one) => one.dispose());
-      else material.dispose();
+      for (const material of [node.material as Material | Material[]].flat()) {
+        if (material instanceof ShaderMaterial) {
+          for (const { value } of Object.values(material.uniforms)) {
+            if (value instanceof Texture) value.dispose();
+          }
+        }
+        material.dispose();
+      }
     });
     this.object3D.clear();
     this.object3D.removeFromParent();

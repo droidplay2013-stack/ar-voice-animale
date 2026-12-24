@@ -167,7 +167,7 @@ describe('what the simulated board hears, from a waveform', () => {
 
   it('hears a clap once, at arm’s length and across a room', () => {
     for (const amplitude of [0.4, 0.9]) {
-      const heard = hear(40, hit(thump, 2.5, 0.8, amplitude));
+      const heard = hear(60, hit(thump, 2.5, 0.8, amplitude));
       expect(heard.clap + heard.tongue, `amplitude ${amplitude}`).toBe(1);
       expect(heard.whistle + heard.blow, `amplitude ${amplitude}`).toBe(0);
     }
@@ -180,7 +180,7 @@ describe('what the simulated board hears, from a waveform', () => {
     }
   });
 
-  it('hears two quick clicks as the tongue, and two quick claps as two claps', () => {
+  it('hears two quick strikes as one pair, clicks or claps', () => {
     const twice = (shape: (t: number) => number) => {
       const one = hit(shape, 6, 2, 0.4);
       const two = hit(shape, 6, 2, 0.4, 9);
@@ -189,7 +189,7 @@ describe('what the simulated board hears, from a waveform', () => {
     const tongue = hear(70, twice(band(4000, 6000)));
     expect([tongue.clap, tongue.tongue]).toEqual([0, 1]);
     const hands = hear(70, twice(thump));
-    expect([hands.clap, hands.tongue]).toEqual([2, 0]);
+    expect([hands.clap, hands.tongue]).toEqual([0, 1]);
   });
 
   it('does not take a knock on a table for hands', () => {

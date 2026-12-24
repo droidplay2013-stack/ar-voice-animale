@@ -11,7 +11,7 @@ const REFRESH_MS = 125;
 /** The four effects, in the order the bench shows them. */
 const EFFECTS = [
   { key: 'clap', label: 'تصفيق' },
-  { key: 'tongue', label: 'فرقعة اللسان' },
+  { key: 'tongue', label: 'فرقعة' },
   { key: 'whistle', label: 'صفير' },
   { key: 'blow', label: 'نفخ' },
 ] as const;
@@ -106,8 +106,8 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
   const hintLine = el('p', {
     className: 'bench__hint',
     text:
-      'التصفيق: صفقة واحدة لا تصفيق متواصل، أو فرقعة إصبع واحدة. ' +
-      'فرقعة اللسان: طرقتان سريعتان باللسان. ' +
+      'التصفيق: صفقة واحدة أو فرقعة إصبع واحدة. ' +
+      'الفرقعة: ضربتان سريعتان، باليد أو بالأصابع أو باللسان. ' +
       'النفخ: نفخة واضحة قريبة، وتذبذُبها بين ٠٫١٧ و١٫٥٠ — فوق ذلك يُحسب كلاماً.',
   });
   hintLine.hidden = true;
@@ -210,14 +210,12 @@ export function createBoardBench(logger: Logger, parts: BoardBenchParts = {}): B
     if (strike && (strike !== shownStrike || sound.tongue)) {
       shownStrike = strike;
       const said = sound.tongue
-        ? 'فرقعة لسان'
-        : strike.was === 'clap'
-          ? 'تصفيق'
-          : strike.was === 'click'
-            ? 'طرقة واحدة، أي تصفيق. إن تكرّرت بسرعة فهي فرقعة لسان'
-            : strike.was === 'dull'
-              ? 'صوت مكتوم كطرق الباب، لا يُحسب'
-              : 'صوت طويل، ليس طرقة';
+        ? 'ضربتان، أي فرقعة'
+        : strike.was === 'strike'
+          ? 'ضربة واحدة، أي تصفيق. وإن تلتها أخرى بسرعة فهي فرقعة'
+          : strike.was === 'dull'
+            ? 'صوت مكتوم كطرق الباب، لا يُحسب'
+            : 'صوت طويل، ليس ضربة';
       strikeLine.textContent =
         `آخر صوت قويّ: أقوى من الصوت الذي قبله بـ ${strike.jump.toFixed(1)} مرّة، ` +
         `وحِدّته ${strike.bright.toFixed(1)} — ${said}`;

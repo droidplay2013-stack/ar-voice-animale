@@ -80,7 +80,7 @@ describe('the bench on the start page', () => {
 
     expect(lamps(bench).map((lamp) => lamp.textContent)).toEqual([
       'تصفيق',
-      'فرقعة اللسان',
+      'فرقعة',
       'صفير',
       'نفخ',
     ]);
@@ -163,7 +163,7 @@ describe('the bench on the start page', () => {
     const ears = standIn({
       monitor: { label: 'أردوينو محاكى', lines: ['R 150 18 900'], count: 9 },
       read: () => ({ level: 0.6, clap: true, tongue: false, blow: 0, whistle: 0 }),
-      lastStrike: { jump: 12.4, peak: 900, ringing: 0, bright: 0.7, was: 'clap' },
+      lastStrike: { jump: 12.4, peak: 900, ringing: 0, bright: 0.7, was: 'strike' },
     });
     const bench = createBoardBench(logger(), {
       makeBoard: () => ears as unknown as RoomSense,
@@ -182,7 +182,7 @@ describe('the bench on the start page', () => {
     // threshold next to it cannot be checked by the person reading it.
     const hint = bench.element.querySelector('.bench__hint') as HTMLElement;
     expect(hint.hasAttribute('hidden')).toBe(false);
-    expect(hint.textContent).toContain('طرقتان سريعتان');
+    expect(hint.textContent).toContain('ضربتان سريعتان');
     bench.stop();
     // And it goes away with the trial, rather than hanging about as a fact
     // about a board that is no longer running.

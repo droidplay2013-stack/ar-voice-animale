@@ -380,16 +380,15 @@ describe('MicLevel', () => {
     mic.dispose();
   });
 
-  it('hears two quick clicks of the tongue as one thing, and not as claps', async () => {
+  it('hears two quick strikes as one pair, whatever made them', async () => {
     const rig = installMicrophone();
     const mic = new MicLevel(silent());
     await mic.start();
     hold(mic, rig, 0.01, 40);
 
     expect(strike(mic, rig, 'click', 0.5, 2)).toEqual({ clap: 0, tongue: 1 });
-    // Two claps at the same pace are two claps: the pace alone decides nothing.
-    expect(strike(mic, rig, 'clap', 0.5, 2)).toEqual({ clap: 2, tongue: 0 });
-    // And one click on its own is a finger snap, which is a clap now.
+    expect(strike(mic, rig, 'clap', 0.5, 2)).toEqual({ clap: 0, tongue: 1 });
+    // And one click on its own is a finger snap, which is a clap.
     expect(strike(mic, rig, 'click', 0.5)).toEqual({ clap: 1, tongue: 0 });
     mic.dispose();
   });
@@ -606,7 +605,7 @@ describe('MicLevel', () => {
     mic.dispose();
   });
 
-  it('needs a real blow, and answers a harder one with more', async () => {
+  it('answers a little air a little, and a harder blow with more', async () => {
     // «النفخ حساس جدا يتفعل باقل هواء»: twice the room was enough, and any
     // breath that counted at all counted as a gale.
     const strengthOf = async (loudness: number): Promise<number> => {
@@ -620,11 +619,23 @@ describe('MicLevel', () => {
       return heard;
     };
 
-    expect(await strengthOf(0.01)).toBeLessThan(0.02);
+    expect(await strengthOf(0.005)).toBeLessThan(0.02);
+    expect(await strengthOf(0.01)).toBeLessThan(0.35);
     const gentle = await strengthOf(0.03);
-    expect(gentle).toBeGreaterThan(0.2);
+    expect(gentle).toBeGreaterThan(0.35);
     expect(gentle).toBeLessThan(0.75);
     expect(await strengthOf(0.2)).toBeGreaterThan(0.9);
+  });
+
+  it('hears an ordinary blow over a fan', async () => {
+    // «النفخ اصبح لا يستجيب الا نادرا»: at eight times the room, this was silence.
+    const rig = installMicrophone();
+    const mic = new MicLevel(silent());
+    await mic.start();
+    rig.sound('wind');
+    hold(mic, rig, 0.012, 60);
+    expect(hold(mic, rig, 0.09, 50).blow).toBeGreaterThan(0.35);
+    mic.dispose();
   });
 
   it('does not call a quiet room a blow', async () => {

@@ -3209,7 +3209,7 @@ body {
   color: var(--text-muted);
 }
 
-/* ---- development tuning panel (never in a production build) ---- */
+/* ---- sizing panel ---- */
 
 /* **It has to be closable, and it has to be out of the way.**
    

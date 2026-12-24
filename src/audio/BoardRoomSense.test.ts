@@ -40,10 +40,9 @@ describe('a microphone on a board', () => {
     // A quiet room, then a clap: brief, loud, not bright.
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
     hand.say('R 150 18 900');
-    // The verdict comes once the strike is over, four windows later: a hit is
-    // recognised by having finished. See `TAIL_WINDOWS`.
+    // The verdict comes once no second strike has followed. See `PAIR_WINDOWS`.
     let clap = false;
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       hand.say('R 8 3 14');
       clap = clap || sense.read().clap;
     }
@@ -60,7 +59,7 @@ describe('a microphone on a board', () => {
     await sense.start();
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
     hand.say('R 150 18 900 60');
-    for (let i = 0; i < 9; i += 1) hand.say('R 8 3 14');
+    for (let i = 0; i < 34; i += 1) hand.say('R 8 3 14');
 
     expect(sense.read().clap).toBe(true);
     expect(sense.read().clap).toBe(false);
@@ -130,7 +129,7 @@ describe('a microphone on a board', () => {
     expect(hand.closed).toBe(false);
     for (let i = 0; i < 20; i += 1) hand.say('R 8 3 14');
     hand.say('R 90 18 400 36');
-    for (let i = 0; i < 4; i += 1) hand.say('R 8 3 14');
+    for (let i = 0; i < 30; i += 1) hand.say('R 8 3 14');
     expect(sense.read().clap).toBe(true);
     sense.dispose();
   });

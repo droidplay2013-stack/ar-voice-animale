@@ -7,6 +7,37 @@ import { RendererFrameScheduler } from './RendererFrameScheduler';
 import { pickReferenceSpace } from './referenceSpace';
 
 /**
+ * The page's one WebGL context, kept between modes.
+ *
+ * **Every mode used to make its own, and nothing gave the old one back.**
+ * `WebGLRenderer.dispose()` frees what three allocated and leaves the context,
+ * its buffers and its place in the browser's small allowance to the garbage
+ * collector, which has no reason to hurry. So each visit to a mode added a
+ * graphics context to a phone, until going back and choosing another mode ended
+ * in the browser's crash page or in «حدث خطأ». One context, entered and left as
+ * often as a child likes, cannot add up.
+ */
+let kept: WebGLRenderer | undefined;
+
+/** The kept renderer, or a new one when there is none or its context has died. */
+function takeRenderer(antialias: boolean): WebGLRenderer {
+  const renderer =
+    kept && !kept.getContext().isContextLost()
+      ? kept
+      : new WebGLRenderer({
+          antialias,
+          // Transparent clear colour: the CSS background shows through now, and the
+          // camera feed will show through in AR — no change needed in phase 2.
+          alpha: true,
+          powerPreference: 'high-performance',
+        });
+  // One user at a time: a second world built before the first is gone gets its
+  // own, and the first to finish leaves its own behind for the next.
+  kept = undefined;
+  return renderer;
+}
+
+/**
  * Owns the WebGL context, the canvas and the camera — nothing else.
  *
  * It has no idea what a dog, a command or a mission is: hand it a `Scene` and it
@@ -53,13 +84,7 @@ export class WorldRenderer implements Disposable {
     // it either — the stone antialiases its own edge in the shader, and the
     // dust is round points.
     const dense = window.devicePixelRatio >= 1.5;
-    this.renderer = new WebGLRenderer({
-      antialias: rendering.antialias && !dense,
-      // Transparent clear colour: the CSS background shows through now, and the
-      // camera feed will show through in AR — no change needed in phase 2.
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
+    this.renderer = takeRenderer(rendering.antialias && !dense);
     this.renderer.setClearAlpha(0);
     this.renderer.shadowMap.enabled = rendering.shadows;
     // The single biggest frame-rate lever on a mid-range phone.
@@ -192,10 +217,19 @@ export class WorldRenderer implements Disposable {
     // Stop the animation loop before the context goes: a pending XR frame
     // callback firing into a disposed renderer is a hard crash, not a warning.
     this.frameScheduler.dispose();
-    this.renderer.xr.enabled = false;
-    this.renderer.dispose();
+    const { xr } = this.renderer;
+    const reusable = !kept && !xr.isPresenting && !this.renderer.getContext().isContextLost();
+    xr.enabled = false;
     this.renderer.domElement.remove();
-    this.logger.info('renderer disposed');
+    if (reusable) {
+      // The last picture goes with the mode it belonged to.
+      this.renderer.clear();
+      this.renderer.renderLists.dispose();
+      kept = this.renderer;
+    } else {
+      this.renderer.dispose();
+    }
+    this.logger.info('renderer put away', { kept: reusable, ...this.renderer.info.memory });
   }
 
   /** Drawing-buffer size follows the container, so rotation and URL-bar resizes are handled. */

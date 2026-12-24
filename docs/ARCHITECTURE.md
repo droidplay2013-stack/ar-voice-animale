@@ -213,7 +213,7 @@ src/
   core/       EventBus, Logger, Ticker, PerformanceMonitor, Disposable, events/
   ar/         ARManager (XR session lifecycle)
   guide/      GuideBrain contract, ScriptedGuideBrain, DrawingSession (the studio loop)
-  dev/        XRSimulator — a fake WebXR device, development builds only
+  dev/        XRSimulator — a fake WebXR device, for browsers without a real one
   world/      WorldRenderer (canvas + camera + XR binding), Stage, PreviewStage, ARStage
   fx/         ShapeSampler, ParticleField, ParticleGuide (the dust show)
   platform/   Capabilities (feature detection)

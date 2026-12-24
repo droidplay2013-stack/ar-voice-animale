@@ -33,8 +33,8 @@
  *   peak          A strike is a peak that towers over the windows before it and
  *                 is gone a moment later. A shouted syllable is still going.
  *   edge / level  Brightness. Near 0 for a knock on a table, about 0.6 for a
- *                 clap, about 1.5 for a click of the tongue. Two bright strikes
- *                 in quick succession are the tongue; any other is a clap.
+ *                 clap. One strike is a clap and two in quick succession are
+ *                 the double strike, whatever made them.
  *   zcr           How often the waveform crosses the middle. Its steadiness
  *                 from one window to the next stands in for pitch, which is what
  *                 separates a whistle (very nearly a sine, so its count barely

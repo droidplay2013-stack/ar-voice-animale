@@ -37,9 +37,9 @@ import { force, StrikeEar, type StrikeWindow } from './strikes';
 export interface RoomSound {
   /** 0 to 1, where 1 is as loud as this child has been so far. */
   readonly level: number;
-  /** True for one frame: a pair of hands, or a finger snap. */
+  /** True for one frame: one strike, of hands or fingers. */
   readonly clap: boolean;
-  /** True for one frame: the tongue clicked twice, quickly. See `strikes.ts`. */
+  /** True for one frame: two quick strikes, of anything. See `strikes.ts`. */
   readonly tongue: boolean;
   /** How hard the latest strike landed, 0 to 1. Only read when there was one. */
   readonly force?: number;
@@ -125,10 +125,9 @@ const TAPE_SAMPLES = 8192;
 /**
  * Where the lines sit at this ear's sampling rate. Drawn from recordings of
  * real people, not from synthesis: knocks on a door measure under 0.4 nineteen
- * times in twenty and claps over 0.5. An everyday click of the tongue starts
- * at 0.73, so only what is duller than 0.6 is hands beyond doubt.
+ * times in twenty and claps over 0.5.
  */
-const STRIKE_LINES = { dull: 0.42, hands: 0.6, quiet: 0.004 };
+const STRIKE_LINES = { dull: 0.42, quiet: 0.004 };
 /**
  * How long unvoiced noise has to last before it is breath rather than a bang.
  *
@@ -142,11 +141,13 @@ const BLOW_HOLD = 0.3;
  * How far over the room a breath begins to count, and where it is a full one.
  *
  * It was twice the room and all or nothing, so breathing out near the phone was
- * a storm: «النفخ حساس جدا يتفعل باقل هواء». Now it takes a real blow to begin,
- * and how hard decides how far, on a ratio scale as hearing is.
+ * a storm: «النفخ حساس جدا يتفعل باقل هواء». Then it was eight times, and in any
+ * room with a fan in it a real blow never got there: «لا يستجيب الا نادرا». The
+ * line is low again, and what keeps a little air little is the scale: how hard
+ * decides how far, on a ratio scale as hearing is.
  */
-const BLOW_OVER_ROOM = 8;
-const BLOW_FULL_OVER_ROOM = 30;
+const BLOW_OVER_ROOM = 3;
+const BLOW_FULL_OVER_ROOM = 20;
 /** What the faintest breath that counts is worth, so that it can be seen at all. */
 const BLOW_LEAST = 0.2;
 /** How fast the blow reading rises and falls, per second. */

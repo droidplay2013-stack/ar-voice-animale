@@ -1,7 +1,8 @@
 # The board: an Arduino Uno and a KY-038 as the game's ears
 
-The game has four sound effects: a clap, a double click of the tongue, a whistle
-and a blow. A finger snap counts as a clap.
+The game has four sound effects: a clap, a double strike, a whistle and
+a blow. One clap or one finger snap is a clap; two in a row, of anything, are the
+double strike.
 Until now they came from the phone's own microphone. This document covers the
 second source: an **Arduino Uno** with a **KY-038** sound sensor, speaking to
 the browser over USB.
@@ -138,7 +139,7 @@ from any board, over any transport, drive the same game.
 | Effect | What marks it |
 |---|---|
 | Clap | one strike: a peak at least six times the room's that is over within 80 ms |
-| Tongue | **two** sharp strikes within half a second of each other |
+| Double strike, «فرقعة» | **two** such strikes within 0.56 s: palms, fingers or tongue |
 | Whistle | a sustained level whose crossing count barely moves; a near-sine tone |
 | Blow | a sustained level whose crossing count wanders; turbulence, not a tone |
 
@@ -184,7 +185,7 @@ every test was written in. The pot now moves at half a per cent a window in
 no held whistle can either — and it sets the room to a tenth of full scale
 rather than filling it, so a hit has somewhere to go.
 
-### Why a finger snap is a clap, and the tongue clicks twice
+### Why a finger snap is a clap, and two strikes are something else
 
 The game used to ask for a clap *and* a finger snap and to tell them apart. Three
 rules were tried (crossings, crest factor, how much air moved) and each was
@@ -192,30 +193,28 @@ tuned on synthesised sound. On recordings of real people none of them held: the
 simulated board called 73% of finger snaps claps, and heard nothing at all in 19%
 of claps. The two are the same event, skin meeting skin, at two sizes.
 
-So they are one effect now, and the second effect is one the ear can separate: a
-**double click of the tongue**. One strike is a clap; two within half a second
-are the tongue. The pair was also asked to be sharp, until the everyday click
-turned out to be as dull as a clap (0.73 to 0.91 against a clap's 0.72) and was
-never heard. No other feature separated the two either, so rhythm decides alone.
+So they are one effect now, and the second effect is one the ear can separate:
+**two strikes in quick succession**. It was at first the tongue's alone, and the
+pair had to be sharp. An everyday click is as dull as a clap (0.73 to 0.91
+against 0.72), so it was not heard, and a double clap came out as two single ones
+one time in four. Now nothing but the count decides, whatever struck.
 [`strikes.ts`](../src/audio/strikes.ts) holds the rule, and both the board's path
 and the phone's use it. Measured on 40 finger snaps, 48 claps, 47 people clicking
 their tongues, a minute of speech and knocks on a door:
 
 | | simulated board | phone's microphone |
 |---|---|---|
-| a clap heard as a clap | 91% | 96% |
+| a clap heard as a clap | 92% | 96% |
 | a finger snap heard as a clap | 99% | 99% |
-| a double tongue click heard as one | 99% | 99% |
+| a double clap heard as a double | 90% | 94% |
+| a double finger snap heard as a double | 99% | 99% |
+| a double tongue click heard as a double | 99% | 99% |
 | false claps in a minute of speech | 4 | 10 |
-| knocks on a door taken for a clap | 1 | 0 |
+| knocks on a door taken for a clap | 2 | 0 |
 
 The lines were drawn on these same recordings, so a new room will do a little
-worse. Two known costs:
-
-- **Two quick finger snaps are taken for the tongue**, and so are two quick claps
-  two times in three. A clap here means one strike, not applause.
-- **A lone strike answers about half a second late**, unless it is dull enough to
-  be palms for certain, because it may be the first half of a pair.
+worse. One known cost: **a clap answers about half a second late**, because it may
+be the first half of a pair.
 
 ### The blow nobody could make, and the talking that counted as one
 
@@ -375,7 +374,7 @@ what*; this says *where the sound goes*. Three sentences first — one idea each
 no spectra and no sample rates:
 
 > ١. الميكروفون يسمع الصوت ويحوّله أرقاماً. هذا كلّ عمله — لا يفهم شيئاً.
-> ٢. الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة لسان؟ صفير؟ نفخ؟
+> ٢. الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة؟ صفير؟ نفخ؟
 > ٣. القرار يصل فوفو، فيتحرّك ويتفاعل مع الطفل.
 
 Then the same three jumps as a row:

@@ -6,7 +6,7 @@ import { el } from './Screen';
  * The three noises the dog answers, and what each one makes it do.
  *
  * **The dog's tricks were undiscoverable.** A whistle calls it over, a clap or
- * the tongue puts it to sleep and a breath rolls it — and nothing on the screen
+ * a double strike puts it to sleep and a breath rolls it — and nothing on the screen
  * said so. The letter modes have an effects bar with
  * buttons on it, so a child there finds out by pressing; the dog's screen has
  * only the spoken commands, so the four noises existed for whoever had been
@@ -27,7 +27,7 @@ import { el } from './Screen';
  */
 const NOISES: readonly (readonly [string, string])[] = [
   ['🎵 صفير', 'يأتي إليك'],
-  ['👏 تصفيقة واحدة، أو 👅 فرقعة لسان مرّتين', 'ينام'],
+  ['👏 تصفيقة، أو 👏👏 فرقعة مزدوجة', 'ينام'],
   ['💨 نفخة', 'يتدحرج'],
 ];
 

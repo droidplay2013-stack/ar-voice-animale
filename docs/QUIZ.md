@@ -240,7 +240,7 @@ loud. What separates them is what they physically are.
 | --- | --- | --- |
 | «آآآ» | **voiced** — a pitch with a comb of harmonics behind it | swells the letter |
 | a clap, or a finger snap | one unvoiced transient | makes it jump, and land with a squash |
-| two clicks of the tongue | **two** sharp transients within half a second | spins it round twice, like a top |
+| two claps, snaps or tongue clicks | **two** transients in about half a second | spins it round twice, like a top |
 | a whistle | **one pure tone**, high, with no family | dances it from side to side, changing colour |
 | a blow | unvoiced noise that **lasts**, well above the room | tips it over and scatters the dust |
 
@@ -260,7 +260,7 @@ lesson.
 
 Three questions, asked in order. **Is there a pitch?** separates the shout
 from the other three. **Did it last?** separates the blow from the two bangs.
-**Was it one sharp strike or two?** separates the clap from the tongue. A
+**Was it one strike or two?** separates the clap from the double strike. A
 finger snap used to be a third kind and could not be told from a clap on real
 recordings, so it is one: see [HARDWARE.md](HARDWARE.md).
 
@@ -269,7 +269,7 @@ the clap's jump was the same thing twice. And none of them acts while the genie 
 speaking, or in the first moments after the microphone opens: his own praise came
 back through the speaker as a shout, a clap and a breath (`playersNoises.ts`).
 
-The tongue spins the letter about its upright. It is the only
+The double strike spins the letter about its upright. It is the only
 moment in the game where a child sees that the letter has a **back**: it is
 fourteen quads stacked along its own depth and it is not a billboard, so it
 keeps the heading the scene was placed at and spends the rest of its life face
@@ -335,7 +335,7 @@ rolloff's shoulder might read as a peak. No case could be built where it
 mattered — rough breath with nine decibels of bin-to-bin noise passes without
 it — so it was removed rather than kept as untested caution.
 
-**Where to see the numbers.** The development tuning panel carries a live
+**Where to see the numbers.** The sizing panel carries a live
 readout — `صوت 0.00 · نفخ 0.00`, four times a second — because when a child says
 blowing does not work, the three explanations look identical from outside:
 nothing reaching the page, reaching it too quietly, or reaching it and being
@@ -598,7 +598,7 @@ explanations remain and they look identical from outside:
 | words, but not the ones said | the engine is mishearing; the fix is a `heard` entry |
 | the right words | the matcher refused them; the fix is here |
 
-So the development tuning panel keeps a log of everything the recogniser
+So the sizing panel keeps a log of everything the recogniser
 produces — each partial, each settled phrase, each error code, and each time
 it starts or stops listening. Reading it turns the next round into a fix
 rather than a sixth guess.

@@ -1,17 +1,16 @@
 /**
  * Every short, sharp sound in the room, and which of two it was.
  *
- * **«تصفيق» is one strike, «فرقعة اللسان» is two.** The game used to ask for a
- * clap and a finger snap and to tell them apart, and on recordings of real
- * people it could not. So the finger snap *is* a clap, and the other effect is
- * two tongue clicks in quick succession.
+ * **«تصفيق» is one strike, «فرقعة» is two in quick succession**, and it does not
+ * matter what struck: palms, fingers or a tongue. In the words it was asked for
+ * in: «التصفيق يشمل تصفيق مرة واحدة او فرقعة بالاصبع مرة واحدة … فرقعة او
+ * تصفيقة مزدوجة باليد او باللسان».
  *
- * **The rhythm decides, and the brightness no longer does.** The pair was also
- * required to be bright, a line drawn on one kind of very sharp click. The click
- * people make every day is as dull as a clap, so it was never heard, while two
- * finger snaps passed. Neither pitch, nor length, nor spread separates an
- * everyday click from hands; two in half a second does. The price is stated
- * plainly: two quick finger snaps are the same thing to this ear.
+ * **Only the count decides.** Brightness was tried twice, first to tell a snap
+ * from a clap and then to keep a pair of palms from being a pair, and on
+ * recordings of real people it was wrong both times: one double clap in four
+ * came out as two single ones. The code still calls the pair `tongue`, after
+ * the first thing that made it.
  *
  * Shared by both ears. `MicLevel` and `BoardEar` measure a window differently —
  * one from the full signal, one from what an ATmega can add up at 10 kHz — but
@@ -38,8 +37,6 @@ export interface StrikeWindow {
 export interface StrikeLines {
   /** Duller than this is a knock, a door or a dropped toy. Nobody's hands. */
   readonly dull: number;
-  /** Duller than this is two palms for certain, and need not wait for a partner. */
-  readonly hands: number;
   /** The quietest peak that can be a strike at all, in the ear's own unit. */
   readonly quiet: number;
 }
@@ -53,8 +50,8 @@ export interface Strike {
   readonly ringing: number;
   /** See `StrikeWindow.edge`. Zero when the ear could not measure it. */
   readonly bright: number;
-  /** `click` may be half of a tongue's pair; alone, it is a clap. */
-  readonly was: 'clap' | 'click' | 'dull' | 'long';
+  /** `strike` counts, alone or as half of a pair. The others are nobody's. */
+  readonly was: 'strike' | 'dull' | 'long';
 }
 
 /**
@@ -87,14 +84,14 @@ const RING_SHARE = 0.5;
 const RING_ALLOWED = 2;
 
 /**
- * How long a lone click waits for its partner, in windows from its onset.
+ * How long a lone strike waits for its partner, in windows from its onset.
  *
  * On forty-seven people clicking their tongues the second click followed the
- * first by 0.24 s, and by under half a second nineteen times in twenty. The
- * cost is that a lone strike is announced as a clap only once this has passed,
- * unless it is dull enough to be palms for certain.
+ * first by 0.24 s, and by under half a second nineteen times in twenty; palms
+ * have further to travel. The cost is that every clap is announced only once
+ * this has passed.
  */
-const PAIR_WINDOWS = 24;
+const PAIR_WINDOWS = 28;
 
 export class StrikeEar {
   /** The peaks, level and edge of the room with nobody striking anything. */
@@ -112,7 +109,7 @@ export class StrikeEar {
   private struckAt = 0;
   /** When the strike still waiting for a partner landed. */
   private held: number | undefined;
-  /** Until when further clicks belong to a tongue already answered. */
+  /** Until when further strikes belong to a pair already answered. */
   private spent = -1;
   private owed = 0;
   private last: Strike | undefined;
@@ -164,7 +161,7 @@ export class StrikeEar {
     this.before.push(window.peak);
     if (this.before.length > 3) this.before.shift();
 
-    // Nobody answered the first strike, so it was a clap, a snap or one click.
+    // Nobody answered the first strike, so it was a clap.
     // Not while another strike is being weighed: that one may be the partner.
     if (this.held !== undefined && this.weighing === 0 && this.now - this.held > PAIR_WINDOWS) {
       this.held = undefined;
@@ -179,40 +176,31 @@ export class StrikeEar {
 
   private judge(): StrikeAnswer {
     const bright = this.brightness();
-    const known = this.loudest.edge !== undefined;
     const was =
       this.ringing > RING_ALLOWED
         ? 'long'
-        : known && bright < this.lines.dull
+        : this.loudest.edge !== undefined && bright < this.lines.dull
           ? 'dull'
-          : known && bright >= this.lines.hands
-            ? 'click'
-            : 'clap';
+          : 'strike';
     this.last = { jump: this.jump, peak: this.loudest.peak, ringing: this.ringing, bright, was };
-    if (was === 'long' || was === 'dull') return undefined;
+    if (was !== 'strike') return undefined;
 
-    // A child clicks four or five times, not two. The rest of the run is the
-    // same tongue, not a clap and not another turn.
+    // A child strikes four or five times, not two. The rest of the run is the
+    // same pair, not a clap and not another turn.
     if (this.struckAt <= this.spent) {
       this.spent = this.struckAt + PAIR_WINDOWS;
       return undefined;
     }
 
     const first = this.held;
-    this.held = undefined;
-    if (first !== undefined) {
-      if (was === 'click' && this.struckAt - first <= PAIR_WINDOWS) {
-        this.spent = this.struckAt + PAIR_WINDOWS;
-        return 'tongue';
-      }
-      this.owed += 1;
+    if (first !== undefined && this.struckAt - first <= PAIR_WINDOWS) {
+      this.held = undefined;
+      this.spent = this.struckAt + PAIR_WINDOWS;
+      return 'tongue';
     }
-
-    if (was === 'click') {
-      this.held = this.struckAt;
-      return undefined;
-    }
-    return 'clap';
+    if (first !== undefined) this.owed += 1;
+    this.held = this.struckAt;
+    return undefined;
   }
 
   /** The strike's brightness with the room's own hiss taken out of it. */

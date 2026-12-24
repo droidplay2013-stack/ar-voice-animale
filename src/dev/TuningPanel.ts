@@ -11,7 +11,7 @@ import { MAX_SCENE_SCALE, MIN_SCENE_SCALE, readSceneScale } from '@/world/sceneS
  * decisions about how the thing reads on screen, and the only honest way to
  * make one is to move a slider while watching.
  *
- * Development builds only. It emits `dev:tuning-changed` and nothing else: the
+ * On the laptop and on the deployed site alike. It emits `dev:tuning-changed` and nothing else: the
  * panel never touches the scene, so a session that never mounts it behaves
  * exactly as if the panel did not exist. The numbers it produces are meant to
  * be copied back into `config/animals.ts` and the effect classes once settled.

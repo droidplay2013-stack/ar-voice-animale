@@ -150,11 +150,11 @@ export function createEffectsBar(
     'button',
     {
       className: 'effect effect--tongue',
-      attrs: { type: 'button', 'aria-label': 'فرقع بلسانك مرّتين ليلفّ الحرف كالدوّامة' },
+      attrs: { type: 'button', 'aria-label': 'صفّق أو فرقع مرّتين بسرعة ليدور الحرف' },
     },
     [
-      el('span', { className: 'effect__icon', text: '👅' }),
-      el('span', { className: 'effect__label', text: 'فرقعة اللسان' }),
+      el('span', { className: 'effect__icon', text: '👏👏' }),
+      el('span', { className: 'effect__label', text: 'فرقعة' }),
     ],
   );
   const onTongue = (): void => context.bus.emit('audio:tongue', {});

@@ -30,7 +30,7 @@ export interface SignalChainView {
  */
 export function createSignalChain(): SignalChainView {
   const stages = [
-    { key: 'ear', icon: '🎤', name: 'صوت الطفل', under: 'تصفيق · فرقعة لسان · صفير · نفخ' },
+    { key: 'ear', icon: '🎤', name: 'صوت الطفل', under: 'تصفيق · فرقعة · صفير · نفخ' },
     { key: 'adc', icon: 'ADC', name: 'تحويل رقمي', under: 'يحوّل الصوت أرقاماً' },
     { key: 'loop', icon: 'loop()', name: 'حساب الأردوينو', under: 'يقرّر أيّ مؤثّر' },
     { key: 'line', icon: '—', name: 'سطر اللوحة', under: 'R level zcr peak edge' },
@@ -70,7 +70,7 @@ export function createSignalChain(): SignalChainView {
   // anybody who wants it, and in docs/HARDWARE.md for anybody who wants more.
   const steps = [
     'الميكروفون يسمع الصوت ويحوّله أرقاماً. هذا كلّ عمله — لا يفهم شيئاً.',
-    'الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة لسان؟ صفير؟ نفخ؟',
+    'الأردوينو يقرأ الأرقام ويقرّر: أهذا تصفيق؟ فرقعة؟ صفير؟ نفخ؟',
     'القرار يصل فوفو، فيتحرّك ويتفاعل مع الطفل.',
   ].map((text, i) =>
     el('li', { className: 'chain__step' }, [

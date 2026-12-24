@@ -26,7 +26,7 @@ describe('the noises the dog answers, on screen', () => {
     const { legend, resources } = mount();
     const text = legend.textContent ?? '';
 
-    for (const noise of ['صفير', 'تصفيقة', 'فرقعة لسان', 'نفخة']) {
+    for (const noise of ['صفير', 'تصفيقة', 'فرقعة مزدوجة', 'نفخة']) {
       expect(text, `«${noise}» is missing`).toContain(noise);
     }
     // And the consequence, which is the half that makes it worth reading.

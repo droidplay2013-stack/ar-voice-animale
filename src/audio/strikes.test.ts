@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { force, StrikeEar } from './strikes';
 
-const LINES = { dull: 0.4, hands: 0.6, quiet: 0.004 };
+const LINES = { dull: 0.4, quiet: 0.004 };
 
 /** An ear that has heard a quiet room, and a hand to strike beside it. */
 function room() {
@@ -36,16 +36,24 @@ describe('one strike or two', () => {
     expect(run(1.5)).toEqual(['clap']);
   });
 
-  it('calls two strikes in quick succession the tongue, however bright', () => {
+  it('calls two strikes in quick succession a pair, whatever struck', () => {
     // An everyday click of the tongue measures 0.73 to 0.91, as dull as a clap:
     // «فرقعة اللسان لا تكتشف». Asking for brightness is what kept it out.
     expect(run(0.8, 0.73)).toEqual(['tongue']);
     expect(run(0.91, 0.89)).toEqual(['tongue']);
     expect(run(1.6, 1.6)).toEqual(['tongue']);
+    // Palms, and palms with fingers: «تصفيقة مزدوجة باليد او باللسان».
+    expect(run(0.5, 0.5)).toEqual(['tongue']);
+    expect(run(0.5, 1.6)).toEqual(['tongue']);
   });
 
-  it('keeps two dull claps as two claps', () => {
-    expect(run(0.5, 0.5)).toEqual(['clap', 'clap']);
+  it('gives slow palms just over half a second to come together again', () => {
+    const { heard, window, quiet } = room();
+    window(0.5, 0.5);
+    quiet(26);
+    window(0.5, 0.5);
+    quiet(50);
+    expect(heard).toEqual(['tongue']);
   });
 
   it('answers a run of clicks once', () => {
@@ -59,13 +67,6 @@ describe('one strike or two', () => {
     window(0.5, 1.6);
     quiet(50);
     expect(heard).toEqual(['clap', 'clap']);
-  });
-
-  it('answers what can only be palms at once, without waiting for a partner', () => {
-    const { heard, window, quiet } = room();
-    window(0.5, 0.5);
-    quiet(4);
-    expect(heard).toEqual(['clap']);
   });
 
   it('ignores a knock, which is all thump', () => {
@@ -85,14 +86,14 @@ describe('one strike or two', () => {
     expect(heard).toEqual([]);
   });
 
-  it('still hears claps from a board too old to send its brightness', () => {
+  it('still hears a pair from a board too old to send its brightness', () => {
     const ear = new StrikeEar(LINES);
     const heard: unknown[] = [];
     for (let i = 0; i < 60; i++) {
       const answer = ear.hear({ peak: i === 20 || i === 32 ? 0.5 : 0.01, level: 0.005, edge: undefined });
       if (answer) heard.push(answer);
     }
-    expect(heard).toEqual(['clap', 'clap']);
+    expect(heard).toEqual(['tongue']);
   });
 
   it('measures how hard a strike landed on a scale the dial can use', () => {

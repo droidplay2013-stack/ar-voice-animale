@@ -46,18 +46,20 @@ try {
   // overlay for the same reason the tuning panel is: WebXR composites exactly
   // one element over the camera, so a panel anywhere else is invisible in AR.
   if (simulated) mountSimulatorLegend(app.overlayRoot ?? document.body);
-  if (import.meta.env.DEV) {
-    // **Inside** the UI layer, and after `app.start()` on purpose.
-    //
-    // WebXR composites exactly one element over the camera — the overlay root —
-    // so a panel anywhere else is invisible in AR, which is the one place the
-    // sizes it calibrates actually matter. It used to sit on `document.body`
-    // for fear of `UIManager` wiping it, but the manager clears that layer only
-    // in `start()` and removes only its own screen element afterwards. Mounting
-    // after start is therefore safe, and screen changes leave the panel alone.
-    const { mountTuningPanel } = await import('@/dev/TuningPanel');
-    mountTuningPanel(app.events, app.overlayRoot ?? document.body);
-  }
+  // **On the deployed site too.** It was for development builds only, so sizes
+  // could be set on the laptop and nowhere else: «لماذا قائمة الاحجام غير
+  // موجودة؟ اليس الموقع مثل الكود الذي هنا؟».
+  //
+  // **Inside** the UI layer, and after `app.start()` on purpose.
+  //
+  // WebXR composites exactly one element over the camera — the overlay root —
+  // so a panel anywhere else is invisible in AR, which is the one place the
+  // sizes it calibrates actually matter. It used to sit on `document.body`
+  // for fear of `UIManager` wiping it, but the manager clears that layer only
+  // in `start()` and removes only its own screen element afterwards. Mounting
+  // after start is therefore safe, and screen changes leave the panel alone.
+  const { mountTuningPanel } = await import('@/dev/TuningPanel');
+  mountTuningPanel(app.events, app.overlayRoot ?? document.body);
 } catch (error: unknown) {
   // Last-resort boundary: if bootstrapping itself fails there is no UI to show it in.
   console.error('[bootstrap] failed to start', error);

@@ -159,8 +159,8 @@ export interface GameEvents {
   /**
    * Live size adjustments, each a multiple of the configured value.
    *
-   * Emitted only by the development tuning panel (`src/dev`), which is not in a
-   * production build. Kept in the one typed map so the panel and `Game` cannot
+   * Emitted only by the sizing panel (`src/dev/TuningPanel.ts`), which is on the
+   * deployed site as well as the laptop. Kept in the one typed map so the panel and `Game` cannot
    * disagree about the payload.
    */
   'dev:tuning-changed': {

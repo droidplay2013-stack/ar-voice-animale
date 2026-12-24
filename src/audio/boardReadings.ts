@@ -51,7 +51,7 @@ export interface BoardReading {
    * RMS of the steps between one sample and the next, 0–1023.
    *
    * Absent from a board flashed before this number existed. It still hears
-   * claps, whistles and breath; it cannot tell a tongue from a hand.
+   * strikes, whistles and breath; it cannot tell a knock from a hand.
    */
   readonly edge?: number;
 }
@@ -101,7 +101,7 @@ const MIN_SCALE = 60;
  * 16, and one sound's brightness is a different figure at each. Drawn from the
  * same recordings of real hands and tongues.
  */
-const STRIKE_LINES = { dull: 0.32, hands: 0.5, quiet: 20 };
+const STRIKE_LINES = { dull: 0.32, quiet: 20 };
 
 /** The band a whistle lives in, as crossings per window: about 800 Hz to 4 kHz. */
 const WHISTLE_MIN_CROSSINGS = 32;
