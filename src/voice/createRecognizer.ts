@@ -1,6 +1,6 @@
 import type { Logger } from '@/core/Logger';
 import { FallingBackRecognizer } from './FallingBackRecognizer';
-import { ScribeRecognizer } from './ScribeRecognizer';
+import { ScribeRecognizer, type ScribeOptions } from './ScribeRecognizer';
 import { WebSpeechRecognizer, type WebSpeechOptions } from './WebSpeechRecognizer';
 import { SpeechErrorCode, type SpeechRecognizer } from './SpeechRecognizer';
 import { readHearingEngine } from './hearingPreference';
@@ -96,12 +96,20 @@ export function scribeIsReady(): boolean {
   return decided === true;
 }
 
+/** What Scribe needs of the mode's options: its languages, and nothing about tones. */
+function scribeOptions(options: WebSpeechOptions): ScribeOptions {
+  return {
+    ...(options.locale ? { locale: options.locale } : {}),
+    ...(options.fallbackLocale ? { secondLocale: options.fallbackLocale } : {}),
+  };
+}
+
 /**
  * Builds the recogniser for one mode.
  *
  * The options are the Web Speech ones because every one of them exists to
  * manage the chiming — a silence budget, a restart policy, interim results.
- * Scribe has nothing to manage, so it ignores all but the locale. Keeping one
+ * Scribe has nothing to manage, so it ignores all but the languages. Keeping one
  * signature means the game asks for *hearing* and does not care which.
  */
 export function createRecognizer(logger: Logger, options: WebSpeechOptions = {}): SpeechRecognizer {
@@ -121,7 +129,7 @@ export function createRecognizer(logger: Logger, options: WebSpeechOptions = {})
     return new FallingBackRecognizer(
       logger,
       browser,
-      () => new ScribeRecognizer(logger, options.locale ? { locale: options.locale } : {}),
+      () => new ScribeRecognizer(logger, scribeOptions(options)),
       [SpeechErrorCode.Network],
     );
   }
@@ -132,7 +140,7 @@ export function createRecognizer(logger: Logger, options: WebSpeechOptions = {})
   // hearing nothing, which is strictly worse than the tone it replaced.
   return new FallingBackRecognizer(
     logger,
-    new ScribeRecognizer(logger, options.locale ? { locale: options.locale } : {}),
+    new ScribeRecognizer(logger, scribeOptions(options)),
     () => new WebSpeechRecognizer(logger, options),
   );
 }

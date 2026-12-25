@@ -1,6 +1,5 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
-import { creditLines } from '@/config/credits';
 import { describeArBlocker, describeVoiceBlocker } from '@/platform/Capabilities';
 import { createBoardBench, type BoardBench } from '../boardBench';
 import { createBoardDiagram } from '../boardDiagram';
@@ -23,6 +22,7 @@ import {
   type RoomSenseSource,
 } from '@/audio/roomSensePreference';
 import { SerialTransport } from '@/audio/SerialTransport';
+import { starsEarned } from '@/missions/missionProgress';
 
 interface MenuEntry {
   readonly label: string;
@@ -68,9 +68,7 @@ interface MenuEntry {
  * slab, taller and brighter than the rest — on the reasoning that it was the
  * game's front door. Asked «ولماذا ارسم لي معلمة بالاصفر؟», and there is no
  * good answer: a child has no reason to prefer it, and a page that shouts one
- * of six choices is a page that has decided for them. Six equal rows, and only
- * «المهمّات» still looks different, because it is the only one that is not
- * built.
+ * of six choices is a page that has decided for them. Six equal rows.
  *
  * **«معاينة ثلاثية الأبعاد» used to be a seventh entry and is not one now.** It
  * was the way into the flat world for a device without AR — but `App` already
@@ -91,12 +89,23 @@ export const MENU_ENTRIES: readonly MenuEntry[] = [
   { label: 'احزر الحرف الإنجليزي', event: 'ui:english-requested', mode: 'english', modifier: 'secondary' },
   { label: 'العب مع الكلب', event: 'ui:play-requested', mode: 'dog', modifier: 'secondary' },
   { label: 'ارقص مع فوفو', event: 'ui:music-requested', mode: 'music', modifier: 'secondary' },
-  // Kept on purpose, though it only raises a «قادمة قريباً» notice: asked for
-  // as «دع خانة المهمات كتطوير مسبق للبرنامج». The events it will use are
-  // already declared in `GameEvents` under «missions (phase 10)».
-  { label: 'المهمّات', event: 'ui:missions-requested', mode: 'missions', modifier: 'soon' },
+  // The same dog, asked for things in order, with stars at the end.
+  { label: 'المهمّات', event: 'ui:missions-requested', mode: 'missions', modifier: 'secondary' },
 ];
 
+
+/** The stars earned so far, or nothing: an empty tally reads as a failure. */
+function starBadge(): HTMLElement[] {
+  const stars = starsEarned();
+  if (stars === 0) return [];
+  return [
+    el('span', {
+      className: 'menu__stars',
+      text: `⭐ ${stars}`,
+      attrs: { 'aria-label': `عدد النجوم: ${stars}` },
+    }),
+  ];
+}
 
 /** Main menu. Every button does exactly one thing: emit an intent. */
 export class MenuScreen implements Screen {
@@ -122,6 +131,7 @@ export class MenuScreen implements Screen {
         [
           badge,
           el('span', { className: 'menu__label', text: entry.label }),
+          ...(entry.mode === 'missions' ? starBadge() : []),
         ],
       );
       const onClick = (): void => context.bus.emit(entry.event, {});
@@ -568,18 +578,18 @@ export class MenuScreen implements Screen {
   }
 
   /**
-   * The credits the asset licences require, in the work itself.
+   * The end of the page: what the game is, in a line, instead of a list of
+   * sources: «قائمة المصادر الغها واكتب اي شي بشكل اخر مناسب».
    *
-   * Small, and last: a child is not the audience for it. But CC-BY asks for
-   * attribution wherever the work appears, and the work appears here — a line
-   * in the README is a credit in the repository, not in the game. It stays
-   * outside the section above for the same reason: a credit behind a disclosure
-   * is a credit the licence has to take on trust.
+   * The small link stays. The licences of the dog and of his bark ask for
+   * credit, and accept a link to a page that gives it: `public/credits.html`.
    */
   private buildCredits(): HTMLElement {
     return el('footer', { className: 'credits' }, [
-      el('p', { className: 'credits__heading', text: 'المصادر' }),
-      ...creditLines().map((line) => el('p', { className: 'credits__line', text: line })),
+      el('span', { className: 'credits__rule', attrs: { 'aria-hidden': 'true' }, text: '✦' }),
+      el('p', { className: 'credits__heading', text: 'تكلّم · العب · تعلّم' }),
+      el('p', { className: 'credits__line', text: 'عالمٌ من الحروف ينبض بالحياة في غرفتك' }),
+      el('a', { className: 'credits__link', text: 'حقوق الأعمال', attrs: { href: '/credits.html' } }),
     ]);
   }
 

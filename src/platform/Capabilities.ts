@@ -26,7 +26,10 @@ interface SpeechCapableWindow {
 function hasWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
+    const context = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    // Handed straight back: a page may only hold a few, and this one draws nothing.
+    (context as WebGLRenderingContext | null)?.getExtension?.('WEBGL_lose_context')?.loseContext();
+    return Boolean(context);
   } catch {
     return false;
   }

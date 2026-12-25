@@ -92,6 +92,13 @@ export interface QuizSessionOptions {
   readonly onChoices?: (choices: readonly string[]) => void;
   readonly onPhase?: (phase: QuizPhase) => void;
   readonly onCorrect?: () => void;
+  /**
+   * The child named the wrong letter and the same question is still standing.
+   *
+   * No phase changes on a wrong answer, so without this nobody listening for
+   * phases can tell that another answer is wanted.
+   */
+  readonly onWrong?: () => void;
 }
 
 /** How many letters to put in front of the child. */
@@ -288,6 +295,7 @@ export class LetterQuizSession implements Disposable {
       // the other order makes the shake look like part of the new question.
       this.dust.shake();
       this.dust.formText(this.asked.letter, FORM_SECONDS * 0.7);
+      this.options.onWrong?.();
       return;
     }
 
@@ -508,6 +516,8 @@ export class LetterQuizSession implements Disposable {
     this.gemShadow.placeUnder(this.shade.copy(this.gem.object3D.position).setX(this.gem.object3D.position.x + this.gem.sway));
     this.gemShadow.followGem(this.gem.liftHeight, this.gem.swell, this.gem.solidity);
     this.gemShadow.update(delta);
+    // After the letter, so a clap lifts both in the same frame.
+    this.picture.moveWith(this.gem.motion);
     this.picture.update(delta, camera);
     this.cheers.update(delta);
 

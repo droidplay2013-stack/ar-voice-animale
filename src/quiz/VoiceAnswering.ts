@@ -91,7 +91,10 @@ export class VoiceAnswering implements Disposable {
 
     this.resources.add(
       this.recognizer.onResult((result) => {
-        this.options.onHeard?.(result.transcript, result.isFinal);
+        // The reading that names a letter, when one does: it is the one acted
+        // on, so it is the one the child should see written down.
+        const named = result.alternatives.find((reading) => this.letterIn(reading));
+        this.options.onHeard?.(named ?? result.transcript, result.isFinal);
         // **Interim results count.** They used to be thrown away, on the
         // reasoning that the engine is still thinking and may revise itself.
         // That reasoning was right and the decision was wrong: Android decides
@@ -105,7 +108,7 @@ export class VoiceAnswering implements Disposable {
         // revision that turns one named letter into a different named letter is
         // not something an engine does — it refines a word it was unsure of,
         // and an unsure word matched nothing to begin with.
-        this.consider(result.alternatives, result.isFinal);
+        this.consider(result.alternatives, result.isFinal, result.transcript);
       }),
     );
 
@@ -157,6 +160,26 @@ export class VoiceAnswering implements Disposable {
    */
   listenAgain(): void {
     this.armed = true;
+    this.sync();
+  }
+
+  /**
+   * The answer was wrong, and the question it answered is still standing.
+   *
+   * **A wrong answer used to be the last thing the game heard.** `answered` is
+   * latched so one utterance cannot answer twice, and only a new question
+   * cleared it — but a wrong answer does not make a new question, it repeats
+   * the old one. The genie said «look again» to a child it had stopped
+   * listening to, on both kinds of ears.
+   *
+   * The press that opened chiming ears still stands: it was for this question,
+   * and this is still this question. The deaf moment starts again, so the
+   * settled form of the word just judged is not judged a second time.
+   */
+  tryAgain(): void {
+    if (this.phase !== 'waiting') return;
+    this.answered = false;
+    this.askedAt = this.now();
     this.sync();
   }
 
@@ -246,8 +269,11 @@ export class VoiceAnswering implements Disposable {
     else this.recognizer.stop();
   }
 
-  private consider(readings: readonly string[], isFinal = true): void {
-    const transcript = readings[0] ?? '';
+  private letterIn(reading: string): string | undefined {
+    return hearLetter(reading, this.choices, this.options.alphabet);
+  }
+
+  private consider(readings: readonly string[], isFinal: boolean, transcript: string): void {
     if (!this.shouldListen) return;
     // Held open through the guide's line, but not *acted on* during it: what
     // the microphone picks up while the phone is talking is the phone.
@@ -276,7 +302,7 @@ export class VoiceAnswering implements Disposable {
     // word that answers nothing while the second is the letter.
     let letter: string | undefined;
     for (const reading of readings) {
-      letter = hearLetter(reading, this.choices, this.options.alphabet);
+      letter = this.letterIn(reading);
       if (letter) break;
     }
     if (!letter) {

@@ -4,12 +4,14 @@ import {
   CanvasTexture,
   Group,
   Mesh,
+  Color,
   PlaneGeometry,
   ShaderMaterial,
   Vector3,
   type Camera,
 } from 'three';
 import { filterForARMovement } from './textureQuality';
+import type { ShapeMotion } from './GlyphGem';
 import type { Disposable } from '@/core/Disposable';
 import { buildGlyphSolid, SOLID_LIGHT } from './glyphSolid';
 import { distanceField, rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
@@ -37,6 +39,14 @@ const SWING = 0.6;
 const SWING_SPEED = 0.9;
 /** The table, in the frame the figure is placed in; a hair above, as the letter's shadow is. */
 const TABLE = 0.003;
+
+/**
+ * How much of the letter's swelling the picture takes, and how far it steps
+ * aside for it. It is half as tall again as the letter to begin with, so growing
+ * by the same share the two would run into each other.
+ */
+const SWELL_SHARE = 0.55;
+const STEP_ASIDE = 0.08;
 
 /** How the creature moves. */
 export type FigureMotion = 'still' | 'hop' | 'waddle' | 'swim' | 'float';
@@ -119,6 +129,7 @@ export class WordFigure implements Disposable {
   private visibility = 0;
   private target = 0;
   private motion: FigureMotion = 'still';
+  private along: ShapeMotion | undefined;
   /** Reused each frame rather than allocated; this runs sixty times a second. */
   private readonly facing = new Vector3();
   private readonly here = new Vector3();
@@ -134,6 +145,8 @@ export class WordFigure implements Disposable {
         uColour: { value: null },
         uOpacity: { value: 0 },
         uLight: { value: 1 },
+        uWash: { value: new Color() },
+        uDance: { value: 0 },
       },
       vertexShader: FIGURE_VERTEX_SHADER,
       fragmentShader: FIGURE_FRAGMENT_SHADER,
@@ -216,6 +229,17 @@ export class WordFigure implements Disposable {
     this.target = 0;
   }
 
+  /**
+   * Moves the picture the way the letter beside it is moving.
+   *
+   * «اريد للمؤثرات ان تؤثر على الباء والبيت»: a clap hopped the letter and left
+   * the house standing. Read from the letter rather than worked out again here,
+   * so the two can never answer one clap differently.
+   */
+  moveWith(motion: ShapeMotion): void {
+    this.along = motion;
+  }
+
   update(delta: number, camera?: Camera): void {
     this.clock += delta;
 
@@ -226,16 +250,28 @@ export class WordFigure implements Disposable {
       this.object3D.getWorldPosition(this.here);
       heading = Math.atan2(this.facing.x - this.here.x, this.facing.z - this.here.z);
     }
-    this.holder.rotation.y = heading + Math.sin(this.clock * SWING_SPEED) * SWING;
+    const { along } = this;
+    this.holder.rotation.y =
+      heading + Math.sin(this.clock * SWING_SPEED) * SWING + (along?.turn ?? 0);
 
     const pose = MOTIONS[this.motion]((this.clock / CYCLE_SECONDS) % 1);
-    this.holder.position.set(pose.x * this.height, pose.y * this.height, 0);
-    this.holder.rotation.z = pose.lean;
+    const grown = 1 + ((along?.swell ?? 1) - 1) * SWELL_SHARE;
+    const squash = along?.squash ?? 0;
+    const lift = along?.lift ?? 0;
+    const x = pose.x * this.height + (along?.aside ?? 0) + (grown - 1) * STEP_ASIDE;
+    // It grows up from its foot, and lands on it.
+    const foot = ((grown * (1 - squash) - 1) * this.height) / 2;
+    this.holder.position.set(x, pose.y * this.height + lift + foot, 0);
+    this.holder.rotation.z = pose.lean + (along?.tilt ?? 0);
+    // On the holder, whose origin is the picture's own middle.
+    this.holder.scale.set(grown * (1 + squash * 0.6), grown * (1 - squash), grown);
     this.mesh.scale.set(this.quad * pose.squash, this.quad * pose.stretch, this.quad);
+    this.material.uniforms['uDance']!.value = along?.dance ?? 0;
+    if (along) (this.material.uniforms['uWash']!.value as Color).copy(along.colour);
 
     // On the table under it, and smaller as it rises off it.
-    this.shadow.position.set(pose.x * this.height, TABLE - this.object3D.position.y, 0);
-    const wide = this.height * 1.3 * (1 - pose.y * 0.5);
+    this.shadow.position.set(x, TABLE - this.object3D.position.y, 0);
+    const wide = this.height * 1.3 * grown * (1 - pose.y * 0.5) * Math.max(0.5, 1 - Math.max(0, lift) * 3);
     this.shadow.scale.set(wide, wide * 0.6, 1);
 
     if (this.visibility === this.target) return;
@@ -335,8 +371,13 @@ export function carryColoursOut(
   return out;
 }
 
-/** Those colours on a canvas of their own: the raster's is read by others. */
-function paintFor(raster: GlyphRaster): HTMLCanvasElement {
+/**
+ * Those colours on a canvas of their own: the raster's is read by others.
+ *
+ * `faceAt` paints two eyes and a smile that far down it, for a picture that is
+ * one flat colour and has nothing on it to look at.
+ */
+export function paintFor(raster: GlyphRaster, faceAt?: number): HTMLCanvasElement {
   const { size, alpha } = raster;
   const pixels = raster.canvas.getContext('2d')?.getImageData(0, 0, size, size).data;
   const canvas = document.createElement('canvas');
@@ -344,7 +385,31 @@ function paintFor(raster: GlyphRaster): HTMLCanvasElement {
   const context = canvas.getContext('2d');
   if (!pixels || !context) return raster.canvas;
   context.putImageData(new ImageData(carryColoursOut(pixels, alpha, size), size, size), 0, 0);
+  if (faceAt !== undefined) paintFace(context, raster, faceAt);
   return canvas;
+}
+
+function paintFace(context: CanvasRenderingContext2D, raster: GlyphRaster, faceAt: number): void {
+  const x = (raster.minX + raster.maxX) / 2;
+  const y = raster.minY + raster.height * faceAt;
+  const unit = raster.width;
+  const dot = (dx: number, dy: number, r: number, colour: string, tall = 1): void => {
+    context.fillStyle = colour;
+    context.beginPath();
+    context.ellipse(x + dx * unit, y + dy * unit, r * unit, r * tall * unit, 0, 0, Math.PI * 2);
+    context.fill();
+  };
+  for (const side of [-1, 1]) {
+    dot(side * 0.1, -0.03, 0.035, '#2b1a12', 1.35);
+    dot(side * 0.1 + 0.012, -0.05, 0.012, '#ffffff');
+    dot(side * 0.17, 0.05, 0.035, 'rgba(255, 105, 120, 0.55)', 0.7);
+  }
+  context.strokeStyle = '#2b1a12';
+  context.lineWidth = 0.022 * unit;
+  context.lineCap = 'round';
+  context.beginPath();
+  context.arc(x, y + 0.03 * unit, 0.06 * unit, 0.15 * Math.PI, 0.85 * Math.PI);
+  context.stroke();
 }
 
 const FIGURE_VERTEX_SHADER = /* glsl */ `
@@ -367,6 +432,8 @@ const FIGURE_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uColour;
   uniform float uOpacity;
   uniform float uLight;
+  uniform vec3 uWash;
+  uniform float uDance;
 
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -377,6 +444,7 @@ ${SOLID_LIGHT}
     vec3 eye = normalize(cameraPosition - vPlace);
 
     vec3 colour = texture2D(uColour, vUv).rgb;
+    colour = mix(colour, uWash, uDance * 0.35);
     colour *= roomShade(normal);
     colour += vec3(1.0) * roomShine(normal, eye) * 0.5;
 

@@ -16,6 +16,7 @@ import type { Disposable } from '@/core/Disposable';
 import { buildGlyphSolid, SOLID_LIGHT } from './glyphSolid';
 import { LETTER_HEIGHT, LETTER_MAX_WIDTH } from './letterSize';
 import { rasteriseGlyph, type GlyphRaster } from './ShapeSampler';
+import { paintFor } from './WordFigure';
 
 /**
  * The letter the dust leaves behind: a solid, coloured body.
@@ -155,7 +156,7 @@ const ARRIVE_FROM = 0.55;
  * angle where the letter starts showing its side and reads as the click's turn
  * instead.
  */
-const LEAN_ANGLE = 0.35;
+const LEAN_ANGLE = 0.45;
 /**
  * How fast it tips and recovers, per second.
  *
@@ -168,6 +169,25 @@ const LEAN_RECOVER = 2.4;
 /** Reused while the colours change, so a dance allocates nothing. */
 const MIXED = new Color();
 const NEXT = new Color();
+/** What a picture throws into the air around it. */
+const PLAIN_LIGHT = new Color(0xfff1d6);
+
+/** How the letter is moving at this moment, for something to move along with it. */
+export interface ShapeMotion {
+  /** Times its own size, 1 at rest. */
+  readonly swell: number;
+  /** Metres off its resting place, and to the side of it. */
+  readonly lift: number;
+  readonly aside: number;
+  /** Radians round, and radians over. */
+  readonly turn: number;
+  readonly tilt: number;
+  /** 0 to `SQUASH`: how flat a landing has made it. */
+  readonly squash: number;
+  /** 0 to 1, and the colour the dance has reached. */
+  readonly dance: number;
+  readonly colour: Color;
+}
 
 export class GlyphGem implements Disposable {
   readonly object3D = new Group();
@@ -179,6 +199,8 @@ export class GlyphGem implements Disposable {
   private readonly glowGeometry: PlaneGeometry;
   private readonly glowMaterial: ShaderMaterial;
   private texture: CanvasTexture | undefined;
+  /** The thing's own colours and features; a letter has none and is a jewel. */
+  private picture: CanvasTexture | undefined;
   private readonly height: number;
   /**
    * What the sizes panel's «حجم الحروف» multiplies the height by.
@@ -229,6 +251,10 @@ export class GlyphGem implements Disposable {
   private target = 0;
   private fadeSeconds = 0.6;
   private clock = 0;
+  /** Reused: read once a frame. */
+  private readonly moving = {
+    swell: 1, lift: 0, aside: 0, turn: 0, tilt: 0, squash: 0, dance: 0, colour: new Color(),
+  };
 
   constructor(options: GlyphGemOptions = {}) {
     this.height = options.height ?? LETTER_HEIGHT;
@@ -245,6 +271,9 @@ export class GlyphGem implements Disposable {
         uGlass: { value: 0 },
         uLight: { value: 1 },
         uTime: { value: 0 },
+        uPicture: { value: null },
+        uPictured: { value: 0 },
+        uDance: { value: 0 },
       },
       vertexShader: GEM_VERTEX_SHADER,
       fragmentShader: GEM_FRAGMENT_SHADER,
@@ -328,7 +357,7 @@ export class GlyphGem implements Disposable {
    * Returns false when the platform cannot rasterise — the caller keeps
    * whatever it had rather than showing an empty frame.
    */
-  cut(glyph: string): boolean {
+  cut(glyph: string, picture?: { readonly faceAt?: number }): boolean {
     const raster = rasteriseGlyph(glyph, this.resolution);
     if (!raster) return false;
 
@@ -340,6 +369,13 @@ export class GlyphGem implements Disposable {
     this.geometry.setAttribute('normal', new BufferAttribute(solid.normals, 3));
     this.geometry.setIndex(new BufferAttribute(solid.indices, 1));
     this.mesh.geometry = this.geometry;
+    // Before the next line, which packs the outline over the raster's colours.
+    this.picture?.dispose();
+    this.picture = picture ? new CanvasTexture(paintFor(raster, picture.faceAt)) : undefined;
+    if (this.picture) filterForARMovement(this.picture);
+    this.material.uniforms['uPicture']!.value = this.picture ?? null;
+    this.material.uniforms['uPictured']!.value = this.picture ? 1 : 0;
+    this.paint();
     this.texture?.dispose();
     this.texture = new CanvasTexture(buildGemTexture(raster));
     // Mipmapped and anisotropic, like every canvas texture here — see
@@ -426,7 +462,10 @@ export class GlyphGem implements Disposable {
     }
     // The spill is the stone's own light, so it is the stone's own colour. A
     // violet letter throwing amber light would read as two objects.
-    (this.glowMaterial.uniforms['uTint']!.value as Color).copy(edge);
+    const tint = (this.glowMaterial.uniforms['uTint']!.value as Color).copy(edge);
+    // A red heart is not a violet lamp: its light is plain, until it dances.
+    if (this.picture) tint.lerp(PLAIN_LIGHT, 1 - this.dancing);
+    this.material.uniforms['uDance']!.value = this.dancing;
   }
 
   /**
@@ -576,6 +615,28 @@ export class GlyphGem implements Disposable {
     return 1 + this.shownExcitement * EXCITEMENT_GROWTH;
   }
 
+  /** Everything the child's noises are doing to it. The object is reused. */
+  get motion(): ShapeMotion {
+    const m = this.moving;
+    m.swell = this.swell;
+    m.lift = this.lift + this.danceRise;
+    m.aside = this.sway;
+    m.turn = this.mesh.rotation.y;
+    m.tilt = this.mesh.rotation.z;
+    m.squash = this.squash;
+    m.dance = this.dancing;
+    m.colour.copy(this.material.uniforms['uEdge']!.value as Color);
+    return m;
+  }
+
+  private get squash(): number {
+    return Math.sin((this.squashLeft / SQUASH_SECONDS) * Math.PI) * SQUASH;
+  }
+
+  private get danceRise(): number {
+    return this.dancing * Math.sin(this.danceClock * DANCE_PACE * Math.PI * 4) * DANCE_RISE;
+  }
+
   update(delta: number): void {
     this.clock += delta;
     this.material.uniforms['uTime']!.value = this.clock;
@@ -647,7 +708,7 @@ export class GlyphGem implements Disposable {
     const arrived = ARRIVE_FROM + (1 - ARRIVE_FROM) * arriving;
     const grown = this.quad * (1 + this.shownExcitement * EXCITEMENT_GROWTH) * arrived;
     // Flat and wide for a moment after a landing.
-    const squash = Math.sin((this.squashLeft / SQUASH_SECONDS) * Math.PI) * SQUASH;
+    const { squash } = this;
     this.mesh.scale.set(grown * (1 + squash * 0.6), grown * (1 - squash), grown);
     // The rest offset centres the glyph on the mesh, and it scales with it or
     // the letter drifts sideways as it grows.
@@ -655,10 +716,9 @@ export class GlyphGem implements Disposable {
     // The hop and the dance **add**. A clap during a whistle should still
     // read as a clap, not be swallowed by whichever effect wrote the position
     // last.
-    const tune = this.danceClock * DANCE_PACE * Math.PI * 2;
     // The squash is against the table, so the letter's foot stays where it was.
     const raised =
-      this.lift + this.dancing * Math.sin(tune * 2) * DANCE_RISE - squash * this.height * 0.5;
+      this.lift + this.danceRise - squash * this.height * 0.5;
     const aside = this.restX * ratio + this.sway;
     this.mesh.position.set(aside, this.restY * ratio + raised, 0);
     // The spill follows the stone exactly, only wider, and sits a few
@@ -675,6 +735,7 @@ export class GlyphGem implements Disposable {
     this.glowGeometry.dispose();
     this.glowMaterial.dispose();
     this.texture?.dispose();
+    this.picture?.dispose();
     this.object3D.removeFromParent();
   }
 }
@@ -847,10 +908,13 @@ const GLOW_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 const GEM_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vPlace;
 
   void main() {
+    // The solid's own frame is the canvas: where a point is says what is on it.
+    vUv = position.xy + 0.5;
     vec4 place = modelMatrix * vec4(position, 1.0);
     vPlace = place.xyz;
     vNormal = mat3(modelMatrix) * normal;
@@ -865,7 +929,11 @@ const GEM_FRAGMENT_SHADER = /* glsl */ `
   uniform float uGlass;
   uniform float uLight;
   uniform float uTime;
+  uniform sampler2D uPicture;
+  uniform float uPictured;
+  uniform float uDance;
 
+  varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vPlace;
 ${SOLID_LIGHT}
@@ -883,6 +951,13 @@ ${SOLID_LIGHT}
     // A slow sheen, so it is never quite still.
     float sweep = sin((vPlace.x + vPlace.y) * 14.0 - uTime * 1.1);
     colour += uEdge * pow(max(sweep, 0.0), 18.0) * 0.07;
+
+    // A picture keeps its own colours, and only a whistle washes over them.
+    if (uPictured > 0.5) {
+      vec3 own = texture2D(uPicture, vUv).rgb;
+      own = mix(own, uEdge, uDance * 0.35);
+      colour = own * roomShade(normal) + vec3(1.0) * roomShine(normal, eye) * 0.5;
+    }
 
     // Solid unless the dial asks for glass, and then thinnest in the middle.
     float seen = 1.0 - uGlass * 0.7 * (1.0 - rim);

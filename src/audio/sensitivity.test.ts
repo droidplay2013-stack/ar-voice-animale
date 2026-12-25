@@ -3,6 +3,7 @@ import {
   DEFAULT_SENSITIVITY,
   emptySound,
   gate,
+  keenness,
   readSensitivity,
   writeSensitivity,
 } from './sensitivity';
@@ -41,7 +42,7 @@ describe('the sensitivity gate', () => {
 
   it('passes a wide-open room through untouched', () => {
     const sound = room(0.4, { whistle: 0.4, clap: true });
-    const heard = gate(sound, 1, into);
+    const heard = gate(sound, DEFAULT_SENSITIVITY, into);
 
     expect(heard.level).toBeCloseTo(0.4, 5);
     expect(heard.whistle).toBeCloseTo(0.4, 5);
@@ -54,7 +55,7 @@ describe('the sensitivity gate', () => {
     // and not what the default does — only the adult in the room can see
     // whether there is a fan in it.
     const hum = room(0.2, { blow: 0.2 });
-    const heard = gate(hum, 0.4, into);
+    const heard = gate(hum, 0.2, into);
 
     expect(heard.level).toBe(0);
     expect(heard.blow).toBe(0);
@@ -79,7 +80,7 @@ describe('the sensitivity gate', () => {
     // A floor must not become a ceiling. The point of a gate over a gain: the
     // full size is still reachable, it just has to be asked for.
     expect(gate(room(1), DEFAULT_SENSITIVITY, into).level).toBeCloseTo(1, 5);
-    expect(gate(room(1), 0.2, into).level).toBeCloseTo(1, 5);
+    expect(gate(room(1), 0.1, into).level).toBeCloseTo(1, 5);
   });
 
   it('refuses a hit that did not clear the floor', () => {
@@ -87,7 +88,7 @@ describe('the sensitivity gate', () => {
     // What separates it from a child's hands is that the room was quiet — so
     // this is the gate as an adult who has met that door sets it.
     const distant = room(0.1, { clap: true, tongue: true });
-    const heard = gate(distant, 0.5, into);
+    const heard = gate(distant, 0.25, into);
 
     expect(heard.clap).toBe(false);
     expect(heard.tongue).toBe(false);
@@ -103,17 +104,25 @@ describe('the sensitivity gate', () => {
     // them — and it was `level` they were judged by. One notch below full and
     // the child could clap for ever.
     const clap = room(0, { clap: true, force: 0.5, loud: 0.9 });
-    expect(gate(clap, 0.8, into).clap).toBe(true);
+    expect(gate(clap, 0.4, into).clap).toBe(true);
     const breath = room(0, { blow: 1, loud: 0.6 });
-    expect(gate(breath, 0.8, into).blow).toBeGreaterThan(0.5);
+    expect(gate(breath, 0.4, into).blow).toBeGreaterThan(0.5);
     // Turned well down, a faint knock-about strike is what it is there to stop.
-    expect(gate(room(0, { clap: true, force: 0.1, loud: 0.9 }), 0.5, into).clap).toBe(false);
+    expect(gate(room(0, { clap: true, force: 0.1, loud: 0.9 }), 0.25, into).clap).toBe(false);
+  });
+
+  it('listens harder only above the middle, and gates only below it', () => {
+    expect(DEFAULT_SENSITIVITY).toBe(0.5);
+    expect([0, 0.3, 0.5].map(keenness)).toEqual([0, 0, 0]);
+    expect(keenness(0.75)).toBeCloseTo(0.5, 5);
+    expect(keenness(1)).toBe(1);
+    expect(gate(room(0.2), 1, into).level).toBeCloseTo(0.2, 5);
   });
 
   it('demands more as the setting goes down', () => {
     const sound = room(0.35);
-    const deaf = gate(sound, 0.2, into).level;
-    const keen = gate(sound, 0.9, into).level;
+    const deaf = gate(sound, 0.1, into).level;
+    const keen = gate(sound, 0.45, into).level;
 
     expect(keen).toBeGreaterThan(deaf);
   });
@@ -123,13 +132,11 @@ describe('remembering the sensitivity', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  it('starts wide open, so it changes nothing until it is asked to', () => {
-    // **Twice this default was set below 1, and twice it broke the game it was
-    // meant to help** — a flat meter at 0.6, retuned effects at 0.85. At 1 the
-    // gate is the identity and the game is exactly the game it was before this
-    // file existed. The dial is for a noisy room, not for every room.
+  it('starts in the middle, where nothing is changed until it is asked to', () => {
+    // **Twice a default that rescaled the readings broke the game it was meant
+    // to help.** The middle is the identity too, with room on both sides of it.
     expect(readSensitivity()).toBe(DEFAULT_SENSITIVITY);
-    expect(DEFAULT_SENSITIVITY).toBe(1);
+    expect(DEFAULT_SENSITIVITY).toBe(0.5);
   });
 
   it('is the identity transform at the default, field for field', () => {

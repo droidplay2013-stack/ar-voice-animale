@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PerspectiveCamera, type Mesh, type ShaderMaterial } from 'three';
+import { Color, PerspectiveCamera, type Mesh, type ShaderMaterial } from 'three';
 import { carryColoursOut, WordFigure } from './WordFigure';
 import * as sampler from './ShapeSampler';
 
@@ -44,6 +44,25 @@ describe('WordFigure', () => {
     const box = body.geometry.boundingBox!;
     expect((box.max.z - box.min.z) * body.scale.z).toBeGreaterThan(0.02);
     expect((body.material as ShaderMaterial).depthWrite).toBe(true);
+    figure.dispose();
+  });
+
+  it('does everything the letter beside it is doing', () => {
+    // «اريد للمؤثرات ان تؤثر على الباء والبيت»
+    const { figure, body } = standing();
+    const holder = body.parent!;
+    const still = { swell: 1, lift: 0, aside: 0, turn: 0, tilt: 0, squash: 0, dance: 0, colour: new Color() };
+    const at = (change: object) => {
+      figure.moveWith({ ...still, ...change });
+      figure.update(0);
+      return { y: holder.position.y, x: holder.position.x, turn: holder.rotation.y, tilt: holder.rotation.z, size: holder.scale.x };
+    };
+    const rest = at({});
+    expect(at({ lift: 0.1 }).y - rest.y).toBeCloseTo(0.1);
+    expect(at({ aside: 0.04 }).x - rest.x).toBeCloseTo(0.04);
+    expect(at({ turn: 1 }).turn - rest.turn).toBeCloseTo(1);
+    expect(at({ tilt: -0.3 }).tilt - rest.tilt).toBeCloseTo(-0.3);
+    expect(at({ swell: 2 }).size).toBeGreaterThan(1.4);
     figure.dispose();
   });
 

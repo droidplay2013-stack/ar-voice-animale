@@ -25,7 +25,7 @@ No keys are needed for any of this. See §4 for what keys would add.
 
 ## 2. What you should see
 
-The start page lists five modes and one that is not built. In every AR mode:
+The start page lists six modes. In every AR mode:
 point the camera at a floor or table, wait for the genie to appear, then talk to
 him. He speaks Arabic from recorded clips — there is no robot voice anywhere.
 
@@ -36,7 +36,7 @@ him. He speaks Arabic from recorded clips — there is no robot voice anywhere.
 | **احزر الحرف الإنجليزي** | The same in English. |
 | **العب مع الكلب** | Guess the letter ك, then the dog comes out. Say «اجلس», «قف», «صافحني», «تدحرج». |
 | **ارقص مع فوفو** | Music and lights. |
-| **المهمّات** | Marked «قريباً» on purpose — not built. |
+| **المهمّات** | The dog asks for tricks in order. Finish one and the start page shows its stars. |
 
 After a correct answer, the shape stays and you can play with it by sound:
 clap, whistle, blow at the phone, shout. Each does something different. Nothing
@@ -64,7 +64,6 @@ The useful reports are about the experience, not the code:
 
 ### Already known — no need to report
 
-- **المهمّات** does nothing. Not built.
 - A `>500 kB chunk` warning during `npm run build`. Known, harmless.
 - Some sliders in the development **الأحجام ⚙** panel do not affect the letter
   quiz. Known gap.

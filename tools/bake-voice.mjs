@@ -36,6 +36,7 @@ import { ARABIC_LINES } from '../src/config/arabicLines.ts';
 import { pronounce } from '../src/audio/pronounce.ts';
 import { ANIMAL_LINES } from '../src/config/animalLines.ts';
 import { REPLY_LINES } from '../src/config/replyLines.ts';
+import { missionLines } from '../src/config/missions.ts';
 import { INTRO_LINES, introPraiseLines, letterNameOf } from '../src/config/introLines.ts';
 import { ANIMALS, introLetterOf, introWordOf } from '../src/config/animals.ts';
 import { loadDotEnv } from './readEnv.mjs';
@@ -165,6 +166,7 @@ function everyLine() {
     ...Object.values(PARTY_LINES),
     ...Object.values(ANIMAL_LINES),
     ...Object.values(REPLY_LINES),
+    ...missionLines(),
     // The introduction. Every one of these was a string literal inside the
     // three.js module that plays it, which the baker cannot load — so the whole
     // opening of the animal mode played as silent text while the rest of the

@@ -9,6 +9,7 @@ import { ANIMAL_LINES } from '@/config/animalLines';
 import { INTRO_LINES, introPraiseLines, letterNameOf } from '@/config/introLines';
 import { ANIMALS, introLetterOf, introWordOf } from '@/config/animals';
 import { REPLY_LINES } from '@/config/replyLines';
+import { missionLines } from '@/config/missions';
 import { PARTY_LINES } from '@/config/partyLines';
 import { VOICE_BASE, VOICE_CLIPS } from '@/config/voiceClips';
 import { Logger, LogLevel, MemorySink } from '@/core/Logger';
@@ -24,6 +25,7 @@ function everySpokenLine(): string[] {
     ...Object.values(PARTY_LINES),
     ...Object.values(ANIMAL_LINES),
     ...Object.values(REPLY_LINES),
+    ...missionLines(),
   ]);
 
   // The quiz's templates expand per taught letter, exactly as the studio's do.

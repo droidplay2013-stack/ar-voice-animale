@@ -213,11 +213,15 @@ describe('the press-to-talk chip on a screen that opens late', () => {
   }
 
   it('is on screen, and says to press it, on the browser ears', () => {
-    const { root } = openModeThenMount(false);
+    const { root, bus } = openModeThenMount(false);
 
     expect(mic(root).classList.contains('mic--visible'), 'the chip never appeared').toBe(true);
     expect(mic(root).classList.contains('mic--asleep')).toBe(true);
     expect(mic(root).querySelector('.mic__text')?.textContent).toBe('اضغط وتكلّم');
+    // And moves, so it is noticed; it stops once the ears are open.
+    expect(mic(root).classList.contains('mic--press')).toBe(true);
+    bus.emit('voice:listening-changed', { listening: true, reopens: false });
+    expect(mic(root).classList.contains('mic--press')).toBe(false);
   });
 
   it('does not tell a child to press what needs no pressing', () => {

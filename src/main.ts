@@ -1,5 +1,6 @@
 import { App } from '@/app/App';
 import { supportsImmersiveAR } from '@/platform/Capabilities';
+import { startFresh } from '@/platform/freshStart';
 import { mountSimulatorLegend } from '@/ui/simulatorLegend';
 import './ui/styles/main.css';
 
@@ -37,7 +38,8 @@ if (!root) {
   throw new Error('Missing #app root element in index.html');
 }
 
-const app = new App(root);
+const reload = (): void => location.reload();
+const app = new App(root, { reload });
 
 try {
   await app.start();
@@ -58,15 +60,26 @@ try {
   // for fear of `UIManager` wiping it, but the manager clears that layer only
   // in `start()` and removes only its own screen element afterwards. Mounting
   // after start is therefore safe, and screen changes leave the panel alone.
-  const { mountTuningPanel } = await import('@/dev/TuningPanel');
-  mountTuningPanel(app.events, app.overlayRoot ?? document.body);
+  //
+  // A panel that cannot be fetched costs the panel. It used to land in the
+  // boundary below and replace a game that was already running with its cat.
+  try {
+    const { mountTuningPanel } = await import('@/dev/TuningPanel');
+    mountTuningPanel(app.events, app.overlayRoot ?? document.body);
+  } catch (error: unknown) {
+    console.warn('[bootstrap] the sizing panel did not load', error);
+  }
 } catch (error: unknown) {
   // Last-resort boundary: if bootstrapping itself fails there is no UI to show it in.
   console.error('[bootstrap] failed to start', error);
-  root.innerHTML =
+  if (!startFresh({ reload })) {
+    root.innerHTML =
     '<section class="screen message"><div class="message__emoji">😿</div>' +
     '<h2 class="message__title">تعذّر تشغيل اللعبة</h2>' +
-    '<p class="message__text">حدّث المتصفح وحاول مرة أخرى.</p></section>';
+    '<p class="message__text">حدّث المتصفح وحاول مرة أخرى.</p>' +
+    '<button type="button" class="menu__button menu__button--secondary">إعادة المحاولة</button></section>';
+    root.querySelector('button')?.addEventListener('click', reload);
+  }
 }
 
 // Clean teardown on hot reload keeps listeners from stacking up during development.

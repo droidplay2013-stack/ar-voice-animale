@@ -73,11 +73,41 @@ const SPEECH_RMS = 0.012;
  */
 const MAX_SILENT_MS = 2_500;
 
+/**
+ * The longest a segment with sound in it may run before it is sent anyway.
+ *
+ * **Without it a noisy room is a deaf game.** A sentence ends on a pause, and
+ * beside a fan or a road the level never falls far enough to be one: the
+ * segment grew for ever, the child's word sat inside it, and nothing was sent.
+ */
+const MAX_SEGMENT_MS = 8_000;
+
+/**
+ * How far above the room's own noise a sound must stand to be speech, once the
+ * room has shown that it never goes quiet, and the most that may ever ask.
+ *
+ * A segment that ran to the limit has measured the room: its quietest moment
+ * is the noise with nobody talking over it. Raising the bar to that keeps a
+ * fan from being sent for transcription eight seconds at a time, all evening.
+ */
+const ABOVE_THE_ROOM = 1.8;
+const HIGHEST_BAR = 0.08;
+
 /** How often the level is sampled, in milliseconds. */
 const WATCH_MS = 100;
 
 export interface ScribeOptions {
   readonly locale?: string;
+  /**
+   * A second language to read every clip in, beside `locale`.
+   *
+   * For the English lesson. The child says English letter names there, and
+   * speaks Arabic for everything else — and a clip pinned to English comes back
+   * with the Arabic spelled out in Latin, or as an English word that happens to
+   * sound like it: «راء» was returned as «Carrefour?». Neither language is
+   * right for both, so that lesson pays for two readings of a clip.
+   */
+  readonly secondLocale?: string;
   /** Where the proxy lives. Overridable so a test can serve its own. */
   readonly endpoint?: string;
 }
@@ -87,6 +117,7 @@ export class ScribeRecognizer implements SpeechRecognizer {
 
   private readonly logger: Logger;
   private readonly endpoint: string;
+  private readonly secondLocale: string | undefined;
   private readonly resultHandlers = new Set<(result: SpeechResult) => void>();
   private readonly errorHandlers = new Set<(error: SpeechError) => void>();
   private readonly stateHandlers = new Set<(listening: boolean) => void>();
@@ -110,11 +141,15 @@ export class ScribeRecognizer implements SpeechRecognizer {
   private heardSpeech = false;
   private silentFor = 0;
   private segmentFor = 0;
+  /** The quietest this segment has been, and the level speech must pass. */
+  private quietest = Infinity;
+  private bar = SPEECH_RMS;
 
   constructor(logger: Logger, options: ScribeOptions = {}) {
     this.logger = logger;
     this.locale = options.locale ?? 'ar-SA';
     this.endpoint = options.endpoint ?? '/api/listen';
+    this.secondLocale = options.secondLocale;
   }
 
   /**
@@ -362,6 +397,12 @@ export class ScribeRecognizer implements SpeechRecognizer {
     };
     recorder.start();
     this.recorder = recorder;
+    // Here rather than only where a segment ends: one thrown away for the
+    // genie's voice would otherwise hand its clock on to the next.
+    this.heardSpeech = false;
+    this.segmentFor = 0;
+    this.silentFor = 0;
+    this.quietest = Infinity;
     this.setListening(true);
   }
 
@@ -399,9 +440,17 @@ export class ScribeRecognizer implements SpeechRecognizer {
     const rms = Math.sqrt(sum / this.samples.length);
 
     this.segmentFor += WATCH_MS;
-    if (rms >= SPEECH_RMS) {
+    this.quietest = Math.min(this.quietest, rms);
+    // A room that has gone quiet again gets its sensitive ears back.
+    if (rms < SPEECH_RMS) this.bar = SPEECH_RMS;
+
+    if (rms >= this.bar) {
       this.heardSpeech = true;
       this.silentFor = 0;
+      if (this.segmentFor >= MAX_SEGMENT_MS) {
+        this.bar = Math.min(HIGHEST_BAR, Math.max(SPEECH_RMS, this.quietest * ABOVE_THE_ROOM));
+        this.closeSegment();
+      }
       return;
     }
 
@@ -421,47 +470,68 @@ export class ScribeRecognizer implements SpeechRecognizer {
 
   private async transcribe(audio: Blob): Promise<void> {
     try {
-      // **The language goes with the clip.** The proxy pins Arabic, because
-      // guessing it from one spoken word is a coin toss — but the English
-      // alphabet is answered in English («jay», «bee»), and a clip of that sent
-      // to an Arabic-pinned service comes back as Arabic letters that spell the
-      // sound. The locale this recogniser was built with is the one fact that
-      // settles it, and it was being kept and never sent.
-      //
-      // The primary subtag only: `ar-SA` carries a region the service does not
-      // want, and it accepts a two-letter code as readily as a three-letter one.
-      const language = this.locale.split('-')[0];
-      const url = language ? `${this.endpoint}?lang=${encodeURIComponent(language)}` : this.endpoint;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': audio.type || 'audio/webm' },
-        body: audio,
-      });
-      const body: unknown = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        this.reportRefusal(response.status, body);
+      const [first, second] = await Promise.all([
+        this.read(audio, this.locale),
+        // Only ever a help: if it fails, the lesson's own language stands alone.
+        this.secondLocale
+          ? this.read(audio, this.secondLocale).catch(() => undefined)
+          : Promise.resolve(undefined),
+      ]);
+      if (!first.ok) {
+        this.reportRefusal(first.status, first.body);
         return;
       }
-      const text = String((body as { text?: unknown }).text ?? '').trim();
-      this.roundHandlers.forEach((handler) => handler(text ? 'heard' : 'no-speech'));
-      if (!text) {
+      const text = textOf(first.body);
+      const other = second?.ok ? textOf(second.body) : '';
+      const readings = [...new Set([text, other])].filter(Boolean);
+      this.roundHandlers.forEach((handler) => handler(readings.length ? 'heard' : 'no-speech'));
+      if (readings.length === 0) {
         // Said nothing we could use. Not an error the child sees — a cough, a
         // door, the dog. The segment is simply gone.
         return;
       }
       const result: SpeechResult = {
-        transcript: text,
-        // Scribe returns one reading. The matchers walk a list, so a list of
-        // one is all this has to be — and unlike Chrome's five, the one is not
-        // competing with four common words that answer nothing.
-        alternatives: [text],
-        confidence: Number((body as { confidence?: unknown }).confidence ?? 1),
+        // The second language is the one the child speaks when they are not
+        // naming a letter, so it is the one worth showing them. The lesson's
+        // own language is still judged first, below.
+        transcript: other || text,
+        // Scribe returns one reading per language, and the matchers walk a
+        // list. Unlike Chrome's five, none of these is a guess at another
+        // common word.
+        alternatives: readings,
+        confidence: Number((first.body as { confidence?: unknown }).confidence ?? 1),
         isFinal: true,
       };
       this.resultHandlers.forEach((handler) => handler(result));
     } catch (error) {
       this.emitError(SpeechErrorCode.Network, String(error));
     }
+  }
+
+  /**
+   * One clip, read in one language.
+   *
+   * **The language goes with the clip.** The proxy pins Arabic, because
+   * guessing it from one spoken word is a coin toss — but the English alphabet
+   * is answered in English («jay», «bee»), and a clip of that sent to an
+   * Arabic-pinned service comes back as Arabic letters that spell the sound.
+   *
+   * The primary subtag only: `ar-SA` carries a region the service does not
+   * want, and it accepts a two-letter code as readily as a three-letter one.
+   */
+  private async read(
+    audio: Blob,
+    locale: string,
+  ): Promise<{ ok: boolean; status: number; body: unknown }> {
+    const language = locale.split('-')[0];
+    const url = language ? `${this.endpoint}?lang=${encodeURIComponent(language)}` : this.endpoint;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': audio.type || 'audio/webm' },
+      body: audio,
+    });
+    const body: unknown = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, body };
   }
 
   private reportRefusal(status: number, body: unknown): void {
@@ -488,4 +558,8 @@ export class ScribeRecognizer implements SpeechRecognizer {
     this.listening = listening;
     this.stateHandlers.forEach((handler) => handler(listening));
   }
+}
+
+function textOf(body: unknown): string {
+  return String((body as { text?: unknown }).text ?? '').trim();
 }

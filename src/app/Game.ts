@@ -42,6 +42,9 @@ import type { Destination } from '@/animals/DogMotion';
 import { DogMotion } from '@/animals/DogMotion';
 import { AliveClock } from '@/animals/AliveClock';
 import { CommandLesson } from '@/animals/CommandLesson';
+import { MissionEngine } from '@/missions/MissionEngine';
+import { readCompletedMissions, rememberMission } from '@/missions/missionProgress';
+import { MISSIONS } from '@/config/missions';
 import { letterChoices } from '@/animals/letterChoices';
 import { INTRO_LINES } from '@/config/introLines';
 import { hearLetter } from '@/quiz/hearLetter';
@@ -91,10 +94,10 @@ import { pressToTalk } from '@/voice/listeningPolicy';
 import { effectsOwnMicrophone } from '@/audio/roomTurn';
 import { chooseRoomSense } from '@/audio/chooseRoomSense';
 import type { RoomSense } from '@/audio/RoomSense';
-import { emptySound, gate, readSensitivity } from '@/audio/sensitivity';
+import { emptySound, gate, keenness, readSensitivity } from '@/audio/sensitivity';
 import { readCameraDim } from '@/fx/cameraDimPreference';
 import { parseCommand } from '@/commands/LocalCommandParser';
-import { CLIP_FOR_COMMAND, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
+import { CLIP_FOR_COMMAND, commandForClip, MOTION_FOR_COMMAND } from '@/commands/animalCommands';
 import { Onset } from '@/audio/onset';
 import { OwnVoice } from '@/audio/ownVoice';
 import { HeldSound, PlayersNoises } from '@/audio/playersNoises';
@@ -315,7 +318,9 @@ export class Game implements Disposable {
   /** Said once per session, when the dog actually lands somewhere. */
   private animalIntroduced = false;
   /** Teaches the child one command at a time; absent once it has finished. */
-  private lesson: CommandLesson | undefined;
+  private lesson: CommandLesson | MissionEngine | undefined;
+  /** Whether the dog's mode runs the missions in place of its short lesson. */
+  private missions = false;
   /** Where the animal is standing and which way it is looking, when it walks. */
   private motion: DogMotion | undefined;
   /** True while the animal is walking after the child rather than to a spot. */
@@ -512,6 +517,11 @@ export class Game implements Disposable {
    * Throws if the device cannot provide a WebGL context; `App` turns that into
    * the error screen.
    */
+  /** Chooses what the dog's mode does next time it opens. */
+  setMissions(on: boolean): void {
+    this.missions = on;
+  }
+
   startPreview(content: GameContent = 'animal'): void {
     if (this.running) return;
     this.mode = 'preview';
@@ -779,7 +789,13 @@ export class Game implements Disposable {
     });
     this.resources.add(this.context.ticker.add((frame) => this.update(frame, monitor)));
     this.resources.add(
-      this.context.bus.on('ui:clip-requested', ({ clip }) => this.playClip(clip as AnimalClip)),
+      this.context.bus.on('ui:clip-requested', ({ clip }) => {
+        this.playClip(clip as AnimalClip);
+        // A mission asks for the thing to be done, and a tap does it too.
+        if (!(this.lesson instanceof MissionEngine)) return;
+        const action = commandForClip(clip as AnimalClip);
+        if (action) this.lesson.heard(action);
+      }),
     );
     this.resources.add(
       // Through exactly the same door as a spoken order, so a button and a
@@ -1158,7 +1174,7 @@ export class Game implements Disposable {
         // taught «اجلس».
         if (this.content === 'animal' && !this.animalIntroduced) {
           this.animalIntroduced = true;
-          this.beginAnimalLesson();
+          this.beginAnimalLesson(this.missions ? this.makeMissions() : this.makeLesson());
         }
       },
     });
@@ -1389,6 +1405,8 @@ export class Game implements Disposable {
         this.voice?.setPhase(phase);
         this.context.bus.emit('guide:phase', { phase });
       },
+      // Same question, another go: the ears closed on the answer just given.
+      onWrong: () => this.voice?.tryAgain(),
     });
     this.english = this.resources.add(quiz);
     quiz.setPixelRatio(
@@ -1591,6 +1609,8 @@ export class Game implements Disposable {
     // place, deliberately: the level that swells the letter, the blow that
     // hides it and the three noises the dog answers all come through here, and
     // a gate applied to some of them would be a setting that half works.
+    // Given every frame, so a microphone opened again cannot miss the setting.
+    room.listenHarder?.(keenness(this.sensitivity));
     const sound = gate(room.read(), this.sensitivity, this.gated);
 
     if (this.content === 'animal') {
@@ -1835,8 +1855,8 @@ export class Game implements Disposable {
    * of it. This method is only the wiring: it says the lines, and it opens the
    * dog's ears when a line ends.
    */
-  private beginAnimalLesson(): void {
-    const lesson = new CommandLesson({
+  private makeLesson(): CommandLesson {
+    return new CommandLesson({
       // **One word, then out of the way.**
       //
       // This has now been cut twice. It taught sit, come and jump; then the
@@ -1871,6 +1891,28 @@ export class Game implements Disposable {
       },
       say: (line) => this.sayToChild(line),
     });
+  }
+
+  /** The missions, in place of the lesson. The engine decides; this only wires. */
+  private makeMissions(): MissionEngine {
+    const { bus } = this.context;
+    return new MissionEngine({
+      missions: MISSIONS,
+      completed: readCompletedMissions(),
+      // The finale hands the dog over to be played with, as the lesson's does.
+      lines: { completed: REPLY_LINES.proud, finale: ANIMAL_LINES.invite },
+      say: (line) => this.sayToChild(line),
+      onStarted: ({ id }) => bus.emit('mission:started', { missionId: id }),
+      onProgress: ({ id, steps }, completed) =>
+        bus.emit('mission:progress', { missionId: id, completed, total: steps.length }),
+      onCompleted: ({ id, reward }) => {
+        rememberMission(id);
+        bus.emit('mission:completed', { missionId: id, stars: reward });
+      },
+    });
+  }
+
+  private beginAnimalLesson(lesson: CommandLesson | MissionEngine): void {
     this.lesson = lesson;
     this.resources.addFn(() => lesson.cancel());
     lesson.start();

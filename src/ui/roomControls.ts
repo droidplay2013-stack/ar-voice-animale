@@ -106,7 +106,7 @@ export function createRoomControls(
       min: '0',
       max: '100',
       step: '5',
-      'aria-label': 'حساسيّة الميكروفون',
+      'aria-label': 'حساسية المؤثرات',
     },
   }) as HTMLInputElement;
 
@@ -178,11 +178,16 @@ export function createRoomControls(
 
   const dials: HTMLElement[] = [];
   if (listens) {
-    const [earDial] = foldAway('🎤', 'شدّة الميكروفون وكتمه', 'ear', [
+    const [earDial] = foldAway('🎤 الحساسية', 'حساسية المؤثرات', 'ear', [
+      el('span', { className: 'dials__title', text: 'حساسية التصفيق والنفخ والصفير' }),
       el('label', { className: 'dials__row' }, [
         el('span', { className: 'dials__icon', text: '🎤' }),
         ear,
         mute,
+      ]),
+      el('span', { className: 'dials__ends' }, [
+        el('span', { text: 'أقل: مكان فيه ضوضاء' }),
+        el('span', { text: 'أكثر: طفل هادئ' }),
       ]),
       roomMeter,
     ]);

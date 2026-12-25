@@ -1,10 +1,15 @@
 import type { PreferenceStore } from '@/voice/hearingPreference';
 import type { RoomSound } from './MicLevel';
 
-const KEY = 'ar-voice-animals:mic-sensitivity';
+const KEY = 'ar-voice-animals:effects-sensitivity';
 
 /**
- * The default: wide open, so the gate changes nothing until it is asked to.
+ * The default: the middle, where the ear is as it was tuned.
+ *
+ * It used to be the top, so the dial could only ever make the game deafer, and
+ * a child whose blow was too gentle had nothing to turn: «الطفل ينفخ ولا تتحرك».
+ * Below the middle is for a noisy room (`gate`); above it, for a quiet child
+ * (`keenness`). The key is a new one, because a stored 1 used to mean this.
  *
  * **It has been 0.6 and 0.85, and both were wrong.** At 0.6 the gate demanded a
  * quarter of full scale before it heard anything, and the loudness meter sat
@@ -12,7 +17,7 @@ const KEY = 'ar-voice-animals:mic-sensitivity';
  * the game had been tuned on, and the four effects stopped behaving the way
  * they were measured to behave («حساسية المؤثرات خربت»).
  *
- * At 1 the gate is the identity: floor 0, no rescaling, every effect through
+ * In the middle the gate is the identity: floor 0, no rescaling, every effect through
  * untouched. The game is exactly the game it was before this file existed, and
  * the dial is what it should always have been — something an adult reaches for
  * when the room is noisy, not something applied to every room in advance.
@@ -21,16 +26,20 @@ const KEY = 'ar-voice-animals:mic-sensitivity';
  * noise it guards against: the noise is visible to whoever is in the room, and
  * the retuning is visible to nobody.
  */
-export const DEFAULT_SENSITIVITY = 1;
+export const DEFAULT_SENSITIVITY = 0.5;
 
 /**
  * The quietest the gate can be set to demand, as a share of the running peak.
  *
- * At sensitivity 1 the gate is open and the old behaviour is back, for a silent
- * room. At the other end the gate asks for well over half of the loudest thing
+ * From the middle of the dial up the gate is open. At the other end the gate asks for well over half of the loudest thing
  * the child has done, which no amount of background hum reaches.
  */
 const MAX_GATE = 0.6;
+
+/** How much harder than usual to listen: 0 up to the middle, 1 at the top. */
+export function keenness(sensitivity: number): number {
+  return Math.max(0, (Math.min(1, sensitivity) - DEFAULT_SENSITIVITY) / (1 - DEFAULT_SENSITIVITY));
+}
 
 function store(): PreferenceStore | undefined {
   try {
@@ -94,7 +103,7 @@ const SILENT: RoomSound = Object.freeze({
 export function gate(sound: RoomSound, sensitivity: number, into: Mutable<RoomSound>): RoomSound {
   if (sensitivity <= 0) return SILENT;
 
-  const floor = (1 - Math.min(1, sensitivity)) * MAX_GATE;
+  const floor = Math.max(0, 1 - sensitivity / DEFAULT_SENSITIVITY) * MAX_GATE;
   const span = Math.max(0.001, 1 - floor);
   const scale = (value: number): number =>
     Math.min(1, Math.max(0, (value - floor) / span));

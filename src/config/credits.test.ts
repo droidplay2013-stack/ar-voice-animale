@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MenuScreen } from '@/ui/screens/MenuScreen';
 import { ANIMALS } from './animals';
@@ -29,17 +31,18 @@ describe('the credits the licences require', () => {
     expect(lines).toContain('CC BY-SA 3.0');
   });
 
-  it('puts them on the screen the child opens on', () => {
-    // Attribution in a constant nobody reads is the bug this whole file is
-    // about, so the guard goes all the way to the DOM.
+  it('puts them one press from the screen the child opens on', () => {
+    // The start page carries the link and the page it opens carries the words.
+    // Either one missing is the breach this whole file is about.
     const screen = new MenuScreen();
     const root = screen.mount({
       bus: { on: () => ({ dispose: () => undefined }), emit: () => undefined },
       capabilities: { webgl: true, xr: true, hitTest: true, domOverlay: true, secureContext: true },
     } as never);
-
-    const text = root.textContent ?? '';
-    for (const line of creditLines()) expect(text).toContain(line);
+    expect(root.querySelector('.credits a')?.getAttribute('href')).toBe('/credits.html');
     screen.dispose();
+
+    const page = readFileSync(join(process.cwd(), 'public/credits.html'), 'utf8');
+    for (const line of creditLines()) expect(page).toContain(line);
   });
 });

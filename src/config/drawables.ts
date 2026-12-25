@@ -21,6 +21,11 @@ export interface Drawable {
   readonly name: string;
   readonly kind: DrawableKind;
   /**
+   * Where a face is painted on a picture that has none of its own: the share of
+   * the way down it. A star is one flat yellow, and read as unfinished.
+   */
+  readonly faceAt?: number;
+  /**
    * The grammatical gender of `name`, which every sentence about it has to
    * agree with: «هذه نجمة» but «هذا قمر». Only shapes carry it — a letter is
    * always spoken of as «حرف», which is masculine whatever the letter is.
@@ -83,11 +88,11 @@ const LETTERS: readonly (readonly [string, string, string, string[]])[] = [
  */
 const SHAPES: readonly (readonly [string, string, string, 'masculine' | 'feminine', string[]])[] = [
   ['star', '⭐', 'نجمة', 'feminine', ['نجمة', 'نجمه', 'نجم']],
-  ['moon', '🌙', 'قمر', 'masculine', ['قمر', 'هلال']],
+  ['moon', '🌜', 'قمر', 'masculine', ['قمر', 'هلال']],
   ['heart', '❤️', 'قلب', 'masculine', ['قلب']],
   ['house', '🏠', 'بيت', 'masculine', ['بيت', 'منزل']],
   ['tree', '🌳', 'شجرة', 'feminine', ['شجرة', 'شجره', 'شجر']],
-  ['sun', '☀️', 'شمس', 'feminine', ['شمس']],
+  ['sun', '🌞', 'شمس', 'feminine', ['شمس']],
   ['flower', '🌸', 'وردة', 'feminine', ['وردة', 'ورده', 'زهرة', 'زهره']],
   ['fish', '🐟', 'سمكة', 'feminine', ['سمكة', 'سمكه', 'سمك']],
   ['cat', '🐱', 'قطة', 'feminine', ['قطة', 'قطه', 'بسة']],
@@ -95,6 +100,9 @@ const SHAPES: readonly (readonly [string, string, string, 'masculine' | 'feminin
   ['bird', '🐦', 'عصفور', 'masculine', ['عصفور', 'طير']],
   ['car', '🚗', 'سيارة', 'feminine', ['سيارة', 'سياره', 'عربية']],
 ];
+
+/** Pictures of one flat colour, and how far down each one its face goes. */
+const FACES: Readonly<Record<string, number>> = { star: 0.56, heart: 0.42 };
 
 export const DRAWABLES: readonly Drawable[] = Object.freeze([
   ...LETTERS.map(([id, glyph, name, phrases]) => ({
@@ -112,6 +120,7 @@ export const DRAWABLES: readonly Drawable[] = Object.freeze([
     glyph,
     name,
     kind: 'shape' as const,
+    ...(FACES[id] === undefined ? {} : { faceAt: FACES[id] }),
     gender,
     phrases,
   })),

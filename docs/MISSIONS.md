@@ -1,56 +1,45 @@
 # Missions
 
-> Status: **planned** — phase 10. Phase 0 defines the data model in
-> `src/missions/Mission.ts`.
+«المهمّات» on the start page. The same dog, in the same room, asked for things in
+order — and stars at the end.
 
-## Idea
+## What the child meets
 
-A mission is a short list of things to ask the animal to do. The child hears and
-reads the instruction, says it in Arabic, and the mission ticks forward.
+The genie introduces the dog exactly as in «العب مع الكلب», then asks for one
+trick at a time. The dog does it, the bar at the top fills a dot, and the next is
+asked for. Three missions run one after another:
 
-```
-Mission: «صديقي المطيع»
-  1. اطلب من الكلب أن يجلس        → SIT
-  2. اطلب منه أن يقفز مرتين       → JUMP ×2
-  3. اطلب منه أن يجيب الكرة       → FETCH ball
-Reward: ⭐⭐
-```
+| Mission | Orders | Stars |
+| --- | --- | --- |
+| كلبي المطيع | اجلس، صافحني، تدحرج | 1 |
+| كلبي النشيط | تعال، اقفز، تدحرج | 2 |
+| كلبي الذكي | نم، قوم، اقفز، صافحني | 3 |
 
-## Data model
+- **There is no failing.** Another order is a child playing: the dog does it and
+  the mission goes on waiting.
+- **It reminds twice, ten seconds apart, then stops talking** and goes on
+  accepting the answer.
+- **A button counts as well as a word**, so a refused microphone never ends a
+  mission. A clap or a whistle moves the dog but does not count.
 
-Missions are **data, not code**:
+## How it is built
 
-```ts
-interface MissionStep {
-  instruction: string;          // Arabic, shown and spoken
-  requiredAction: CommandAction;
-  requiredTarget?: string;
-  repetitions?: number;         // default 1
-}
-```
-
-Adding a mission = adding one object to the mission list. No game logic changes.
-
-## How progress is tracked
-
-`MissionEngine` subscribes to `command:completed` — the fact emitted by the
-executor — and compares each successful outcome with the current step. It never
-listens to speech and never inspects the animal.
+Missions are data, in `src/config/missions.ts`. Adding one is adding one object.
 
 ```
-Game.performCommand ──command:heard──► MissionEngine ──mission:progress──► UI
+Game.runCommand ──an order carried out──► MissionEngine ──mission:*──► missionBar
 ```
 
-This is why missions cannot be cheated by a UI button or fooled by a failed
-command: only genuinely executed actions produce the event.
+`MissionEngine` stands where the dog's short `CommandLesson` stands and is driven
+the same way: told what the animal did, ticked by the frame loop while the phone
+is quiet. It has no timers and never touches speech or the model.
 
-## Rewards
+Every instruction needs a recording, and every order needs a button.
+`VoiceClips.test.ts` and `MissionEngine.test.ts` hold those two rules. The present
+wording is that of an earlier, longer lesson, because it was already recorded.
 
-Stars per mission (1–3), stored in `localStorage` behind a small
-`ProgressStore` so the storage mechanism can be swapped. Progress is per-device
-and anonymous — no accounts, no personal data, appropriate for children.
+## Stars
 
-## Failure
-
-Missions have no fail state by design; a child can retry forever. `mission:failed`
-exists only for explicit abandonment (leaving the AR session mid-mission).
+`src/missions/missionProgress.ts` keeps the finished missions in `localStorage`:
+on the phone, with no account and nothing sent. Play resumes after the last one
+finished; when all are done they can be replayed, which adds no stars.

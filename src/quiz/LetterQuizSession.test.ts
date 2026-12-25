@@ -126,6 +126,24 @@ describe('answering', () => {
     session.dispose();
   });
 
+  it('says the question still stands after a wrong answer, and only then', () => {
+    let wrong = 0;
+    const session = new LetterQuizSession(
+      silent(),
+      { letters: ENGLISH_QUIZ.letters, lines: ENGLISH_LINES },
+      { onWrong: () => (wrong += 1) },
+    );
+    session.start();
+    const right = session.currentLetter?.letter as string;
+    session.answer(session.currentChoices.find((letter) => letter !== right) as string);
+    expect(wrong).toBe(1);
+    expect(session.currentPhase).toBe('waiting');
+
+    session.answer(right);
+    expect(wrong).toBe(1);
+    session.dispose();
+  });
+
   it('ignores an answer when it is not the child’s turn', () => {
     const { session } = makeSession();
     session.start();
@@ -256,6 +274,22 @@ describe('teaching the word', () => {
     expect(session.shapeLift).toBeGreaterThan(0);
 
     session.dispose();
+  });
+
+  it('hands the picture every movement of the letter', () => {
+    const moved = vi.spyOn(WordFigure.prototype, 'moveWith');
+    const { session } = makeSession();
+    session.start();
+    session.answer(session.currentLetter!.letter);
+    run(session, 4);
+    session.celebrate(1);
+    session.setBreath(1);
+    for (let i = 0; i < 8; i++) session.update(1 / 60);
+    const last = moved.mock.lastCall![0];
+    expect(last.lift).toBeGreaterThan(0);
+    expect(last.tilt).toBeLessThan(0);
+    session.dispose();
+    moved.mockRestore();
   });
 
   it('answers them while it waits for the child too', () => {

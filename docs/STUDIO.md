@@ -121,6 +121,11 @@ the act of *blocking* light. The missing thing was never detail; it was opacity.
 So the dust now gathers into the shape and then hands it over. `GlyphGem` cuts a
 letter of coloured glass and the dust dims to a sparkle around it.
 
+**Only a letter is a stone.** A shape keeps the picture's own colours and
+features on the same solid body, so a cat has its eyes and whiskers. A star and a
+heart are one flat colour, so a small face is painted on them (`faceAt` in
+`config/drawables.ts`).
+
 **A different stone each time.** `JEWELS` holds six minerals — amethyst,
 aquamarine, emerald, ruby, topaz, sapphire — each a saturated core with a much
 lighter, slightly shifted rim, and `DrawingSession` advances through them per

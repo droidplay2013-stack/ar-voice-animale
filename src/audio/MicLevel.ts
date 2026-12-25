@@ -127,7 +127,11 @@ const TAPE_SAMPLES = 8192;
  * real people, not from synthesis: knocks on a door measure under 0.4 nineteen
  * times in twenty and claps over 0.5.
  */
-const STRIKE_LINES = { dull: 0.42, quiet: 0.004 };
+const STRIKE_LINES = { dull: 0.42, quiet: 0.004, onset: 5 };
+/** The same at the top of the dial: a faint clap across the room counts. */
+const KEEN_STRIKE_LINES = { dull: 0.36, quiet: 0.003, onset: 3.2 };
+/** How many times nearer the room every other line comes at the top of the dial. */
+const KEENEST = 2.5;
 /**
  * How long unvoiced noise has to last before it is breath rather than a bang.
  *
@@ -135,7 +139,7 @@ const STRIKE_LINES = { dull: 0.42, quiet: 0.004 };
  * quarter. This is the only thing distinguishing them, since both are
  * turbulence with no pitch in them.
  */
-const BLOW_HOLD = 0.3;
+const BLOW_HOLD = 0.24;
 
 /**
  * How far over the room a breath begins to count, and where it is a full one.
@@ -143,13 +147,13 @@ const BLOW_HOLD = 0.3;
  * It was twice the room and all or nothing, so breathing out near the phone was
  * a storm: «النفخ حساس جدا يتفعل باقل هواء». Then it was eight times, and in any
  * room with a fan in it a real blow never got there: «لا يستجيب الا نادرا». The
- * line is low again, and what keeps a little air little is the scale: how hard
+ * line is low again (lower still since «الطفل ينفخ ولا تتحرك»), and what keeps a little air little is the scale: how hard
  * decides how far, on a ratio scale as hearing is.
  */
-const BLOW_OVER_ROOM = 3;
-const BLOW_FULL_OVER_ROOM = 20;
+const BLOW_OVER_ROOM = 2.6;
+const BLOW_FULL_OVER_ROOM = 16;
 /** What the faintest breath that counts is worth, so that it can be seen at all. */
-const BLOW_LEAST = 0.2;
+const BLOW_LEAST = 0.3;
 /** How fast the blow reading rises and falls, per second. */
 const BLOW_ATTACK = 12;
 const BLOW_DECAY = 7;
@@ -191,6 +195,8 @@ export class MicLevel implements RoomSense, Disposable {
   private memory: AnalyserNode | undefined;
   private tape: SampleTape | undefined;
   private readonly strikes = new StrikeEar(STRIKE_LINES);
+  /** 1 as tuned, `KEENEST` at the top of the dial. See `listenHarder`. */
+  private keen = 1;
   private loud = 0;
   private blowing = 0;
   /** Seconds of unbroken unvoiced noise, which is what makes it a blow. */
@@ -423,12 +429,6 @@ export class MicLevel implements RoomSense, Disposable {
   }
 
   /**
-   * This frame's loudness and whether a clap landed.
-   *
-   * Returns silence when the microphone is shut, so a caller never has to ask
-   * whether it is open before using the answer.
-   */
-  /**
    * The capture's sample rate, for a consumer that has to resample.
    *
    * Undefined until the microphone is open, because there is no such thing as
@@ -476,6 +476,26 @@ export class MicLevel implements RoomSense, Disposable {
     return new SampleTape(memory, rate, () => context.currentTime, Math.round(seconds * rate));
   }
 
+  /** The upper half of the adult's dial. See `RoomSense.listenHarder`. */
+  listenHarder(keenness: number): void {
+    const share = Math.min(1, Math.max(0, keenness));
+    const keen = 1 + share * (KEENEST - 1);
+    if (keen === this.keen) return;
+    this.keen = keen;
+    const between = (usual: number, keenest: number): number => usual + (keenest - usual) * share;
+    this.strikes.listenFor({
+      dull: between(STRIKE_LINES.dull, KEEN_STRIKE_LINES.dull),
+      quiet: between(STRIKE_LINES.quiet, KEEN_STRIKE_LINES.quiet),
+      onset: between(STRIKE_LINES.onset, KEEN_STRIKE_LINES.onset),
+    });
+  }
+
+  /**
+   * This frame's loudness and whether a clap landed.
+   *
+   * Returns silence when the microphone is shut, so a caller never has to ask
+   * whether it is open before using the answer.
+   */
   read(): RoomSound {
     const analyser = this.analyser;
     if (!analyser) {
@@ -512,8 +532,11 @@ export class MicLevel implements RoomSense, Disposable {
       ROOM_MINIMUM,
       Math.min(rms, this.room * Math.exp(ROOM_RISE_PER_SECOND * delta)),
     );
-    const blowFloor = this.room * BLOW_OVER_ROOM;
-    const whistleFloor = this.room * WHISTLE_OVER_ROOM;
+    // Brought towards the room, never under it: the room itself is not a noise.
+    const nearer = (times: number): number => 1 + (times - 1) / this.keen;
+    const blowFloor = this.room * nearer(BLOW_OVER_ROOM);
+    const blowFull = this.room * nearer(BLOW_FULL_OVER_ROOM);
+    const whistleFloor = this.room * nearer(WHISTLE_OVER_ROOM);
 
     // **The one measurement that separates all three effects.** A shout is
     // *voiced* — vocal folds, a pitch, a comb of harmonics. A clap and a blow
@@ -543,7 +566,7 @@ export class MicLevel implements RoomSense, Disposable {
     // 1 when the child is shouting as loudly as they are going to.
     this.peak = Math.max(
       rms,
-      this.room * MIN_PEAK_OVER_ROOM,
+      this.room * nearer(MIN_PEAK_OVER_ROOM),
       this.peak - this.peak * PEAK_FORGET * delta,
     );
     const floor = this.peak * FLOOR_SHARE;
@@ -594,7 +617,7 @@ export class MicLevel implements RoomSense, Disposable {
       !voiced && !whistling && rms >= blowFloor
         ? Math.min(this.windHeld + delta, BLOW_HOLD * 1.5)
         : Math.max(0, this.windHeld - 2 * delta);
-    const hard = Math.log(rms / blowFloor) / Math.log(BLOW_FULL_OVER_ROOM / BLOW_OVER_ROOM);
+    const hard = Math.log(rms / blowFloor) / Math.log(blowFull / blowFloor);
     const wind =
       this.windHeld >= BLOW_HOLD ? Math.min(1, BLOW_LEAST + (1 - BLOW_LEAST) * hard) : 0;
     const blowChase = 1 - Math.exp(-(wind > this.blowing ? BLOW_ATTACK : BLOW_DECAY) * delta);

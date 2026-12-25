@@ -21,7 +21,7 @@ const OTHER_SHIPPED_CREDITS: readonly string[] = Object.freeze([
   'Sound: "Barking of a dog" from Wikimedia Commons, licensed under CC BY-SA 3.0.',
 ]);
 
-/** Every line that must appear in the game, in a stable order. */
+/** Every line that must appear in `public/credits.html`, in a stable order. */
 export function creditLines(): readonly string[] {
   const fromAnimals = ANIMALS.filter(
     (animal) => animal.available && animal.attribution,

@@ -19,7 +19,7 @@ It runs in a plain Android browser. No app store, no Unity, no native code.
 
 ## What is built
 
-Five modes, reached from one start page:
+Six modes, reached from one start page:
 
 | Mode | What happens |
 | --- | --- |
@@ -28,7 +28,7 @@ Five modes, reached from one start page:
 | **احزر الحرف الإنجليزي** | The same, over 26 English letters. |
 | **العب مع الكلب** | A realistic 3D dog, spoken to in Arabic. 13 commands are understood; **four animate cleanly** — اجلس، قف، صافحني، تدحرج — and the lesson teaches those. |
 | **ارقص مع فوفو** | Music, a lit dance floor that moves on the beat, and dust as notes. |
-| **المهمّات** | **Not built.** The row says «قريباً» and is styled as pending on purpose. |
+| **المهمّات** | The dog again, asked for tricks in order. Three missions, with stars kept on the phone. |
 
 After any correct answer the shape stays and is played with by sound alone:
 **clap, shout, whistle, blow, clap or snap twice.** Nothing moves on to the next round until
@@ -84,7 +84,7 @@ Anthropic key the guide falls back to scripted lines and everything still works.
 | 143 recorded Arabic lines; no synthesised speech anywhere | ✅ |
 | The guide's mind: a Claude proxy that picks from closed catalogues | ✅ |
 | Performance: adaptive pixel ratio, glyph raster cache, per-frame budget | ✅ |
-| Missions and stars | ⬜ planned — the menu row says as much |
+| Missions and stars | ✅ |
 
 ### One thing worth knowing before reading the code
 

@@ -242,6 +242,23 @@ describe('answering the Arabic quiz out loud', () => {
     expect(answers).toEqual(['ج', 'س']);
   });
 
+  it('is listening again after a wrong answer, with no second press', () => {
+    const { voice, engine, answers, ask } = openQuestion();
+    ask();
+    engine.hear('سين');
+
+    // What `LetterQuizSession` does with a wrong letter: the line, then this.
+    voice.setTalking(true);
+    voice.tryAgain();
+    vi.advanceTimersByTime(1500);
+    expect(engine.running, 'it chimed over the genie').toBe(false);
+    voice.setTalking(false);
+    vi.advanceTimersByTime(600);
+
+    expect(engine.hear('جيم'), 'a wrong answer left the game deaf').toBe(true);
+    expect(answers).toEqual(['س', 'ج']);
+  });
+
   it('does not answer its own question from the guide speaking', () => {
     const { engine, answers, voice } = openQuestion();
     voice.setPhase('waiting');

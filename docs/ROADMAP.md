@@ -25,12 +25,12 @@ explicit approval gate before the next one starts.
 | 7 | Arabic voice | `WebSpeechRecognizer` ✅, answering the letter quiz out loud ✅ — the dog's command flow is still ahead |
 | 8 | Local parser | `LocalCommandParser` over `config/commands.ts` + normalization, heavy unit tests ✅ |
 | 9 | Execution | `Game.performCommand` ✅ — one order at a time, each cancelling the last; no queue (see below) |
-| 10 | Missions | `MissionEngine` driven by `command:completed`, stars, progress storage |
+| 10 | Missions | `MissionEngine`, fed by the orders the dog carries out; stars kept on the phone ✅ |
 | — | English quiz | `EnglishSession`: dust asks, the stone rewards, the word teaches ✅ |
 | 11 | Claude brain | `api/guide.js` proxy (key server-side), `ClaudeGuideBrain`, strict turn validation, timeout + scripted fallback ✅ |
 | 12 | Music analysis | `MusicAnalyser`: auto-gain, asymmetric smoothing, onset detection ✅ |
 | 13 | Music mode | `PartySession`: ported Sonic Floor, the genie dancing, dust as notes ✅ |
-| 14 | UI polish | AR overlay ✅, microphone chip states ✅, transitions ✅; mission HUD waits on phase 10 |
+| 14 | UI polish | AR overlay ✅, microphone chip states ✅, transitions ✅, mission bar ✅ |
 | 15 | Performance | Adaptive pixel ratio ✅, glyph raster cache ✅, per-frame budget ✅; bundle split still open (below) |
 | 16 | Final | docs pass ✅; credits in the UI ✅; release build ✅ |
 
@@ -84,5 +84,3 @@ sound instead: a clap, a shout, a blow, a double clap or snap, a whistle. See
 - **Music provenance** (`public/music/*.m4a`) is still unsettled — they came
   with the Sonic Floor port with no licence information. Fine for a private
   academic project; must be replaced or cleared before anything is published.
-- **Missions** (phase 10) are not built. `src/missions/Mission.ts` holds the
-  data model and the menu button says «قادمة قريباً» rather than pretending.

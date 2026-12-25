@@ -312,6 +312,53 @@ describe('hearing through the listening proxy', () => {
     ears.dispose();
   });
 
+  it('reads an English lesson in both languages, and shows the Arabic', async () => {
+    // Reported as «كأنه يقرأ كلامي العربي ويفرغه إنجليزي». Measured on the live
+    // service: «راء» sent as English came back as «Carrefour?».
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const text = String(url).includes('lang=en') ? 'Carrefour?' : 'راء';
+        return new Response(JSON.stringify({ text }), { status: 200 });
+      }),
+    );
+    const ears = new ScribeRecognizer(silent(), { locale: 'en-US', secondLocale: 'ar-SA' });
+    const heard: SpeechResult[] = [];
+    ears.onResult((result) => heard.push(result));
+    await listening(ears);
+    room(SPEAKING, 600);
+    room(QUIET, 1000);
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+
+    expect(heard).toHaveLength(1);
+    expect(heard[0]?.transcript).toBe('راء');
+    // English is still judged first: it is an English letter being asked about.
+    expect(heard[0]?.alternatives).toEqual(['Carrefour?', 'راء']);
+    ears.dispose();
+  });
+
+  it('is not deafened by a room that never goes quiet', async () => {
+    const FAN = 0.02;
+    const ears = new ScribeRecognizer(silent());
+    await listening(ears);
+
+    // The fan alone passes the bar for speech, so no pause ever came and the
+    // segment was never sent. It is sent at the limit now, once.
+    room(FAN, 8_000);
+    expect(sent).toBe(1);
+
+    // And having measured the room, it stops paying to transcribe it...
+    room(FAN, 30_000);
+    expect(sent).toBe(1);
+
+    // ...while a child talking over it is heard, pause and all.
+    room(SPEAKING, 600);
+    room(FAN, 1000);
+    expect(sent).toBe(2);
+    ears.dispose();
+  });
+
   it('sends the sentence once the child has plainly finished', async () => {
     const ears = new ScribeRecognizer(silent());
     const heard: SpeechResult[] = [];

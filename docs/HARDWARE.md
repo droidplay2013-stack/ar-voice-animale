@@ -419,19 +419,29 @@ It makes two claims, and only the second needs guarding:
 
 Nothing reaches the game until it has passed the sensitivity gate in
 [`src/audio/sensitivity.ts`](../src/audio/sensitivity.ts). The dial for it is
-the **⚙** button in the AR header, with a mute beside it.
+the **🎤 الحساسية** button in the AR header, with a mute beside it.
 
 It sits *after* the hearing, not instead of it. A noisy room is not a
 microphone problem — the microphone reports what the room is doing, correctly —
 but a letter that stays inflated with nobody speaking is still unplayable, and
 the adult holding the phone is the only one who can see which it is.
 
-**Its default is 1, which is the identity**: the readings reach the game exactly
-as they arrive, and nothing is rescaled until an adult moves the slider. An
-earlier default of 0.6 and then 0.85 silently retuned the four effects for every
-child who never touched the dial — a dial with a default is a dial that changes
-behaviour for people who do not know it exists. `sensitivity.test.ts` holds that
-default in place.
+**Its default is the middle, where the ears are as they were tuned.** Below it the
+gate closes, for a noisy room. Above it the microphone itself listens harder
+(`MicLevel.listenHarder`): every line it draws moves nearer to the room's own
+level, for a child whose blow or clap is faint. The dial used to end at «as
+tuned», so nothing could make it hear more.
+
+Measured on the recordings the lines were drawn from, at a quiet room's level:
+
+| | before | middle | top |
+| --- | --- | --- | --- |
+| a faint clap is heard | 84% | 91% | 93% |
+| a faint blow is heard | 8 of 20 | 18 of 20 | 20 of 20 |
+| strikes heard in a minute of talk | 10 | 12 | 19 |
+| a steady fan taken for a blow | never | never | never |
+
+The blows are synthesised; the claps and the talk are people.
 
 The mute cuts everything the room produces. That is deliberate: a gate that
 applied to some of the four effects and not the others would be a setting that

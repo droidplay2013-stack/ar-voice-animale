@@ -88,6 +88,13 @@ export interface RoomSense {
   /** Opens the source. Safe to call repeatedly; resolves to whether it is open. */
   start(): Promise<boolean>;
 
+  /**
+   * How much fainter a noise may be than usual and still count, 0 to 1.
+   *
+   * For the upper half of the adult's dial. The lower half is `gate`.
+   */
+  listenHarder?(keenness: number): void;
+
   /** This frame's reading. Cheap, synchronous, and never throws. */
   read(): RoomSound;
 

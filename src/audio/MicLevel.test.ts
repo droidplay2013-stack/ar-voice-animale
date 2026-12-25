@@ -620,11 +620,32 @@ describe('MicLevel', () => {
     };
 
     expect(await strengthOf(0.005)).toBeLessThan(0.02);
-    expect(await strengthOf(0.01)).toBeLessThan(0.35);
+    expect(await strengthOf(0.01)).toBeLessThan(0.6);
     const gentle = await strengthOf(0.03);
     expect(gentle).toBeGreaterThan(0.35);
-    expect(gentle).toBeLessThan(0.75);
+    expect(gentle).toBeLessThan(0.9);
     expect(await strengthOf(0.2)).toBeGreaterThan(0.9);
+  });
+
+  it('hears a fainter blow and a fainter clap when an adult turns it up', async () => {
+    // «سلايد يتحكم في درجة حساسية المؤثرات … حسب الضوضاء واللاعب»
+    const heardAt = async (keenness: number) => {
+      const rig = installMicrophone();
+      const mic = new MicLevel(silent());
+      await mic.start();
+      mic.listenHarder(keenness);
+      rig.sound('wind');
+      fromQuiet(mic, rig);
+      const { clap } = strike(mic, rig, 'click', 0.013);
+      const blow = hold(mic, rig, 0.0052, 40).blow;
+      mic.dispose();
+      return { clap, blow };
+    };
+    const usual = await heardAt(0);
+    const keen = await heardAt(1);
+    expect(usual.clap).toBe(0);
+    expect(keen.clap).toBe(1);
+    expect(keen.blow).toBeGreaterThan(usual.blow + 0.15);
   });
 
   it('hears an ordinary blow over a fan', async () => {

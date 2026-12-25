@@ -554,7 +554,10 @@ export class DrawingSession implements Disposable {
       // canvas, and the shadow reads that packing. See `GlyphShadow.cut`.
       // A different stone each time, so six letters are six jewels.
       this.gem.setJewel(this.drawn++);
-      if (this.gem.cut(turn.draw.glyph)) this.gemShadow.cut(this.gem.raster);
+      const { glyph, kind, faceAt } = turn.draw;
+      // A letter is a jewel; a cat is a cat, with its eyes and its whiskers.
+      const picture = kind === 'shape' ? { ...(faceAt === undefined ? {} : { faceAt }) } : undefined;
+      if (this.gem.cut(glyph, picture)) this.gemShadow.cut(this.gem.raster);
       this.setPhase('drawing');
       this.timer = ADMIRE_SECONDS;
       return;

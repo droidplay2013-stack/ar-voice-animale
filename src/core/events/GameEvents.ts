@@ -305,11 +305,10 @@ export interface GameEvents {
   'command:requested': CommandRequest;
   'command:completed': CommandOutcome;
 
-  // ---- missions (phase 10) -------------------------------------------------
+  // ---- missions ------------------------------------------------------------
   'mission:started': { missionId: string };
   'mission:progress': { missionId: string; completed: number; total: number };
   'mission:completed': { missionId: string; stars: number };
-  'mission:failed': { missionId: string };
 
   // ---- audio (phase 12-13) -------------------------------------------------
   'audio:beat': { intensity: number; timeMs: number };

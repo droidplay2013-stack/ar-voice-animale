@@ -39,6 +39,8 @@ export interface StrikeLines {
   readonly dull: number;
   /** The quietest peak that can be a strike at all, in the ear's own unit. */
   readonly quiet: number;
+  /** How far a peak must tower over the ones before it, where not `ONSET_RATIO`. */
+  readonly onset?: number;
 }
 
 /** What one strike measured, for a bench to show. */
@@ -114,7 +116,12 @@ export class StrikeEar {
   private owed = 0;
   private last: Strike | undefined;
 
-  constructor(private readonly lines: StrikeLines) {}
+  constructor(private lines: StrikeLines) {}
+
+  /** Moves the lines, for an adult's dial, without forgetting the room. */
+  listenFor(lines: StrikeLines): void {
+    this.lines = lines;
+  }
 
   /** The numbers behind the most recent strike. */
   get lastStrike(): Strike | undefined {
@@ -141,7 +148,7 @@ export class StrikeEar {
       if (
         this.heardRoom &&
         window.peak >= this.lines.quiet &&
-        window.peak > against * ONSET_RATIO
+        window.peak > against * (this.lines.onset ?? ONSET_RATIO)
       ) {
         this.loudest = window;
         this.jump = window.peak / Math.max(1e-6, against);

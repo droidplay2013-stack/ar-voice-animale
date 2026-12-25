@@ -110,7 +110,8 @@ function makeVoice() {
     voice.setChoices(choices);
     clock += 1000;
   };
-  return { mic, voice, answers, ask, confused: () => confused };
+  const pass = (ms: number): void => void (clock += ms);
+  return { mic, voice, answers, ask, pass, confused: () => confused };
 }
 
 describe('answering out loud', () => {
@@ -225,6 +226,33 @@ describe('answering out loud', () => {
     mic.say('سين');
 
     expect(answers).toEqual(['ج']);
+  });
+
+  it('hears a second answer to the same question after a wrong one', () => {
+    // «عندما تحزر الحرف الخطأ اللعبة تتوقف عن التقاط الكلام بعدها». A wrong
+    // answer changes no phase, so nothing ever cleared the one-answer latch.
+    const { mic, voice, answers, ask, pass } = makeVoice();
+    ask();
+    mic.say('سين');
+    expect(mic.isListening).toBe(false);
+
+    voice.tryAgain();
+    expect(mic.isListening).toBe(true);
+    // The settled form of the word just judged is not a second answer.
+    mic.say('سين');
+    expect(answers).toEqual(['س']);
+
+    pass(1000);
+    mic.say('جيم');
+    expect(answers).toEqual(['س', 'ج']);
+  });
+
+  it('does not reopen for another go once the question is over', () => {
+    const { mic, voice, ask } = makeVoice();
+    ask();
+    voice.setPhase('correct');
+    voice.tryAgain();
+    expect(mic.isListening).toBe(false);
   });
 
   it('answers the moment it hears the letter, without waiting for the pause', () => {

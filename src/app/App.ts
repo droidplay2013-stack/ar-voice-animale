@@ -6,11 +6,17 @@ import type { Disposable } from '@/core/Disposable';
 import type { GameEvents } from '@/core/events/GameEvents';
 import { gameConfig } from '@/config/gameConfig';
 import { describeArBlocker, detectCapabilities } from '@/platform/Capabilities';
+import { startFresh } from '@/platform/freshStart';
 import { ARManager } from '@/ar/ARManager';
 import { UIManager } from '@/ui/UIManager';
 import { Game } from './Game';
 import type { GameContext, GameEventBus } from './GameContext';
 import { GameState, GameStateId } from './GameState';
+
+export interface AppOptions {
+  /** Loads the page again. Left out, a failure stays on the error screen. */
+  readonly reload?: () => void;
+}
 
 /**
  * Composition root. The only place that constructs subsystems and wires them
@@ -41,7 +47,10 @@ export class App implements Disposable {
 
   private tracking = false;
 
-  constructor(private readonly root: HTMLElement) {
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly options: AppOptions = {},
+  ) {
     this.logger = Logger.create(gameConfig.logLevel, new ConsoleSink());
     this.bus = new EventBus<GameEvents>((event, error) => {
       this.logger.child('EventBus').error(`handler for "${String(event)}" threw`, error);
@@ -107,13 +116,9 @@ export class App implements Disposable {
    * button *does*; this is the only place that decides.
    */
   private registerIntentHandlers(): void {
-    this.resources.add(this.bus.on('ui:play-requested', () => void this.onPlayRequested()));
+    this.resources.add(this.bus.on('ui:play-requested', () => void this.onPlayRequested(false)));
     this.resources.add(this.bus.on('ui:studio-requested', () => void this.onStudioRequested()));
-    this.resources.add(
-      this.bus.on('ui:missions-requested', () =>
-        this.notify('المهمّات قادمة قريباً! 🌟', 'info'),
-      ),
-    );
+    this.resources.add(this.bus.on('ui:missions-requested', () => void this.onPlayRequested(true)));
     this.resources.add(
       this.bus.on('ui:music-requested', () => void this.onPartyRequested()),
     );
@@ -211,9 +216,12 @@ export class App implements Disposable {
    * PLAY means "put the animal in my room". Everything that stops that from
    * happening — an old browser, a refused camera, a session that will not
    * open — lands in the 3D preview with an explanation, never on a dead end.
+   *
+   * The missions are the same dog in the same room, asked for things in order.
    */
-  private async onPlayRequested(): Promise<void> {
+  private async onPlayRequested(missions: boolean): Promise<void> {
     if (!this.context || !this.game) return;
+    this.game.setMissions(missions);
 
     if (!this.context.capabilities.webgl) {
       this.logger.warn('no WebGL context available');
@@ -267,7 +275,7 @@ export class App implements Disposable {
       this.game.startPreview('studio');
     } catch (error) {
       this.logger.error('could not open the studio', error);
-      this.setState(GameStateId.Error);
+      this.worldFailed();
       return;
     }
     this.setState(GameStateId.Drawing);
@@ -300,7 +308,7 @@ export class App implements Disposable {
       this.game.startPreview('party');
     } catch (error) {
       this.logger.error('could not open the party', error);
-      this.setState(GameStateId.Error);
+      this.worldFailed();
       return;
     }
     this.setState(GameStateId.Party);
@@ -338,10 +346,17 @@ export class App implements Disposable {
       this.game.startPreview(alphabet);
     } catch (error) {
       this.logger.error(`could not open the ${alphabet} quiz`, error);
-      this.setState(GameStateId.Error);
+      this.worldFailed();
       return;
     }
     this.setState(state);
+  }
+
+  /** No world could be built. See `startFresh` for why the page starts over. */
+  private worldFailed(): void {
+    const { reload } = this.options;
+    if (reload && startFresh({ reload })) return;
+    this.setState(GameStateId.Error);
   }
 
   /** The explicit 3D preview, for devices without AR and for testing on a desktop. */
@@ -351,7 +366,7 @@ export class App implements Disposable {
       this.game.startPreview();
     } catch (error) {
       this.logger.error('could not start the world', error);
-      this.setState(GameStateId.Error);
+      this.worldFailed();
       return;
     }
     this.setState(GameStateId.Preview);
@@ -363,6 +378,11 @@ export class App implements Disposable {
    * the same whether the child pressed our button or the system's.
    */
   private onExitRequested(): void {
+    // «إعادة المحاولة» on the error screen: a press may always load again.
+    if (this.state.is(GameStateId.Error) && this.options.reload) {
+      this.options.reload();
+      return;
+    }
     if (this.game?.isAR) {
       void this.game.endAR();
       return;

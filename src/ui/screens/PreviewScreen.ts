@@ -1,6 +1,7 @@
 import type { GameContext } from '@/app/GameContext';
 import { DisposableStore } from '@/core/Disposable';
-import { createClipButton } from '../clipControls';
+import { COMMAND_BUTTONS, createClipButton, createCommandButton } from '../clipControls';
+import { createMissionBar } from '../missionBar';
 import { el, type Screen } from '../Screen';
 
 /**
@@ -57,6 +58,11 @@ export class PreviewScreen implements Screen {
           ...actions.map((clip) =>
             createClipButton(context, clip, (fn) => this.resources.addFn(fn)),
           ),
+          // This screen has no microphone chip, so a mission that asks for one
+          // of these can only be answered by a button.
+          ...COMMAND_BUTTONS.map((entry) =>
+            createCommandButton(context, entry, (fn) => this.resources.addFn(fn), 'extra'),
+          ),
           this.createIntroButton(context),
         );
         if (timelineDuration > 0) {
@@ -75,6 +81,7 @@ export class PreviewScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back]),
       guideLine,
+      createMissionBar(context, this.resources),
       el('footer', { className: 'hud__footer' }, [status, clipBar, scrubber]),
     ]);
   }

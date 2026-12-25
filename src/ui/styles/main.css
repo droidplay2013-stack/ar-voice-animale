@@ -702,43 +702,11 @@ body {
   background: #2b4059;
 }
 
-/* Not built yet, and said so rather than looking identical to five modes that
-   are. A child cannot read «قادمة قريباً» in a notice they have to summon, so
-   the entry itself is quieter than the others: still pressable, still there,
-   plainly not the same kind of thing. Kept on purpose — «دع خانة المهمات
-   كتطوير مسبق للبرنامج». */
-.menu__button--soon {
-  background: #1a2a3d;
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.16);
-  color: var(--text-muted);
-}
-
-/* **The one row that is not built, formatted as that rather than as faint.**
-   It used to be a 5%-white box with the star dimmed to 0.75 on top — which on a
-   lit page is not "pending", it is "unfinished", and it was the only badge that
-   looked like a mistake. Reported as «الصفحة بحاجة لتنسيق ايقونة المهمات فوق
-   الخلفية المضيئية».
-
-   Now it says so on purpose: the badge carries the row's own dashed outline, no
-   fill at all, and the star is drawn at full strength in the muted ink the rest
-   of the row uses. Nothing is dimmed — the colour does the saying. */
-.menu__button--soon .menu__emoji {
-  background: none;
-  border: 1px dashed rgba(255, 255, 255, 0.22);
-}
-
-.menu__button--soon .ico {
-  color: var(--text-muted);
-}
-
-.menu__button--soon::after {
-  content: 'قريباً';
+.menu__stars {
   margin-inline-start: auto;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  opacity: 0.7;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #ffd166;
 }
 
 .menu__emoji {
@@ -838,6 +806,48 @@ body {
   background: rgba(255, 183, 101, 0.24);
 }
 
+/* **Waiting to be pressed, and saying so by moving.** «اريدها ان تكون معمول
+   عليها highlight متحرك»: on the browser's ears nothing is heard until this is
+   pressed, and a still chip among still tiles was read as one more label. Two
+   rings leave it one after the other, and it swells a little with each. */
+.mic--button.mic--press:not(.mic--heard, .mic--broken) {
+  position: relative;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1b1205;
+  font-size: 1rem;
+  animation: mic-invite 1.6s ease-in-out infinite;
+}
+
+.mic--press .mic__dot {
+  background: #1b1205;
+}
+
+.mic--press:not(.mic--heard, .mic--broken)::before,
+.mic--press:not(.mic--heard, .mic--broken)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 3px solid var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: mic-ring 1.6s ease-out infinite;
+}
+
+.mic--press:not(.mic--heard, .mic--broken)::after {
+  animation-delay: 0.8s;
+}
+
+@keyframes mic-invite {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes mic-ring {
+  from { opacity: 0.85; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.22, 1.7); }
+}
+
 /* Not listening: the recording light goes out rather than the chip vanishing,
    because the chip is now the way back. */
 .mic--asleep .mic__dot {
@@ -861,7 +871,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mic__dot {
+  .mic__dot,
+  .mic--button.mic--press:not(.mic--heard, .mic--broken),
+  .mic--press:not(.mic--heard, .mic--broken)::before,
+  .mic--press:not(.mic--heard, .mic--broken)::after {
     animation: none;
   }
 }
@@ -1302,11 +1315,8 @@ body {
   background: #43203a;
 }
 
-/* No tint: `.menu__button--soon .menu__emoji` above outranks this and draws the
-   dashed outline instead, which is the whole point of that row. The class stays
-   so every mode has one and `menuIcons.test.ts` keeps its symmetry. */
 .menu__emoji--missions {
-  background: none;
+  background: #4a3a12;
 }
 
 /* ---- the page arriving ---- */
@@ -2484,6 +2494,26 @@ body {
   background: rgba(255, 94, 94, 0.3);
 }
 
+/* A word beside the picture: the dial was there and nobody found it. */
+.dials__open--ear {
+  padding: 0 12px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.dials__title {
+  font-size: 0.85rem;
+}
+
+.dials__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -6px;
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
 /* The room, as the gate above it lets it through. A gate cannot be set without
    seeing what it is being set against. */
 .dials__level {
@@ -2757,6 +2787,42 @@ body {
   height: auto;
   padding-block: 7px;
   border-width: 1px;
+}
+
+/* the mission under way */
+
+.mission {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: #fff3d6;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.mission[hidden] {
+  display: none;
+}
+
+.mission__dots {
+  display: flex;
+  gap: 5px;
+}
+
+.mission__dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffd166;
+  border-radius: 50%;
+}
+
+.mission__dot--done {
+  background: #ffd166;
 }
 
 /* temporary timeline inspector */
@@ -3657,30 +3723,55 @@ body {
   }
 }
 
-/* ---- the credits ---- */
+/* ---- the end of the page ---- */
 
-/* An obligation of the asset licences, so it is really on the screen — and
-   small and last, because a five-year-old is not its reader. Latin text inside
-   a right-to-left page, so it is laid out left-to-right on its own. */
+/* A closing line, set like the end of a book: a rule with a star in it, three
+   words, a sentence. The link under it is where the licences are answered. */
 .credits {
-  margin: 2px auto 0;
-  max-width: 34rem;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 10px auto 0;
   padding: 0 12px 12px;
-  direction: ltr;
   text-align: center;
-  color: var(--text-muted);
-  opacity: 0.55;
+}
+
+.credits__rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+.credits__rule::before,
+.credits__rule::after {
+  content: '';
+  width: 72px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent));
+}
+
+.credits__rule::before {
+  transform: scaleX(-1);
 }
 
 .credits__heading {
-  margin: 0 0 4px;
-  direction: rtl;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 .credits__line {
-  margin: 0 0 2px;
-  font-size: 0.62rem;
-  line-height: 1.5;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.credits__link {
+  padding: 8px 12px;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  text-decoration: none;
+  opacity: 0.7;
 }

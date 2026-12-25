@@ -111,11 +111,11 @@ function music(): SVGSVGElement {
   ]);
 }
 
-/** «المهمّات» — a star, outlined rather than filled, because it is not built. */
+/** «المهمّات» — the star a finished mission earns. */
 function missions(): SVGSVGElement {
   return icon([
     node('path', {
-      class: 'ico__stroke',
+      class: 'ico__fill',
       d: 'M12 3 L14.6 9.1 L21 9.7 L16.2 14.1 L17.6 20.5 L12 17.2 L6.4 20.5 L7.8 14.1 L3 9.7 L9.4 9.1 Z',
     }),
   ]);

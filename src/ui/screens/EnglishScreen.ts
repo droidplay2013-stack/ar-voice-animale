@@ -164,6 +164,8 @@ export class EnglishScreen implements Screen {
         // line and the child's turn, and the honest word for that is «wait».
         // Telling a four-year-old to press a button they do not need is how
         // «أريد التحدث بسلاسة» turned into a hunt for a chip.
+        // Lit and moving only where a press is really what is missing.
+        mic.classList.toggle('mic--press', !listening && !reopens);
         micText.textContent = listening
           ? 'قل الحرف بصوتك'
           : reopens

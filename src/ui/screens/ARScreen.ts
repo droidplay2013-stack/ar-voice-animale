@@ -6,6 +6,7 @@ import { el, type Screen } from '../Screen';
 import { createRoomControls } from '../roomControls';
 import { createArCoach } from '../arCoach';
 import { createNoiseLegend } from '../noiseLegend';
+import { createMissionBar } from '../missionBar';
 
 /**
  * The HUD the child sees through the camera.
@@ -113,6 +114,8 @@ export class ARScreen implements Screen {
       // name of a letter. A child read «كلّمه… أنا أسمعك» and was being told to
       // talk to something that was not on the table yet. Reported as «تظهر
       // كلمة كلّمه أنا أسمعك في فقرة الترحيب وليس وقتها».
+      // Lit and moving only where a press is really what is missing.
+      mic.classList.toggle('mic--press', !listening && !reopens);
       micText.textContent = listening
         ? introRunning
           ? 'أجب بصوتك… أنا أسمعك 🎤'
@@ -256,6 +259,7 @@ export class ARScreen implements Screen {
     return el('section', { className: 'screen screen--overlay hud' }, [
       el('header', { className: 'hud__bar' }, [back, dials.element]),
       guideLine,
+      createMissionBar(context, this.resources),
       coach.element,
       el('footer', { className: 'hud__footer' }, [
         mic,

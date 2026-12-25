@@ -98,6 +98,38 @@ describe('App (AR session)', () => {
     await app.start();
   }
 
+  it('loads the page again when the browser will not give the pictures back', async () => {
+    // Refused once and the page stays refused: only a load mends it, and it was
+    // left to the child's parent to find that out in front of a sad cat.
+    sessionStorage.clear();
+    const reload = vi.fn();
+    app = new App(root, { reload });
+    await app.start();
+    const { Game } = await import('./Game');
+    vi.spyOn(Game.prototype, 'startAR').mockResolvedValue({ ok: false, failure: 'failed', message: '' } as never);
+    vi.spyOn(Game.prototype, 'startPreview').mockImplementation(() => {
+      throw new Error('Error creating WebGL context.');
+    });
+
+    press(root, 'الكلب');
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(root.textContent).not.toContain('حدث خطأ');
+
+    // Again at once: a second load would mend nothing, so it says so, and its
+    // button loads rather than leading back to the same failure.
+    app.dispose();
+    app = new App(root, { reload });
+    await app.start();
+    press(root, 'الكلب');
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain('حدث خطأ');
+    press(root, 'إعادة المحاولة');
+    expect(reload).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
   it('PLAY opens an AR session and hands the frame clock to it', async () => {
     await boot();
 
@@ -109,6 +141,24 @@ describe('App (AR session)', () => {
     expect(states).toEqual([GameStateId.Menu, GameStateId.Starting, GameStateId.Scanning]);
     // The HUD is the DOM overlay the session composites over the camera feed.
     expect(root.querySelector('.coach')).not.toBeNull();
+  });
+
+  it('opens the dog for the missions too, and shows which one is under way', async () => {
+    await boot();
+    press(root, 'المهمّات');
+    await settle();
+    expect(states).toEqual([GameStateId.Menu, GameStateId.Starting, GameStateId.Scanning]);
+
+    const bar = root.querySelector('.mission') as HTMLElement;
+    expect(bar.hidden, 'shown before any mission began').toBe(true);
+    app.events.emit('mission:started', { missionId: 'obedient' });
+    app.events.emit('mission:progress', { missionId: 'obedient', completed: 1, total: 3 });
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toContain('كلبي المطيع');
+    expect(bar.querySelectorAll('.mission__dot')).toHaveLength(3);
+    expect(bar.querySelectorAll('.mission__dot--done')).toHaveLength(1);
+    app.events.emit('mission:completed', { missionId: 'obedient', stars: 1 });
+    expect(bar.textContent).toContain('⭐');
   });
 
   it('tells the child to move the phone until the device has found the room', async () => {

@@ -1,3 +1,4 @@
+import { rememberMission } from '@/missions/missionProgress';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -213,6 +214,18 @@ describe('the start page keeps the adult controls out of the way', () => {
     screen.dispose();
   });
 
+  it('shows the stars a child has earned, and no empty tally before that', () => {
+    const before = mount();
+    expect(before.root.querySelector('.menu__stars')).toBeNull();
+    before.screen.dispose();
+
+    rememberMission('lively');
+    const after = mount();
+    expect(after.root.querySelector('.menu__stars')?.textContent).toBe('⭐ 2');
+    after.screen.dispose();
+    localStorage.clear();
+  });
+
   it('offers things to do, and no rendering modes', () => {
     // «معاينة ثلاثية الأبعاد» is gone: `App` already falls back to the flat
     // world from the ordinary play button — see `App.test.ts`.
@@ -221,7 +234,6 @@ describe('the start page keeps the adult controls out of the way', () => {
     const labels = [...root.querySelectorAll('.menu__label')].map((n) => n.textContent ?? '');
     expect(labels).not.toContain('معاينة ثلاثية الأبعاد');
     expect(labels).toContain('العب مع الكلب');
-    // And the slot kept on purpose, as a placeholder rather than a lie.
     expect(labels).toContain('المهمّات');
     screen.dispose();
   });

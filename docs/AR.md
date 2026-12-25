@@ -432,3 +432,10 @@ the welcome is over, which is the rule the genie's own greeting already
 follows in the other modes.
 
 Both now wait for the surface.
+
+## When the browser will not give the graphics back
+
+After a graphics failure a browser can refuse a page any new context until it is
+loaded again, so every mode after it ended on «حدث خطأ». The page now loads itself
+again, once a minute at most (`platform/freshStart.ts`); a second failure inside
+that minute shows the error screen, whose button loads the page.

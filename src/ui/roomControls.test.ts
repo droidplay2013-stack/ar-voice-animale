@@ -159,7 +159,7 @@ describe('the dials in the AR header', () => {
     const buttons = [...element.querySelectorAll<HTMLButtonElement>('.dials__open')];
     expect(buttons).toHaveLength(2);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'شدّة الميكروفون وكتمه',
+      'حساسية المؤثرات',
       'إضاءة خلفية الكاميرا',
     ]);
   });

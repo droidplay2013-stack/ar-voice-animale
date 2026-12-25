@@ -605,3 +605,18 @@ describe('one movement for each sound', () => {
     gem.dispose();
   });
 });
+
+describe('a drawn picture keeps its features', () => {
+  const read = (file: string): string => readFileSync(join(process.cwd(), 'src', file), 'utf8');
+
+  it('paints the picture on the body, and the studio asks for that', () => {
+    // «يرسم الشكل بدون ملامح»: a cat was cut from the same purple stone as a
+    // letter, an outline with no eyes. jsdom has no 2D canvas, so what can be
+    // held here is that the colours reach the shader and that shapes ask.
+    const gem = read('fx/GlyphGem.ts');
+    expect(gem).toMatch(/texture2D\(uPicture, vUv\)/);
+    // Before the outline is packed over the same canvas, or there is no colour left.
+    expect(gem.indexOf('paintFor(raster')).toBeLessThan(gem.indexOf('buildGemTexture(raster)'));
+    expect(read('guide/DrawingSession.ts')).toMatch(/kind === 'shape'/);
+  });
+});
