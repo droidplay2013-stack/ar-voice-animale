@@ -72,6 +72,8 @@ describe('the quiz HUD says what it heard', () => {
     // happened; «سمعتُ بدي مي» says which failure, and that one can be fixed.
     expect(heardText(root)).toBe('بدي مي');
     expect(heardLine(root).classList.contains('heard--refused')).toBe(true);
+    // The genie says «لا، ليس هذا الحرف»; the screen must not say otherwise.
+    expect(root.textContent).not.toContain('لم أسمعك');
   });
 
   it('clears the refusal when the next question is asked', () => {

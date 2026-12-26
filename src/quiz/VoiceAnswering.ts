@@ -273,6 +273,21 @@ export class VoiceAnswering implements Disposable {
     return hearLetter(reading, this.choices, this.options.alphabet);
   }
 
+  /** A letter named that is not one of the four, which can only be wrong. */
+  private otherLetterIn(readings: readonly string[]): string | undefined {
+    const others = this.options.alphabet
+      .map((entry) => entry.letter)
+      .filter((letter) => !this.choices.includes(letter));
+    const everything = [...this.choices, ...others];
+    for (const reading of readings) {
+      // Against the whole alphabet, so a word as close to a letter on the table
+      // as to one off it stays a tie rather than becoming a «no».
+      const letter = hearLetter(reading, everything, this.options.alphabet);
+      if (letter && !this.choices.includes(letter)) return letter;
+    }
+    return undefined;
+  }
+
   private consider(readings: readonly string[], isFinal: boolean, transcript: string): void {
     if (!this.shouldListen) return;
     // Held open through the guide's line, but not *acted on* during it: what
@@ -305,6 +320,11 @@ export class VoiceAnswering implements Disposable {
       letter = this.letterIn(reading);
       if (letter) break;
     }
+    // **Another letter is a wrong answer, not a failure to hear.** The search
+    // above looks only at the four on the table, so a child who said «راء»
+    // perfectly clearly was treated as unheard. Only once settled: half of a
+    // right answer can look like a different letter.
+    if (!letter && isFinal) letter = this.otherLetterIn(readings);
     if (!letter) {
       // Only a *settled* phrase counts as a failure to understand. An interim
       // with no letter in it is the engine halfway through the word.

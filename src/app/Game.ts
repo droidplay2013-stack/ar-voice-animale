@@ -1,7 +1,7 @@
 import { Group, MathUtils, Matrix4, Vector3, type Object3D } from 'three';
 import type { Disposable } from '@/core/Disposable';
 import { ClaudeReplies } from '@/guide/ClaudeReplies';
-import { REPLY_LINES } from '@/config/replyLines';
+import { REPLY_LINES, meansWrong } from '@/config/replyLines';
 import { DisposableStore } from '@/core/Disposable';
 import { PerformanceMonitor, PERF_WINDOW_SECONDS } from '@/core/PerformanceMonitor';
 import type { Logger } from '@/core/Logger';
@@ -204,6 +204,9 @@ const HOPS_PER_JUMP = 2;
  */
 const INTRO_PATIENCE_SECONDS = 30;
 
+/** Said something that names no letter: never equal to the one asked about. */
+const NO_LETTER = '';
+
 const EARS_BACKSTOP_SECONDS = 2;
 
 /**
@@ -257,6 +260,8 @@ export class Game implements Disposable {
   private voice: VoiceAnswering | undefined;
   /** Chooses a recorded reply for a child who said something unexpected. */
   private replies: ClaudeReplies | undefined;
+  /** Which spoken try a pending reply belongs to; anything newer outdates it. */
+  private replyTicket = 0;
   /** The room's own loudness, for the shout and the clap. */
   /**
    * The ears for the effects — whichever ones the adult chose.
@@ -1391,6 +1396,7 @@ export class Game implements Disposable {
           },
         }),
       onChoices: (letters) => {
+        this.replyTicket++;
         this.context.bus.emit('quiz:choices', { letters });
         this.voice?.setChoices(letters);
       },
@@ -1436,7 +1442,11 @@ export class Game implements Disposable {
     );
 
     this.resources.add(
-      this.context.bus.on('quiz:answered', ({ letter }) => this.english?.answer(letter)),
+      this.context.bus.on('quiz:answered', ({ letter }) => {
+        // Whatever the model was still thinking about is an older try.
+        this.replyTicket++;
+        this.english?.answer(letter);
+      }),
     );
     this.resources.add(
       this.context.bus.on('quiz:next-requested', () => this.english?.next()),
@@ -2109,12 +2119,11 @@ export class Game implements Disposable {
   /**
    * Answers a child who said something that was not a letter.
    *
-   * The guide's answer to this has always been one sentence — «لم أسمعك
-   * جيداً» — whatever they said, and a child who asked for water and was
-   * told to say it again has learnt that talking does not work. The proxy is
-   * asked which of the genie's recorded replies fits, and the scripted line is
-   * what it falls back to, so this is purely additive: the worst outcome is
-   * what already happened.
+   * A try that named no letter is a wrong answer and is told so — «لا، ليس هذا
+   * الحرف» — never «لم أسمعك جيداً», which blames the hearing for it. The proxy
+   * is asked first, because a child who asked for water was not guessing; with
+   * no proxy, no answer, or a reply that only says "that was not it", the
+   * genie says the wrong-answer line.
    *
    * The screen is told at once and the reply arrives after. Waiting for the
    * model before showing anything would leave a second of nothing where the
@@ -2122,8 +2131,12 @@ export class Game implements Disposable {
    */
   private answerAnyway(said: string): void {
     this.context.bus.emit('voice:not-understood', { said });
+    const ticket = ++this.replyTicket;
     const replies = this.replies;
-    if (!replies) return;
+    if (!replies) {
+      this.english?.answer(NO_LETTER);
+      return;
+    }
 
     const asked = said;
     // The quiz asks the model too, and from the child's side it is the same
@@ -2139,7 +2152,11 @@ export class Game implements Disposable {
         // child answered, or gave up and pressed a button, and a line about
         // the thing they said ten seconds ago arriving over the next question
         // is worse than no line at all.
-        if (!reply || !this.voice || this.content === 'animal') return;
+        if (ticket !== this.replyTicket || !this.voice || this.content === 'animal') return;
+        if (!reply || meansWrong(reply)) {
+          this.english?.answer(NO_LETTER);
+          return;
+        }
         const line = REPLY_LINES[reply];
         this.context.bus.emit('guide:line', { text: line, expression: 'asking' });
         this.speech.speak(line, {

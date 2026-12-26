@@ -229,10 +229,10 @@ export class EnglishScreen implements Screen {
     );
     this.resources.add(
       context.bus.on('voice:not-understood', ({ said }) => {
-        // Never «خطأ». It heard something and could not read it, which is the
-        // game's shortcoming rather than the child's.
-        micText.textContent = 'لم أسمعك جيداً… قلها مرة أخرى';
-        // And the words it could not read stay visible, marked. This is the
+        // No «لم أسمعك جيداً» here: the genie answers it aloud, with «لا، ليس
+        // هذا الحرف», and a chip saying something else contradicts him.
+        //
+        // The words it could not read stay visible, marked. This is the
         // line that says whether the engine heard «جيم» and the game refused
         // it, which nothing else in the game would have shown.
         if (said?.trim()) showHeard(said.trim(), true);

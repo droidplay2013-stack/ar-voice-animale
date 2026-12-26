@@ -272,6 +272,16 @@ describe('answering the Arabic quiz out loud', () => {
     expect(answers).toEqual([]);
   });
 
+  it('takes a letter that is not on the table as a wrong answer', () => {
+    const { engine, answers, unheard, ask } = openQuestion();
+    ask();
+    engine.hear('راء');
+    // Heard perfectly well, and wrong. «لا، ليس هذا الحرف» is the reply to
+    // that, and it is what an answer that is not the asked letter gets.
+    expect(answers).toEqual(['ر']);
+    expect(unheard).toEqual([]);
+  });
+
   it('reports what it heard when it could not read it', () => {
     const { engine, unheard, ask } = openQuestion();
     ask();

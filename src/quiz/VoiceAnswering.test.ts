@@ -289,6 +289,15 @@ describe('answering out loud', () => {
     expect(answers).toEqual(['س']);
   });
 
+  it('waits for the end of the word before calling another letter wrong', () => {
+    const { mic, answers, ask } = makeVoice();
+    ask();
+    mic.say('راء', false);
+    expect(answers).toEqual([]);
+    mic.say('راء', true);
+    expect(answers).toEqual(['ر']);
+  });
+
   it('does not nudge the child while they are still speaking', () => {
     const { mic, confused, ask } = makeVoice();
     ask();

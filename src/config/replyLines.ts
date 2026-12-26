@@ -48,3 +48,16 @@ export type ReplyId = keyof typeof REPLY_LINES;
 export function isReplyId(value: unknown): value is ReplyId {
   return typeof value === 'string' && Object.hasOwn(REPLY_LINES, value);
 }
+
+/**
+ * Replies that only say "that was not it".
+ *
+ * A child guessing is owed the same words for every wrong guess — «لا، ليس هذا
+ * الحرف» — so these are replaced by that line. The rest answer something the
+ * child actually asked for, and are kept.
+ */
+const WRONG_GUESSES: ReadonlySet<ReplyId> = new Set<ReplyId>(['unclear', 'notOnOffer', 'notALetter']);
+
+export function meansWrong(reply: ReplyId): boolean {
+  return WRONG_GUESSES.has(reply);
+}
